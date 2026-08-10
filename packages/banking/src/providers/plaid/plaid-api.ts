@@ -10,6 +10,7 @@ import {
   Products,
   type Transaction,
 } from "plaid";
+import { assertBankingEnabled } from "../../config";
 import { env } from "../../env";
 import type { ConnectionStatus, GetInstitutionsRequest } from "../../types";
 import { PLAID_COUNTRIES } from "../../utils/countries";
@@ -40,6 +41,7 @@ export class PlaidApi {
   #countryCodes = PLAID_COUNTRIES as CountryCode[];
 
   constructor() {
+    assertBankingEnabled();
     this.#clientId = env.PLAID_CLIENT_ID;
     this.#clientSecret = env.PLAID_SECRET;
 

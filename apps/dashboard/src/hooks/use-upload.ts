@@ -8,6 +8,7 @@ interface UploadParams {
   file: File;
   path: string[];
   bucket: string;
+  upsert?: boolean;
 }
 
 interface UploadResult {
@@ -23,6 +24,7 @@ export function useUpload() {
     file,
     path,
     bucket,
+    upsert,
   }: UploadParams): Promise<UploadResult> => {
     setLoading(true);
 
@@ -32,6 +34,7 @@ export function useUpload() {
         path: validatedPath,
         file,
         bucket,
+        upsert,
       });
 
       return {

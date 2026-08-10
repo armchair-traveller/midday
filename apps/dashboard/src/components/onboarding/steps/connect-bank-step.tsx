@@ -7,12 +7,14 @@ import { SelectBankAccountsContent } from "@/components/select-bank-accounts-con
 import { useConnectParams } from "@/hooks/use-connect-params";
 
 type Props = {
+  enabled: boolean;
   onContinue: () => void;
   defaultCountryCodePromise: Promise<string>;
   onSyncStarted?: (data: { runId: string; accessToken: string }) => void;
 };
 
 export function ConnectBankStep({
+  enabled,
   onContinue,
   defaultCountryCodePromise,
   onSyncStarted,
@@ -30,6 +32,18 @@ export function ConnectBankStep({
   const handleClose = () => {
     setParams(null);
   };
+
+  if (!enabled) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-lg lg:text-xl font-serif">Import transactions</h1>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Bank integrations are disabled for this deployment. Continue to the
+          dashboard and use a CSV export from your bank instead.
+        </p>
+      </div>
+    );
+  }
 
   if (isSelectingAccounts) {
     return (
@@ -77,7 +91,7 @@ export function ConnectBankStep({
       >
         <Suspense>
           <BankSearchContent
-            enabled={true}
+            enabled
             redirectPath="/onboarding?s=connect-bank"
             listHeight="h-[calc(100vh-570px)] max-h-[calc(100vh-570px)]"
             defaultCountryCode={countryCode}

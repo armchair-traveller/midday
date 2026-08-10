@@ -7,18 +7,22 @@ function normalizeFingerprintValue(value?: string) {
   return (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+export type TransactionFingerprintOccurrences = Map<string, number>;
+
 function buildDeterministicInternalId({
   transaction,
   normalizedDescription,
   normalizedCounterparty,
   formattedDate,
   formattedAmount,
+  fingerprintOccurrences,
 }: {
   transaction: Transaction;
   normalizedDescription?: string;
   normalizedCounterparty?: string;
   formattedDate?: string;
   formattedAmount: number;
+  fingerprintOccurrences?: TransactionFingerprintOccurrences;
 }) {
   const fingerprint = [
     normalizeFingerprintValue(transaction.bankAccountId),
@@ -29,10 +33,23 @@ function buildDeterministicInternalId({
     normalizeFingerprintValue(normalizedCounterparty),
   ].join("|");
 
-  const hash = createHash("sha256")
+  const baseHash = createHash("sha256")
     .update(fingerprint)
     .digest("hex")
     .slice(0, 24);
+  const occurrence = fingerprintOccurrences?.get(fingerprint) ?? 0;
+
+  fingerprintOccurrences?.set(fingerprint, occurrence + 1);
+
+  // Retain the original ID for the first occurrence. Later identical rows get
+  // stable IDs without making their identity depend on CSV chunk boundaries.
+  const hash =
+    occurrence === 0
+      ? baseHash
+      : createHash("sha256")
+          .update(`${baseHash}:${occurrence}`)
+          .digest("hex")
+          .slice(0, 24);
 
   return `${transaction.teamId}_${hash}`;
 }
@@ -40,9 +57,11 @@ function buildDeterministicInternalId({
 export function transform({
   transaction,
   inverted,
+  fingerprintOccurrences,
 }: {
   transaction: Transaction;
   inverted: boolean;
+  fingerprintOccurrences?: TransactionFingerprintOccurrences;
 }) {
   const normalizedDescription = transaction.description?.trim();
   const normalizedCounterparty = transaction.counterparty?.trim();
@@ -50,6 +69,7 @@ export function transform({
   const formattedAmount = formatAmountValue({
     amount: transaction.amount,
     inverted,
+    currency: transaction.currency,
   });
 
   return {
@@ -59,6 +79,7 @@ export function transform({
       normalizedCounterparty,
       formattedDate,
       formattedAmount,
+      fingerprintOccurrences,
     }),
     team_id: transaction.teamId,
     status: "posted",
@@ -73,7 +94,11 @@ export function transform({
       : null,
     manual: true,
     category_slug:
-      formatAmountValue({ amount: transaction.amount, inverted }) > 0
+      formatAmountValue({
+        amount: transaction.amount,
+        inverted,
+        currency: transaction.currency,
+      }) > 0
         ? "income"
         : null,
     bank_account_id: transaction.bankAccountId,

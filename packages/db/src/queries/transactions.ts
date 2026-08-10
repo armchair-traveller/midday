@@ -1925,6 +1925,7 @@ export type CreateTransactionParams = {
   note?: string | null;
   internal?: boolean;
   attachments?: Attachment[];
+  enrichmentCompleted?: boolean;
 };
 
 export async function createTransaction(
@@ -1937,6 +1938,7 @@ export async function createTransaction(
     bankAccountId,
     categorySlug,
     assignedId,
+    enrichmentCompleted = true,
     ...rest
   } = params;
 
@@ -1955,6 +1957,7 @@ export async function createTransaction(
       bankAccountId,
       categorySlug,
       assignedId,
+      enrichmentCompleted,
       method: "other",
       manual: true,
       notified: true,
@@ -2002,6 +2005,7 @@ export async function createTransactions(
       return {
         ...rest,
         teamId,
+        enrichmentCompleted: rest.enrichmentCompleted ?? true,
         method: "other" as const,
         manual: true,
         notified: true,

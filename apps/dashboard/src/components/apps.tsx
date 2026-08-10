@@ -14,6 +14,7 @@ import { AppConnectionToast } from "@/components/app-connection-toast";
 import { ConnectIMessage } from "@/components/inbox/connect-imessage";
 import { ConnectTelegram } from "@/components/inbox/connect-telegram";
 import { ConnectWhatsApp } from "@/components/inbox/connect-whatsapp";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 import { isOAuthMessage } from "@/utils/oauth-message";
@@ -23,6 +24,7 @@ export function Apps() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
   const router = useRouter();
 
   // Global listener for OAuth completion messages
@@ -59,23 +61,22 @@ export function Apps() {
   );
 
   // Fetch inbox accounts for Gmail/Outlook status
-  const { data: inboxAccounts } = useSuspenseQuery(
-    trpc.inboxAccounts.get.queryOptions(),
+  const { data: inboxAccounts } = useQuery(
+    trpc.inboxAccounts.get.queryOptions(undefined, {
+      enabled: capabilities.inboxProviders,
+    }),
   );
 
-  // Fetch Stripe status for Stripe Payments app
-  const { data: stripeStatus } = useSuspenseQuery(
-    trpc.invoicePayments.stripeStatus.queryOptions(),
-  );
-
-  const { data: catalog } = useSuspenseQuery(
+  const { data: catalog } = useQuery(
     trpc.connectors.list.queryOptions(undefined, {
+      enabled: capabilities.ai,
       staleTime: 30 * 60 * 1000,
     }),
   );
 
   const { data: connections } = useQuery(
     trpc.connectors.connections.queryOptions(undefined, {
+      enabled: capabilities.ai,
       staleTime: 2 * 60 * 1000,
     }),
   );
@@ -90,64 +91,77 @@ export function Apps() {
   };
 
   // Transform official apps
-  const transformedOfficialApps: UnifiedApp[] = appStoreApps.map((app) => {
-    // Gmail and Outlook use inbox_accounts for installation status
-    const isInboxApp = app.id === "gmail" || app.id === "outlook";
-    const inboxAccount = isInboxApp ? getInboxAccount(app.id) : null;
-    // Stripe Payments uses team.stripeAccountId for installation status
-    const isStripePaymentsApp = app.id === "stripe-payments";
-    const installed = isInboxApp
-      ? !!inboxAccount
-      : isStripePaymentsApp
-        ? (stripeStatus?.connected ?? false)
+  const transformedOfficialApps: UnifiedApp[] = appStoreApps
+    .filter((app) => {
+      if (["gmail", "outlook"].includes(app.id)) {
+        return capabilities.inboxProviders;
+      }
+      if (["fortnox", "quickbooks", "xero"].includes(app.id)) {
+        return capabilities.accounting;
+      }
+      if (["sendblue", "slack", "telegram", "whatsapp"].includes(app.id)) {
+        return capabilities.bots;
+      }
+      if (["polar", "stripe", "stripe-payments"].includes(app.id)) {
+        return capabilities.billing;
+      }
+      return true;
+    })
+    .map((app) => {
+      // Gmail and Outlook use inbox_accounts for installation status
+      const isInboxApp = app.id === "gmail" || app.id === "outlook";
+      const inboxAccount = isInboxApp ? getInboxAccount(app.id) : null;
+      // Stripe Payments uses team.stripeAccountId for installation status
+      const installed = isInboxApp
+        ? !!inboxAccount
         : (installedOfficialApps?.some(
             (installed) => installed.app_id === app.id,
           ) ?? false);
 
-    return {
-      id: app.id,
-      name: app.name,
-      category: "category" in app ? app.category : "Integration",
-      active: app.active,
-      beta:
-        "beta" in app && typeof app.beta === "boolean" ? app.beta : undefined,
-      logo: app.logo,
-      short_description: app.short_description,
-      description: app.description || undefined,
-      images: app.images || [],
-      installed,
-      type: "official" as const,
-      onInitialize:
-        "onInitialize" in app && typeof app.onInitialize === "function"
-          ? async ({
-              accessToken,
-              onComplete,
-            }: {
-              accessToken: string;
-              onComplete?: () => void;
-            }) => {
-              const result = app.onInitialize({ accessToken, onComplete });
-              return result instanceof Promise
-                ? result
-                : Promise.resolve(result);
-            }
-          : undefined,
-      settings:
-        "settings" in app && Array.isArray(app.settings)
-          ? app.settings
-          : undefined,
-      userSettings:
-        (installedOfficialApps?.find((inst) => inst.app_id === app.id)
-          ?.settings as Record<string, any>) || undefined,
-      // Include inbox account ID for Gmail/Outlook disconnect
-      inboxAccountId: inboxAccount?.id,
-      // Include installUrl for apps with external download pages
-      installUrl:
-        "installUrl" in app && typeof app.installUrl === "string"
-          ? app.installUrl
-          : undefined,
-    };
-  });
+      return {
+        id: app.id,
+        name: app.name,
+        category: "category" in app ? app.category : "Integration",
+        active: app.active,
+        beta:
+          "beta" in app && typeof app.beta === "boolean" ? app.beta : undefined,
+        logo: app.logo,
+        short_description: app.short_description,
+        description: app.description || undefined,
+        images: app.images || [],
+        installed,
+        type: "official" as const,
+        onInitialize:
+          "onInitialize" in app && typeof app.onInitialize === "function"
+            ? async ({
+                accessToken,
+                onComplete,
+              }: {
+                accessToken: string;
+                onComplete?: () => void;
+              }) => {
+                const result = app.onInitialize({ accessToken, onComplete });
+                return result instanceof Promise
+                  ? result
+                  : Promise.resolve(result);
+              }
+            : undefined,
+        settings:
+          "settings" in app && Array.isArray(app.settings)
+            ? app.settings
+            : undefined,
+        userSettings:
+          (installedOfficialApps?.find((inst) => inst.app_id === app.id)
+            ?.settings as Record<string, any>) || undefined,
+        // Include inbox account ID for Gmail/Outlook disconnect
+        inboxAccountId: inboxAccount?.id,
+        // Include installUrl for apps with external download pages
+        installUrl:
+          "installUrl" in app && typeof app.installUrl === "string"
+            ? app.installUrl
+            : undefined,
+      };
+    });
 
   // Transform external apps (only approved, manually created ones — exclude DCR apps)
   const approvedExternalApps =
@@ -189,7 +203,7 @@ export function Apps() {
     (connections ?? []).map((c) => [c.slug, c.connectedAccountId]),
   );
 
-  const transformedConnectorApps: UnifiedApp[] = catalog.map(
+  const transformedConnectorApps: UnifiedApp[] = (catalog ?? []).map(
     (c: {
       slug: string;
       name: string;

@@ -7,6 +7,7 @@ import { useQueryState } from "nuqs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { updateMetricsSettingsAction } from "@/actions/update-metrics-settings-action";
 import { useMetricsFilter } from "@/hooks/use-metrics-filter";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 import { BurnRateCard } from "./cards/burn-rate-card";
@@ -115,9 +116,11 @@ export function MetricsView({
 }: MetricsViewProps) {
   const trpc = useTRPC();
   const { data: user } = useUserQuery();
-  const { data: connections } = useQuery(
-    trpc.bankConnections.get.queryOptions(),
-  );
+  const { capabilities } = useRuntimeCapabilities();
+  const { data: connections } = useQuery({
+    ...trpc.bankConnections.get.queryOptions(),
+    enabled: capabilities.banking,
+  });
   const { from, to, currency, revenueType } = useMetricsFilter();
   const [layout, setLayout] = useState<ChartLayoutItem[]>(
     initialLayout ?? DEFAULT_CHART_LAYOUT,
@@ -164,7 +167,8 @@ export function MetricsView({
 
   const [_, setStep] = useQueryState("step");
   const hasConnections = connections && connections.length > 0;
-  const showConnectOverlay = connections !== undefined && !hasConnections;
+  const showConnectOverlay =
+    capabilities.banking && connections !== undefined && !hasConnections;
 
   const renderChart = (chartId: ChartId, index: number) => {
     const commonProps = {

@@ -51,9 +51,11 @@ export function formatDate(dateString: string): string | undefined {
 export function formatAmountValue({
   amount,
   inverted,
+  currency,
 }: {
   amount?: string | null;
   inverted?: boolean;
+  currency?: string;
 }) {
   // Handle undefined/empty amount (e.g. missing CSV column or empty cell)
   const trimmed = amount?.trim();
@@ -65,16 +67,67 @@ export function formatAmountValue({
 
   // Handle special minus sign (−) by replacing with standard minus (-)
   const normalizedAmount = trimmed.replace(/−/g, "-");
+  const commaIndex = normalizedAmount.lastIndexOf(",");
+  const periodIndex = normalizedAmount.lastIndexOf(".");
+  let currencyFractionDigits: number | undefined;
 
-  if (normalizedAmount.includes(",")) {
-    // Remove thousands separators and replace the comma with a period.
-    value = +normalizedAmount.replace(/\./g, "").replace(",", ".");
-  } else if (normalizedAmount.match(/\.\d{2}$/)) {
-    // If it ends with .XX, it's likely a decimal; remove internal periods.
-    value = +normalizedAmount.replace(/\.(?=\d{3})/g, "");
+  if (currency) {
+    try {
+      currencyFractionDigits = new Intl.NumberFormat("en", {
+        style: "currency",
+        currency,
+      }).resolvedOptions().maximumFractionDigits;
+    } catch {
+      // An invalid or non-ISO currency should not make an otherwise parseable
+      // import fail. Fall back to the legacy decimal interpretation below.
+    }
+  }
+
+  const normalizeWithDecimalSeparator = (separator: "," | ".") => {
+    const decimalIndex = normalizedAmount.lastIndexOf(separator);
+    const integerPart = normalizedAmount
+      .slice(0, decimalIndex)
+      .replace(/[.,]/g, "");
+    const fractionalPart = normalizedAmount
+      .slice(decimalIndex + 1)
+      .replace(/[.,]/g, "");
+
+    return `${integerPart}.${fractionalPart}`;
+  };
+
+  if (commaIndex >= 0 && periodIndex >= 0) {
+    // When both separators are present, the rightmost one is the decimal mark.
+    value = Number(
+      normalizeWithDecimalSeparator(commaIndex > periodIndex ? "," : "."),
+    );
+  } else if (commaIndex >= 0 || periodIndex >= 0) {
+    const separator = commaIndex >= 0 ? "," : ".";
+    const parts = normalizedAmount.split(separator);
+    const unsignedInteger = parts[0]?.replace(/^[+-]/, "") ?? "";
+    const fractionalPart = parts.at(-1) ?? "";
+    const isSingleAmbiguousGroup =
+      parts.length === 2 &&
+      /^\d{3}$/.test(fractionalPart) &&
+      currencyFractionDigits !== undefined &&
+      fractionalPart.length > currencyFractionDigits;
+    // Repeated separators are unambiguous grouping when every group has three
+    // digits. A lone three-digit group is resolved using the selected
+    // currency: USD `1,234` is grouping, while KWD `1,234` is decimal. When no
+    // currency is known, preserve the importer's legacy decimal behavior.
+    const permitsGrouping = parts.length > 2 || isSingleAmbiguousGroup;
+    const isGroupingOnly =
+      permitsGrouping &&
+      unsignedInteger !== "0" &&
+      /^\d{1,3}$/.test(unsignedInteger) &&
+      parts.slice(1).every((part) => /^\d{3}$/.test(part));
+
+    value = Number(
+      isGroupingOnly
+        ? parts.join("")
+        : normalizeWithDecimalSeparator(separator),
+    );
   } else {
-    // If neither condition is met, convert the amount directly to a number
-    value = +normalizedAmount;
+    value = Number(normalizedAmount);
   }
 
   if (inverted) {

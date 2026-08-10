@@ -35,6 +35,7 @@ import {
 } from "date-fns";
 import * as React from "react";
 import { useFormContext } from "react-hook-form";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useTemplateUpdate } from "@/hooks/use-template-update";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
@@ -53,6 +54,7 @@ type Props = {
 export function SubmitButton({ isSubmitting, disabled, className }: Props) {
   const { watch, setValue, formState } = useFormContext();
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
 
   // Get default schedule date/time: today, rounded up to the next hour + 1 hour buffer
   const getDefaultScheduleDateTime = () => {
@@ -280,6 +282,11 @@ export function SubmitButton({ isSubmitting, disabled, className }: Props) {
       | "create_and_send"
       | "scheduled"
       | "recurring";
+
+    if (deliveryType === "recurring" && !capabilities.recurringInvoices) {
+      return;
+    }
+
     const currentDeliveryType = watch("template.deliveryType");
     const invoiceId = watch("id");
 
@@ -377,7 +384,9 @@ export function SubmitButton({ isSubmitting, disabled, className }: Props) {
   // 1. Invoice is already part of a recurring series, OR
   // 2. Invoice is currently scheduled (can't convert scheduled to recurring)
   const options =
-    isPartOfRecurringSeries || isScheduledInvoice
+    !capabilities.recurringInvoices ||
+    isPartOfRecurringSeries ||
+    isScheduledInvoice
       ? optionsWithSchedule
       : [
           ...optionsWithSchedule,
@@ -392,7 +401,11 @@ export function SubmitButton({ isSubmitting, disabled, className }: Props) {
       <div className="flex divide-x">
         <BaseSubmitButton
           isSubmitting={isSubmitting}
-          disabled={!isValid || disabled}
+          disabled={
+            !isValid ||
+            disabled ||
+            (selectedOption === "recurring" && !capabilities.recurringInvoices)
+          }
           className={className}
         >
           {selectedOption === "scheduled" && scheduleDate && scheduleTime

@@ -9,7 +9,7 @@ import {
   updateOAuthApplicationSchema,
 } from "@api/schemas/oauth-applications";
 import { revokeUserApplicationAccessSchema } from "@api/schemas/oauth-flow";
-import { resend } from "@api/services/resend";
+import { getResend } from "@api/services/resend";
 import {
   createTRPCRouter,
   ownerProcedure,
@@ -231,7 +231,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
               }),
             );
 
-            await resend.emails.send({
+            await getResend().emails.send({
               from: "Midday <middaybot@midday.ai>",
               to: session.user.email,
               subject: "An app has been added to your team",
@@ -401,7 +401,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
               }),
             );
 
-            await resend.emails.send({
+            await getResend().emails.send({
               from: "Midday <middaybot@midday.ai>",
               to: "pontus@midday.ai",
               subject: `Application Review Request - ${application.name}`,

@@ -5,6 +5,12 @@ import { Icons } from "@midday/ui/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
+import {
+  getNavigationItems,
+  isNavigationItemActive,
+  type NavigationItem,
+} from "@/utils/runtime-ui";
 
 const icons = {
   "/": () => <Icons.Overview size={20} />,
@@ -19,89 +25,9 @@ const icons = {
   "/inbox": () => <Icons.Inbox2 size={20} />,
 } as const;
 
-const items = [
-  {
-    path: "/",
-    name: "Overview",
-  },
-  {
-    path: "/reports",
-    name: "Reports",
-  },
-  {
-    path: "/transactions",
-    name: "Transactions",
-    children: [
-      {
-        path: "/transactions/categories",
-        name: "Categories",
-      },
-      {
-        path: "/transactions?step=connect",
-        name: "Connect bank",
-      },
-      {
-        path: "/transactions?step=import&hide=true",
-        name: "Import",
-      },
-      { path: "/transactions?createTransaction=true", name: "Create new" },
-    ],
-  },
-  {
-    path: "/inbox",
-    name: "Inbox",
-    children: [{ path: "/inbox/settings", name: "Settings" }],
-  },
-  {
-    path: "/invoices",
-    name: "Invoices",
-    children: [
-      { path: "/invoices/products", name: "Products" },
-      { path: "/invoices?invoiceType=create", name: "Create new" },
-    ],
-  },
-  {
-    path: "/tracker",
-    name: "Tracker",
-    children: [{ path: "/tracker?create=true", name: "Create new" }],
-  },
-  {
-    path: "/customers",
-    name: "Customers",
-    children: [{ path: "/customers?createCustomer=true", name: "Create new" }],
-  },
-  {
-    path: "/vault",
-    name: "Vault",
-  },
-  {
-    path: "/apps",
-    name: "Apps",
-    children: [
-      { path: "/apps", name: "All" },
-      { path: "/apps?tab=installed", name: "Installed" },
-    ],
-  },
-  {
-    path: "/settings",
-    name: "Settings",
-    children: [
-      { path: "/settings", name: "General" },
-      { path: "/settings/billing", name: "Billing" },
-      { path: "/settings/accounts", name: "Bank Connections" },
-      { path: "/settings/members", name: "Members" },
-      { path: "/settings/notifications", name: "Notifications" },
-      { path: "/settings/developer", name: "Developer" },
-    ],
-  },
-];
-
 interface ItemProps {
-  item: {
-    path: string;
-    name: string;
-    children?: { path: string; name: string }[];
-  };
+  item: NavigationItem;
+  pathname: string | null;
   isActive: boolean;
   isExpanded: boolean;
   isItemExpanded: boolean;
@@ -168,6 +94,7 @@ const ChildItem = ({
 
 const Item = ({
   item,
+  pathname,
   isActive,
   isExpanded,
   isItemExpanded,
@@ -175,7 +102,6 @@ const Item = ({
   onSelect,
 }: ItemProps) => {
   const Icon = icons[item.path as keyof typeof icons];
-  const pathname = usePathname();
   const hasChildren = item.children && item.children.length > 0;
 
   // Children should be visible when: expanded sidebar AND this item is expanded
@@ -279,8 +205,14 @@ type Props = {
 
 export function MainMenu({ onSelect, isExpanded = false }: Props) {
   const pathname = usePathname();
-  const part = pathname?.split("/")[1];
+  const [hydratedPathname, setHydratedPathname] = useState<string | null>(null);
   const [expandedItem, setExpandedItem] = useState<string | null>(null);
+  const { capabilities } = useRuntimeCapabilities();
+  const items = getNavigationItems(capabilities);
+
+  useEffect(() => {
+    setHydratedPathname(pathname);
+  }, [pathname]);
 
   // Reset expanded item when sidebar expands/collapses
   useEffect(() => {
@@ -292,14 +224,16 @@ export function MainMenu({ onSelect, isExpanded = false }: Props) {
       <nav className="w-full">
         <div className="flex flex-col gap-2">
           {items.map((item) => {
-            const isActive =
-              (pathname === "/" && item.path === "/") ||
-              (pathname !== "/" && item.path.startsWith(`/${part}`));
+            const isActive = isNavigationItemActive(
+              hydratedPathname,
+              item.path,
+            );
 
             return (
               <Item
                 key={item.path}
                 item={item}
+                pathname={hydratedPathname}
                 isActive={isActive}
                 isExpanded={isExpanded}
                 isItemExpanded={expandedItem === item.path}

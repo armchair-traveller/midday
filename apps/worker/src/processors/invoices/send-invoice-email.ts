@@ -93,7 +93,7 @@ export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPay
 
     // Send notification (email)
     try {
-      await notifications.create(
+      const result = await notifications.create(
         "invoice_sent",
         teamId,
         {
@@ -126,6 +126,12 @@ export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPay
           replyTo: invoice.team?.email ?? undefined,
         },
       );
+
+      if (result.emails.sent !== 1 || result.emails.failed > 0) {
+        throw new Error(
+          `Invoice email delivery failed (sent: ${result.emails.sent}, skipped: ${result.emails.skipped}, failed: ${result.emails.failed})`,
+        );
+      }
     } catch (error) {
       this.logger.error("Failed to send invoice email", {
         invoiceId,

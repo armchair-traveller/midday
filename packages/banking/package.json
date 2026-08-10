@@ -13,6 +13,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./account": "./src/utils/account.ts",
+    "./config": "./src/config.ts",
     "./rates": "./src/utils/rates.ts",
     "./gocardless/utils": "./src/providers/gocardless/utils.ts"
   },

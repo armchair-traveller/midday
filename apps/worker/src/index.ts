@@ -12,10 +12,17 @@ import * as Sentry from "@sentry/bun";
 import { Worker } from "bullmq";
 import { Hono } from "hono";
 import { workbench } from "workbench/hono";
+import { getDisabledJobFeature, getWorkerFeatures } from "./config/features";
 import { getProcessor } from "./processors/registry";
 import { getAllQueues, queueConfigs } from "./queues";
 import { registerStaticSchedulers } from "./schedulers/registry";
+import { getWorkerBindHost } from "./utils/env";
 import { extractErrorDetails } from "./utils/error-details";
+import {
+  createFatalShutdownHandler,
+  type ProcessEventTarget,
+  registerProcessLifecycleHandlers,
+} from "./utils/process-lifecycle";
 
 const logger = createLoggerWithContext("worker");
 
@@ -26,6 +33,17 @@ const workers = queueConfigs.map((config) => {
   const worker = new Worker(
     config.name,
     async (job) => {
+      const disabledFeature = getDisabledJobFeature(job.name);
+      if (disabledFeature) {
+        logger.info("Skipping job because its worker feature is disabled", {
+          worker: config.name,
+          jobId: job.id,
+          jobName: job.name,
+          disabledFeature,
+        });
+        return { skipped: true, reason: `feature-disabled:${disabledFeature}` };
+      }
+
       const processor = getProcessor(job.name);
       if (!processor) {
         throw new Error(`No processor registered for job: ${job.name}`);
@@ -195,12 +213,15 @@ const port = Number.parseInt(process.env.PORT || "8080", 10);
 
 Bun.serve({
   port,
-  hostname: "0.0.0.0",
+  hostname: getWorkerBindHost(),
   fetch: app.fetch,
 });
 
 logger.info(`Worker server running on port ${port}`);
-logger.info("Workers initialized and ready to process jobs");
+logger.info("Workers initialized and ready to process jobs", {
+  features: getWorkerFeatures(),
+  queues: queueConfigs.map((config) => config.name),
+});
 
 const poolStatsIntervalMsRaw = process.env.DB_POOL_STATS_INTERVAL_MS;
 const parsedPoolStatsIntervalMs = Number.parseInt(
@@ -229,83 +250,105 @@ if (poolStatsIntervalMs <= 0) {
  * Graceful shutdown handlers
  * Close database connections and workers cleanly on process termination
  */
-const shutdown = async (signal: string) => {
-  logger.info(`Received ${signal}, starting graceful shutdown...`);
+let gracefulShutdownPromise: Promise<void> | null = null;
 
-  const SHUTDOWN_TIMEOUT = 30_000; // 30 seconds max for shutdown
+const shutdown = (signal: string): Promise<void> => {
+  if (gracefulShutdownPromise) {
+    return gracefulShutdownPromise;
+  }
 
-  const shutdownPromise = (async () => {
-    try {
-      if (poolStatsInterval) {
-        clearInterval(poolStatsInterval);
+  gracefulShutdownPromise = (async () => {
+    logger.info(`Received ${signal}, starting graceful shutdown...`);
+
+    const SHUTDOWN_TIMEOUT = 30_000; // 30 seconds max for shutdown
+
+    const cleanupPromise = (async () => {
+      try {
+        if (poolStatsInterval) {
+          clearInterval(poolStatsInterval);
+        }
+
+        // Stop accepting new jobs
+        logger.info("Stopping workers from accepting new jobs...");
+        await Promise.all(workers.map((worker) => worker.close()));
+
+        // Wait a bit for in-flight jobs to complete
+        logger.info("Waiting for in-flight jobs to complete...");
+        await new Promise((resolve) => setTimeout(resolve, 5000)); // 5 seconds grace period
+
+        // Close database connections
+        logger.info("Closing database connections...");
+        await closeWorkerDb();
+
+        // Flush pending Sentry events before exit
+        logger.info("Flushing Sentry events...");
+        await Sentry.close(2000);
+
+        logger.info("Graceful shutdown complete");
+      } catch (error) {
+        logger.error("Error during shutdown", {
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
+    })();
 
-      // Stop accepting new jobs
-      logger.info("Stopping workers from accepting new jobs...");
-      await Promise.all(workers.map((worker) => worker.close()));
+    // Race shutdown against timeout
+    const timeoutPromise = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        logger.warn("Shutdown timeout reached, forcing exit");
+        resolve();
+      }, SHUTDOWN_TIMEOUT);
+    });
 
-      // Wait a bit for in-flight jobs to complete
-      logger.info("Waiting for in-flight jobs to complete...");
-      await new Promise((resolve) => setTimeout(resolve, 5000)); // 5 seconds grace period
-
-      // Close database connections
-      logger.info("Closing database connections...");
-      await closeWorkerDb();
-
-      // Flush pending Sentry events before exit
-      logger.info("Flushing Sentry events...");
-      await Sentry.close(2000);
-
-      logger.info("Graceful shutdown complete");
-    } catch (error) {
-      logger.error("Error during shutdown", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    await Promise.race([cleanupPromise, timeoutPromise]);
+    process.exit(0);
   })();
 
-  // Race shutdown against timeout
-  const timeoutPromise = new Promise<void>((resolve) => {
-    setTimeout(() => {
-      logger.warn("Shutdown timeout reached, forcing exit");
-      resolve();
-    }, SHUTDOWN_TIMEOUT);
-  });
-
-  await Promise.race([shutdownPromise, timeoutPromise]);
-  process.exit(0);
+  return gracefulShutdownPromise;
 };
-
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
 
 /**
  * Unhandled exception and rejection handlers
  * See: https://docs.bullmq.io/guide/going-to-production#unhandled-exceptions-and-rejections
  */
-process.on("uncaughtException", (err) => {
-  logger.error("Uncaught exception", {
-    error: err.message,
-    stack: err.stack,
-    errorDetails: extractErrorDetails(err),
-  });
-  Sentry.captureException(err, {
-    tags: { errorType: "uncaught_exception" },
-  });
-  // Don't exit - let the process manager (Railway) handle restarts
+const fatalShutdown = createFatalShutdownHandler({
+  cleanupTasks: [
+    {
+      name: "workers",
+      run: async () => {
+        await Promise.all(workers.map((worker) => worker.close(true)));
+      },
+    },
+    { name: "database", run: closeWorkerDb },
+    { name: "telemetry", run: () => Sentry.close(2000) },
+  ],
+  markExitCode: (code) => {
+    process.exitCode = code;
+  },
+  reportFatal: (event, error) => {
+    const isException = event === "uncaughtException";
+    logger.error(isException ? "Uncaught exception" : "Unhandled rejection", {
+      ...(isException ? { error: error.message } : { reason: error.message }),
+      stack: error.stack,
+      errorDetails: extractErrorDetails(error),
+    });
+    Sentry.captureException(error, {
+      tags: {
+        errorType: isException ? "uncaught_exception" : "unhandled_rejection",
+      },
+    });
+  },
+  reportCleanupError: (taskName, error) => {
+    logger.error("Fatal shutdown cleanup failed", {
+      taskName,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  },
+  exit: (code) => process.exit(code),
 });
 
-process.on("unhandledRejection", (reason, promise) => {
-  logger.error("Unhandled rejection", {
-    reason: reason instanceof Error ? reason.message : String(reason),
-    stack: reason instanceof Error ? reason.stack : undefined,
-    errorDetails: extractErrorDetails(reason),
-  });
-  Sentry.captureException(
-    reason instanceof Error ? reason : new Error(String(reason)),
-    {
-      tags: { errorType: "unhandled_rejection" },
-    },
-  );
-  // Don't exit - let the process manager (Railway) handle restarts
+registerProcessLifecycleHandlers({
+  processTarget: process as unknown as ProcessEventTarget,
+  onSignal: shutdown,
+  onFatal: fatalShutdown,
 });

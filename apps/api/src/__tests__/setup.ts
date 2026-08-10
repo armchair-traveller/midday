@@ -43,6 +43,19 @@ process.env.STRIPE_CONNECT_CLIENT_ID =
   process.env.STRIPE_CONNECT_CLIENT_ID || "ca_test_connect_client";
 process.env.STRIPE_SECRET_KEY =
   process.env.STRIPE_SECRET_KEY || "sk_test_mock_secret";
+process.env.MIDDAY_ACCOUNTING_ENABLED =
+  process.env.MIDDAY_ACCOUNTING_ENABLED || "true";
+process.env.MIDDAY_AI_ENABLED = process.env.MIDDAY_AI_ENABLED || "true";
+process.env.MIDDAY_BANKING_ENABLED =
+  process.env.MIDDAY_BANKING_ENABLED || "true";
+process.env.MIDDAY_BOTS_ENABLED = process.env.MIDDAY_BOTS_ENABLED || "true";
+process.env.MIDDAY_INBOX_PROVIDERS_ENABLED =
+  process.env.MIDDAY_INBOX_PROVIDERS_ENABLED || "true";
+process.env.MIDDAY_RECURRING_INVOICES_ENABLED =
+  process.env.MIDDAY_RECURRING_INVOICES_ENABLED || "true";
+process.env.MIDDAY_UPCOMING_NOTIFICATIONS_ENABLED =
+  process.env.MIDDAY_UPCOMING_NOTIFICATIONS_ENABLED || "true";
+process.env.MATCH_AUTO_ENABLED = process.env.MATCH_AUTO_ENABLED || "true";
 
 // Create a mock db object for tRPC tests that simulates Drizzle's query interface
 const createMockDb = () => {
@@ -399,6 +412,9 @@ export const mocks = {
   getRelatedDocuments: mock(() => Promise.resolve([])) as MockFn,
   checkDocumentAttachments: mock(() => Promise.resolve([])) as MockFn,
   deleteDocument: mock(() => null) as MockFn,
+  updateDocumentProcessingStatus: mock(() => null) as MockFn,
+  updateDocumentByPath: mock(() => []) as MockFn,
+  updateDocuments: mock(() => null) as MockFn,
 
   // Document tags & assignments
   getDocumentTags: mock(() => []) as MockFn,
@@ -1056,6 +1072,7 @@ const dbQueriesMock = new Proxy(
     getRelatedDocuments: mocks.getRelatedDocuments,
     checkDocumentAttachments: mocks.checkDocumentAttachments,
     deleteDocument: mocks.deleteDocument,
+    updateDocumentByPath: mocks.updateDocumentByPath,
 
     // Document tags & assignments
     getDocumentTags: mocks.getDocumentTags,
@@ -1083,8 +1100,8 @@ const dbQueriesMock = new Proxy(
     // Short links
     getShortLinkByShortId: mocks.getShortLinkByShortId,
     createShortLink: mocks.createShortLink,
-    updateDocumentProcessingStatus: createDefaultMock(),
-    updateDocuments: createDefaultMock(),
+    updateDocumentProcessingStatus: mocks.updateDocumentProcessingStatus,
+    updateDocuments: mocks.updateDocuments,
 
     // Search
     globalSearchQuery: mocks.globalSearchQuery,
@@ -1336,16 +1353,21 @@ mock.module("@api/services/supabase", () => ({
   })),
 }));
 
-mock.module("@api/services/resend", () => ({
-  resend: {
+mock.module("@api/services/resend", () => {
+  const mockResend = {
     emails: {
       send: (...args: unknown[]) => mocks.resendEmailsSend(...args),
     },
     contacts: {
       remove: (...args: unknown[]) => mocks.resendContactsRemove(...args),
     },
-  },
-}));
+  };
+
+  return {
+    getResend: () => mockResend,
+    isResendConfigured: () => Boolean(process.env.RESEND_API_KEY),
+  };
+});
 
 // Mock @api/utils/auth - needed by tRPC init
 mock.module("@api/utils/polar", () => ({

@@ -2,7 +2,25 @@
 
 import { motion } from "framer-motion";
 
-export function ReconciliationStep() {
+export function ReconciliationStep({
+  accountingEnabled,
+}: {
+  accountingEnabled: boolean;
+}) {
+  const features = accountingEnabled
+    ? [
+        "Transactions and receipts prepared for export",
+        "One-click sync to accounting systems",
+        "Clean handoff to your accountant",
+        "No end-of-month scramble",
+      ]
+    : [
+        "Transactions and receipts prepared for export",
+        "Download portable transaction files",
+        "Clean handoff to your accountant",
+        "No end-of-month scramble",
+      ];
+
   return (
     <div className="space-y-4">
       <motion.h1
@@ -11,7 +29,9 @@ export function ReconciliationStep() {
         transition={{ duration: 0.4, delay: 0.1 }}
         className="text-lg lg:text-xl font-serif"
       >
-        Prepare your books without friction
+        {accountingEnabled
+          ? "Prepare your books without friction"
+          : "Export your records without friction"}
       </motion.h1>
 
       <motion.p
@@ -20,8 +40,9 @@ export function ReconciliationStep() {
         transition={{ duration: 0.4, delay: 0.2 }}
         className="text-sm text-muted-foreground leading-relaxed"
       >
-        Export matched transactions and receipts to your accountant or
-        accounting system in one click, saving time every month.
+        {accountingEnabled
+          ? "Export matched transactions and receipts to your accountant or accounting system in one click, saving time every month."
+          : "Export transactions and receipts as portable files for your own records or a clean accountant handoff."}
       </motion.p>
 
       <motion.ul
@@ -30,12 +51,7 @@ export function ReconciliationStep() {
         animate={{ opacity: 1 }}
         transition={{ duration: 0.35, delay: 0.3 }}
       >
-        {[
-          "Transactions and receipts prepared for export",
-          "One-click sync to accounting systems",
-          "Clean handoff to your accountant",
-          "No end-of-month scramble",
-        ].map((feature, index) => (
+        {features.map((feature, index) => (
           <motion.li
             key={feature}
             initial={{ opacity: 0, x: -8 }}

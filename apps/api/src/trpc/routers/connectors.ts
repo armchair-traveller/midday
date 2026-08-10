@@ -1,30 +1,32 @@
 import { getCatalog } from "@api/composio/catalog";
 import {
-  composio,
   composioFetch,
   extractActiveConnections,
+  getComposio,
   getUserToolkits,
   invalidateUserToolkitsCache,
   type ToolkitDetail,
   type ToolsResponse,
 } from "@api/composio/client";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { createTRPCRouter, featureProtectedProcedure } from "@api/trpc/init";
 import { CURATED_TOOLKIT_SLUGS } from "@midday/connectors";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
+const aiProtectedProcedure = featureProtectedProcedure("ai");
+
 export const connectorsRouter = createTRPCRouter({
-  list: protectedProcedure.query(async () => {
+  list: aiProtectedProcedure.query(async () => {
     return getCatalog();
   }),
 
-  connections: protectedProcedure.query(async ({ ctx: { session } }) => {
+  connections: aiProtectedProcedure.query(async ({ ctx: { session } }) => {
     const userId = session.user.id;
     const toolkits = await getUserToolkits(userId);
     return extractActiveConnections(toolkits);
   }),
 
-  detail: protectedProcedure
+  detail: aiProtectedProcedure
     .input(z.object({ slug: z.string() }))
     .query(async ({ input }) => {
       const [toolkit, toolsData] = await Promise.all([
@@ -53,7 +55,7 @@ export const connectorsRouter = createTRPCRouter({
       };
     }),
 
-  authorize: protectedProcedure
+  authorize: aiProtectedProcedure
     .input(
       z.object({
         toolkit: z.string(),
@@ -74,7 +76,7 @@ export const connectorsRouter = createTRPCRouter({
         });
       }
 
-      const composioSession = await composio.create(userId);
+      const composioSession = await getComposio().create(userId);
       const request = await composioSession.authorize(input.toolkit, {
         callbackUrl: input.callbackUrl,
       });
@@ -84,11 +86,12 @@ export const connectorsRouter = createTRPCRouter({
       return { redirectUrl: request.redirectUrl };
     }),
 
-  disconnect: protectedProcedure
+  disconnect: aiProtectedProcedure
     .input(z.object({ connectedAccountId: z.string() }))
     .mutation(async ({ ctx: { session }, input }) => {
       const userId = session.user.id;
 
+      const composio = getComposio();
       const { items } = await composio.connectedAccounts.list({
         userIds: [userId],
       });

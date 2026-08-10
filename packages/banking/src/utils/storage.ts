@@ -1,9 +1,12 @@
 import { S3Client } from "bun";
+import { assertBankingEnabled } from "../config";
 import { env } from "../env";
 
 let _client: S3Client | null = null;
 
 function getR2Client(): S3Client {
+  assertBankingEnabled();
+
   if (!_client) {
     _client = new S3Client({
       endpoint: env.R2_ENDPOINT,

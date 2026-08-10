@@ -32,6 +32,7 @@ import { useCopyToClipboard } from "usehooks-ts";
 import { OpenURL } from "@/components/open-url";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useTRPC } from "@/trpc/client";
@@ -49,6 +50,7 @@ export function ActionsMenu({ row }: Props) {
   const { track } = useOpenPanel();
   const { setParams } = useInvoiceParams();
   const { toast } = useToast();
+  const { capabilities } = useRuntimeCapabilities();
   const [, copy] = useCopyToClipboard();
   const [cancelSeriesOpen, setCancelSeriesOpen] = useState(false);
 
@@ -60,13 +62,19 @@ export function ActionsMenu({ row }: Props) {
   );
 
   const canCancelSeries =
+    capabilities.recurringInvoices &&
     row.invoiceRecurringId &&
     (row.recurring?.status === "active" || row.recurring?.status === "paused");
   const canPauseSeries =
-    row.invoiceRecurringId && row.recurring?.status === "active";
+    capabilities.recurringInvoices &&
+    row.invoiceRecurringId &&
+    row.recurring?.status === "active";
   const canResumeSeries =
-    row.invoiceRecurringId && row.recurring?.status === "paused";
+    capabilities.recurringInvoices &&
+    row.invoiceRecurringId &&
+    row.recurring?.status === "paused";
   const canEditSeries =
+    capabilities.recurringInvoices &&
     row.invoiceRecurringId &&
     (row.recurring?.status === "active" || row.recurring?.status === "paused");
 

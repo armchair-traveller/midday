@@ -1,12 +1,8 @@
-import { loadDocument } from "@midday/documents/loader";
-import {
-  getContentSample,
-  isMimeTypeSupportedForProcessing,
-} from "@midday/documents/utils";
 import { triggerJob, triggerJobAndWait } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
 import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
+import { isWorkerFeatureEnabled } from "../../config/features";
 import type { ProcessDocumentPayload } from "../../schemas/documents";
 import { getDb } from "../../utils/db";
 import { detectFileTypeFromBlob } from "../../utils/detect-file-type";
@@ -31,7 +27,6 @@ export class ProcessDocumentProcessor extends BaseProcessor<ProcessDocumentPaylo
     const processStartTime = Date.now();
     const { mimetype, filePath, teamId } = job.data;
     validateStoragePath(filePath, teamId);
-    const supabase = createClient();
     const db = getDb();
     const fileName = filePath.join("/");
 
@@ -63,6 +58,32 @@ export class ProcessDocumentProcessor extends BaseProcessor<ProcessDocumentPaylo
         error: error instanceof Error ? error.message : "Unknown error",
       });
     }
+
+    if (!isWorkerFeatureEnabled("ai")) {
+      await updateDocumentWithRetry(
+        db,
+        {
+          pathTokens: filePath,
+          teamId,
+          title: filePath.at(-1) ?? "Document",
+          summary: "AI document processing is disabled",
+          processingStatus: "completed",
+        },
+        this.logger,
+      );
+      this.logger.info("Document upload preserved without AI processing", {
+        jobId: job.id,
+        teamId,
+        fileName,
+      });
+      return;
+    }
+
+    const supabase = createClient();
+    const { loadDocument } = await import("@midday/documents/loader");
+    const { getContentSample, isMimeTypeSupportedForProcessing } = await import(
+      "@midday/documents/utils"
+    );
 
     try {
       const fileName = filePath.join("/");

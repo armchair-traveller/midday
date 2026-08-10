@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   createArchiveEntryPath,
+  createTransactionAttachmentArchivePath,
   sanitizeArchiveFileName,
 } from "./archive-entry";
 
@@ -51,5 +52,22 @@ describe("archive entry names", () => {
 
     expect(Array.from(name)).toHaveLength(180);
     expect(name).toEndWith(".pdf");
+  });
+
+  test("keeps batch-local attachment names unique by transaction", () => {
+    const first = createTransactionAttachmentArchivePath(
+      "expense",
+      "transaction-001",
+      "receipt-1.pdf",
+    );
+    const nextBatch = createTransactionAttachmentArchivePath(
+      "expense",
+      "transaction-101",
+      "receipt-1.pdf",
+    );
+
+    expect(first).toBe("attachments/expense/transaction-001/receipt-1.pdf");
+    expect(nextBatch).toBe("attachments/expense/transaction-101/receipt-1.pdf");
+    expect(first).not.toBe(nextBatch);
   });
 });

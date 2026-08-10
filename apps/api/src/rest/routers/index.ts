@@ -1,16 +1,14 @@
+import { isRuntimeFeatureEnabled } from "@api/utils/runtime-features";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { protectedMiddleware } from "../middleware";
+import { protectedMiddleware, withRuntimeFeature } from "../middleware";
 import { appsRouter } from "./apps";
 import { bankAccountsRouter } from "./bank-accounts";
-import { chatRouter } from "./chat";
-import { connectorsCatalogRouter } from "./connectors-catalog";
 import { customersRouter } from "./customers";
 import { desktopRouter } from "./desktop";
 import { documentsRouter } from "./documents";
 import { filesRouter } from "./files";
 import { inboxRouter } from "./inbox";
 
-import { invoicePaymentsRouter } from "./invoice-payments";
 import { invoicesRouter } from "./invoices";
 import { mcpRouter } from "./mcp";
 import { notificationsRouter } from "./notifications";
@@ -33,13 +31,18 @@ routers.route("/oauth", oauthRouter);
 routers.route("/webhook", webhookRouter);
 routers.route("/files", filesRouter);
 routers.route("/apps", appsRouter);
-routers.route("/invoice-payments", invoicePaymentsRouter);
 routers.route("/desktop", desktopRouter);
 routers.route("/mcp", mcpRouter);
-routers.route("/connectors/catalog", connectorsCatalogRouter);
+routers.use("/connectors/catalog/*", withRuntimeFeature("ai"));
+
+if (isRuntimeFeatureEnabled("ai")) {
+  const { connectorsCatalogRouter } = await import("./connectors-catalog");
+  routers.route("/connectors/catalog", connectorsCatalogRouter);
+}
 
 // Apply protected middleware to all subsequent routes
 routers.use(...protectedMiddleware);
+routers.use("/chat/*", withRuntimeFeature("ai"));
 
 // Mount protected routes
 routers.route("/notifications", notificationsRouter);
@@ -57,6 +60,10 @@ routers.route("/search", searchRouter);
 routers.route("/reports", reportsRouter);
 routers.route("/tracker-projects", trackerProjectsRouter);
 routers.route("/tracker-entries", trackerEntriesRouter);
-routers.route("/chat", chatRouter);
+
+if (isRuntimeFeatureEnabled("ai")) {
+  const { chatRouter } = await import("./chat");
+  routers.route("/chat", chatRouter);
+}
 
 export { routers };

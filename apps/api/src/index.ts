@@ -25,6 +25,7 @@ import { createTRPCContext } from "./trpc/init";
 import { appRouter } from "./trpc/routers/_app";
 import { httpLogger } from "./utils/logger";
 import { getRequestTrace } from "./utils/request-trace";
+import { isRuntimeFeatureEnabled } from "./utils/runtime-features";
 
 const app = new OpenAPIHono<Context>();
 
@@ -439,14 +440,19 @@ process.on("unhandledRejection", (reason, promise) => {
   );
 });
 
-// Pre-warm the chat tool index in the background so the first request is fast.
-import { warmToolIndex } from "./chat/tools";
+// Avoid loading optional AI/chat integrations during the narrow self-hosted
+// runtime. Enabling AI opts back into the startup warm-up explicitly.
+if (isRuntimeFeatureEnabled("ai")) {
+  void import("./chat/tools").then(({ warmToolIndex }) => warmToolIndex());
+}
 
-warmToolIndex();
+const bindHost =
+  process.env.MIDDAY_BIND_HOST ??
+  (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
 
 export default {
   port: process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 3000,
   fetch: app.fetch,
-  host: "0.0.0.0", // Listen on all interfaces
+  host: bindHost,
   idleTimeout: 60,
 };

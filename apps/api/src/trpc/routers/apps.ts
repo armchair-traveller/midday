@@ -6,9 +6,15 @@ import {
 } from "@api/schemas/apps";
 import {
   createTRPCRouter,
+  featureOwnerProcedure,
   ownerProcedure,
   protectedProcedure,
 } from "@api/trpc/init";
+import {
+  isRuntimeFeatureEnabled,
+  type RuntimeFeature,
+  runtimeFeatureDisabledMessage,
+} from "@api/utils/runtime-features";
 import {
   createPlatformLinkToken,
   disconnectApp,
@@ -17,7 +23,33 @@ import {
   updateAppSettings,
   updateAppSettingsBulk,
 } from "@midday/db/queries";
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+
+const appFeatures: Record<string, RuntimeFeature> = {
+  fortnox: "accounting",
+  gmail: "inboxProviders",
+  outlook: "inboxProviders",
+  quickbooks: "accounting",
+  sendblue: "bots",
+  slack: "bots",
+  telegram: "bots",
+  whatsapp: "bots",
+  xero: "accounting",
+};
+
+const botsOwnerProcedure = featureOwnerProcedure("bots");
+
+function requireAppFeature(appId: string) {
+  const feature = appFeatures[appId];
+
+  if (feature && !isRuntimeFeatureEnabled(feature)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: runtimeFeatureDisabledMessage(feature),
+    });
+  }
+}
 
 function sanitizeAppConfig(appId: string, config: unknown) {
   if (!config || typeof config !== "object") {
@@ -73,16 +105,25 @@ export const appsRouter = createTRPCRouter({
   get: protectedProcedure.query(async ({ ctx: { db, teamId } }) => {
     const apps = await getApps(db, teamId!);
 
-    return apps.map((app) => ({
-      ...app,
-      config: sanitizeAppConfig(app.app_id, app.config),
-    }));
+    return apps
+      .filter((app) => {
+        if (app.app_id === "stripe-payments") {
+          return false;
+        }
+        const feature = appFeatures[app.app_id];
+        return !feature || isRuntimeFeatureEnabled(feature);
+      })
+      .map((app) => ({
+        ...app,
+        config: sanitizeAppConfig(app.app_id, app.config),
+      }));
   }),
 
   disconnect: ownerProcedure
     .input(disconnectAppSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       const { appId } = input;
+      requireAppFeature(appId);
 
       return disconnectApp(db, { appId, teamId: teamId! });
     }),
@@ -91,6 +132,7 @@ export const appsRouter = createTRPCRouter({
     .input(updateAppSettingsSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       const { appId, option } = input;
+      requireAppFeature(appId);
 
       return updateAppSettings(db, {
         appId,
@@ -117,6 +159,7 @@ export const appsRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       const { appId, settings } = input;
+      requireAppFeature(appId);
 
       return updateAppSettingsBulk(db, {
         appId,
@@ -125,7 +168,7 @@ export const appsRouter = createTRPCRouter({
       });
     }),
 
-  removeWhatsAppConnection: ownerProcedure
+  removeWhatsAppConnection: botsOwnerProcedure
     .input(removeWhatsAppConnectionSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       const { phoneNumber } = input;
@@ -136,7 +179,7 @@ export const appsRouter = createTRPCRouter({
       });
     }),
 
-  createPlatformLinkToken: ownerProcedure
+  createPlatformLinkToken: botsOwnerProcedure
     .input(createPlatformLinkTokenSchema)
     .mutation(async ({ ctx: { db, teamId, session }, input }) => {
       return createPlatformLinkToken(db, {

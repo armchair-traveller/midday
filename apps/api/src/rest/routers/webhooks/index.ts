@@ -1,26 +1,46 @@
-import { publicMiddleware } from "@api/rest/middleware";
+import { publicMiddleware, withRuntimeFeature } from "@api/rest/middleware";
 import type { Context } from "@api/rest/types";
+import { isRuntimeFeatureEnabled } from "@api/utils/runtime-features";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { inboxWebhookRouter } from "./inbox";
-import { plaidWebhookRouter } from "./plaid";
-import { sendblueWebhookRouter } from "./sendblue";
-import { stripeWebhookRouter } from "./stripe";
-import { telegramWebhookRouter } from "./telegram";
-import { tellerWebhookRouter } from "./teller";
-import { whatsappWebhookRouter } from "./whatsapp";
 
 const app = new OpenAPIHono<Context>();
 
 // Apply public middleware to all webhooks (no authentication required)
 app.use("*", ...publicMiddleware);
+app.use("/inbox/*", withRuntimeFeature("inboxProviders"));
+app.use("/plaid/*", withRuntimeFeature("banking"));
+app.use("/sendblue/*", withRuntimeFeature("bots"));
+app.use("/teller/*", withRuntimeFeature("banking"));
+app.use("/telegram/*", withRuntimeFeature("bots"));
+app.use("/whatsapp/*", withRuntimeFeature("bots"));
 
-// Mount individual webhook routes
-app.route("/inbox", inboxWebhookRouter);
-app.route("/plaid", plaidWebhookRouter);
-app.route("/sendblue", sendblueWebhookRouter);
-app.route("/stripe", stripeWebhookRouter);
-app.route("/teller", tellerWebhookRouter);
-app.route("/telegram", telegramWebhookRouter);
-app.route("/whatsapp", whatsappWebhookRouter);
+if (isRuntimeFeatureEnabled("inboxProviders")) {
+  const { inboxWebhookRouter } = await import("./inbox");
+  app.route("/inbox", inboxWebhookRouter);
+}
+
+if (isRuntimeFeatureEnabled("banking")) {
+  const [{ plaidWebhookRouter }, { tellerWebhookRouter }] = await Promise.all([
+    import("./plaid"),
+    import("./teller"),
+  ]);
+  app.route("/plaid", plaidWebhookRouter);
+  app.route("/teller", tellerWebhookRouter);
+}
+
+if (isRuntimeFeatureEnabled("bots")) {
+  const [
+    { sendblueWebhookRouter },
+    { telegramWebhookRouter },
+    { whatsappWebhookRouter },
+  ] = await Promise.all([
+    import("./sendblue"),
+    import("./telegram"),
+    import("./whatsapp"),
+  ]);
+  app.route("/sendblue", sendblueWebhookRouter);
+  app.route("/telegram", telegramWebhookRouter);
+  app.route("/whatsapp", whatsappWebhookRouter);
+}
 
 export { app as webhookRouter };

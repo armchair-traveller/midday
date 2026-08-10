@@ -1,4 +1,5 @@
 import { bankingCache, CacheTTL } from "@midday/cache/banking-cache";
+import { assertBankingEnabled } from "../../config";
 import { env } from "../../env";
 import type {
   GetConnectionStatusRequest,
@@ -23,6 +24,10 @@ import { isError } from "./utils";
 
 export class TellerApi {
   #baseUrl = "https://api.teller.io";
+
+  constructor() {
+    assertBankingEnabled();
+  }
 
   async getHealthCheck() {
     try {

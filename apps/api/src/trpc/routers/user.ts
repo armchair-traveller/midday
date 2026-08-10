@@ -1,5 +1,5 @@
 import { updateUserSchema } from "@api/schemas/users";
-import { resend } from "@api/services/resend";
+import { getResend, isResendConfigured } from "@api/services/resend";
 import { createAdminClient } from "@api/services/supabase";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
 import { teamCache } from "@midday/cache/team-cache";
@@ -123,13 +123,24 @@ export const userRouter = createTRPCRouter({
     // the user must retain the ability to sign in and resolve it.
     const data = await deleteUser(primaryDb, session.user.id);
 
-    await Promise.all([
+    const externalDeletes: Promise<unknown>[] = [
       supabaseAdmin.auth.admin.deleteUser(session.user.id),
-      resend.contacts.remove({
-        email: session.user.email!,
-        audienceId: process.env.RESEND_AUDIENCE_ID!,
-      }),
-    ]);
+    ];
+
+    if (
+      isResendConfigured() &&
+      process.env.RESEND_AUDIENCE_ID &&
+      session.user.email
+    ) {
+      externalDeletes.push(
+        getResend().contacts.remove({
+          email: session.user.email,
+          audienceId: process.env.RESEND_AUDIENCE_ID,
+        }),
+      );
+    }
+
+    await Promise.all(externalDeletes);
 
     return data;
   }),

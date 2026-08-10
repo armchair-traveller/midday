@@ -1,3 +1,4 @@
+import { assertBankingEnabled } from "./config";
 import { EnableBankingProvider } from "./providers/enablebanking/enablebanking-provider";
 import { GoCardLessProvider } from "./providers/gocardless/gocardless-provider";
 import { PlaidProvider } from "./providers/plaid/plaid-provider";
@@ -25,6 +26,7 @@ export class Provider {
     | EnableBankingProvider;
 
   constructor(params: ProviderParams) {
+    assertBankingEnabled();
     this.#name = params.provider;
 
     switch (params.provider) {
@@ -135,6 +137,11 @@ export class Provider {
   }
 }
 
+export {
+  assertBankingEnabled,
+  BANKING_DISABLED_MESSAGE,
+  isBankingEnabled,
+} from "./config";
 export type {
   FetchInstitutionsResult,
   InstitutionRecord,

@@ -10,16 +10,17 @@ type UploadParams = {
   file: File;
   path: string[];
   bucket: string;
+  upsert?: boolean;
 };
 
 export async function upload(
   client: StorageClient,
-  { file, path, bucket }: UploadParams,
+  { file, path, bucket, upsert = true }: UploadParams,
 ) {
   const storage = client.storage.from(bucket);
 
   const result = await storage.upload(path.join("/"), file, {
-    upsert: true,
+    upsert,
     cacheControl: "3600",
   });
 

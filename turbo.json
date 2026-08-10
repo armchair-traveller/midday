@@ -1,6 +1,20 @@
 {
   "$schema": "https://turborepo.org/schema.json",
   "globalDependencies": ["**/.env"],
+  "globalPassThroughEnv": [
+    "MIDDAY_BIND_HOST",
+    "MIDDAY_BANKING_ENABLED",
+    "MIDDAY_AI_ENABLED",
+    "MIDDAY_ACCOUNTING_ENABLED",
+    "MIDDAY_INBOX_PROVIDERS_ENABLED",
+    "MIDDAY_BOTS_ENABLED",
+    "MIDDAY_RECURRING_INVOICES_ENABLED",
+    "MIDDAY_UPCOMING_NOTIFICATIONS_ENABLED",
+    "MIDDAY_BILLING_ENABLED",
+    "INSIGHTS_ENABLED",
+    "INSIGHTS_NOTIFICATIONS_ENABLED",
+    "MATCH_AUTO_ENABLED"
+  ],
   "ui": "stream",
   "tasks": {
     "topo": {

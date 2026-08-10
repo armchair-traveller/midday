@@ -19,8 +19,10 @@ import {
   DropdownMenuTrigger,
 } from "@midday/ui/dropdown-menu";
 import Link from "next/link";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { SOURCE_REPOSITORY_URL } from "@/utils/constants";
+import { hasAppsSurface } from "@/utils/runtime-ui";
 import { SignOut } from "./sign-out";
 import { ThemeSwitch } from "./theme-switch";
 
@@ -30,6 +32,8 @@ type Props = {
 
 export function UserMenu({ onlySignOut }: Props) {
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
+  const showApps = hasAppsSurface(capabilities);
 
   return (
     <DropdownMenu>
@@ -86,32 +90,34 @@ export function UserMenu({ onlySignOut }: Props) {
             <DropdownMenuSeparator />
 
             <DropdownMenuGroup>
-              <Link href="/apps">
-                <DropdownMenuItem className="text-xs flex items-center justify-between">
-                  <span>Apps</span>
-                  <div
-                    className="flex items-center -space-x-1.5 mr-1 animate-in fade-in duration-500"
-                    style={{
-                      animationDelay: "100ms",
-                      animationFillMode: "backwards",
-                    }}
-                  >
-                    {[
-                      ChatGPTMcpLogo,
-                      ClaudeMcpLogo,
-                      GeminiMcpLogo,
-                      CursorMcpLogo,
-                    ].map((Logo, i) => (
-                      <div
-                        key={i}
-                        className="size-4 rounded-full overflow-hidden border-2 border-background user-menu-mcp-icon"
-                      >
-                        <Logo />
-                      </div>
-                    ))}
-                  </div>
-                </DropdownMenuItem>
-              </Link>
+              {showApps && (
+                <Link href="/apps">
+                  <DropdownMenuItem className="text-xs flex items-center justify-between">
+                    <span>Apps</span>
+                    <div
+                      className="flex items-center -space-x-1.5 mr-1 animate-in fade-in duration-500"
+                      style={{
+                        animationDelay: "100ms",
+                        animationFillMode: "backwards",
+                      }}
+                    >
+                      {[
+                        ChatGPTMcpLogo,
+                        ClaudeMcpLogo,
+                        GeminiMcpLogo,
+                        CursorMcpLogo,
+                      ].map((Logo, i) => (
+                        <div
+                          key={i}
+                          className="size-4 rounded-full overflow-hidden border-2 border-background user-menu-mcp-icon"
+                        >
+                          <Logo />
+                        </div>
+                      ))}
+                    </div>
+                  </DropdownMenuItem>
+                </Link>
+              )}
 
               {!isDesktopApp() && (
                 <Link

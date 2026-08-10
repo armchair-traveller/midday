@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { Job } from "bullmq";
 import type { DeleteTeamPayload } from "../../schemas/teams";
 import {
@@ -27,6 +27,7 @@ mock.module("@midday/trpc", () => ({
 }));
 
 const { DeleteTeamProcessor } = await import("./delete-team");
+const originalBankingEnabled = process.env.MIDDAY_BANKING_ENABLED;
 
 const payload: DeleteTeamPayload = {
   teamId: "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
@@ -52,10 +53,19 @@ function createJob(data: DeleteTeamPayload): Job<DeleteTeamPayload> {
 
 describe("DeleteTeamProcessor authorization boundary", () => {
   beforeEach(() => {
+    process.env.MIDDAY_BANKING_ENABLED = "true";
     getTeamById.mockReset();
     getTeamById.mockImplementation(() => Promise.resolve(null));
     deleteConnection.mockReset();
     deleteConnection.mockImplementation(() => Promise.resolve({}));
+  });
+
+  afterAll(() => {
+    if (originalBankingEnabled === undefined) {
+      delete process.env.MIDDAY_BANKING_ENABLED;
+    } else {
+      process.env.MIDDAY_BANKING_ENABLED = originalBankingEnabled;
+    }
   });
 
   test("refuses provider cleanup while the team still exists", async () => {
@@ -89,6 +99,40 @@ describe("DeleteTeamProcessor authorization boundary", () => {
       teamId: payload.teamId,
       connectionsDeleted: 1,
     });
+  });
+
+  test("attempts queued provider cleanup when banking is disabled", async () => {
+    process.env.MIDDAY_BANKING_ENABLED = "false";
+    const processor = new DeleteTeamProcessor();
+
+    const result = await processor.process(createJob(payload));
+
+    expect(deleteConnection).toHaveBeenCalledWith({
+      id: "provider-connection-id",
+      provider: "gocardless",
+      accessToken: "encrypted-access-token",
+    });
+    expect(result).toEqual({
+      teamId: payload.teamId,
+      connectionsDeleted: 1,
+    });
+  });
+
+  test("keeps cleanup retryable when the disabled API rejects provider calls", async () => {
+    process.env.MIDDAY_BANKING_ENABLED = "false";
+    deleteConnection.mockImplementation(() =>
+      Promise.reject(new Error("Banking is disabled")),
+    );
+    const processor = new DeleteTeamProcessor();
+    const job = createJob(payload);
+
+    await expect(processor.process(job)).rejects.toThrow(
+      "Failed to delete 1 bank connection(s); cleanup will retry",
+    );
+
+    expect(deleteConnection).toHaveBeenCalledTimes(1);
+    expect(job.updateData).toHaveBeenCalledWith(payload);
+    expect(job.data.connections).toEqual(payload.connections);
   });
 
   test("defers a racing cleanup attempt, then cleans up after the delete commits", async () => {

@@ -3,7 +3,7 @@ import {
   searchAttachmentsSchema,
 } from "@api/schemas/search";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
-import { generateLLMFilters } from "@api/utils/search-filters";
+import { isRuntimeFeatureEnabled } from "@api/utils/runtime-features";
 import {
   getInboxSearch,
   getInvoices,
@@ -20,7 +20,9 @@ export const searchRouter = createTRPCRouter({
       // Determine if we should fall back to LLM-generated filters:
       // we only do this when the user provides a multi-word query.
       const shouldUseLLMFilters =
-        !!searchTerm && searchTerm.trim().split(/\s+/).length > 1;
+        isRuntimeFeatureEnabled("ai") &&
+        !!searchTerm &&
+        searchTerm.trim().split(/\s+/).length > 1;
 
       const results = await globalSearchQuery(db, {
         teamId: teamId!,
@@ -43,6 +45,9 @@ export const searchRouter = createTRPCRouter({
       });
 
       if (shouldUseLLMFilters && !results.length) {
+        const { generateLLMFilters } = await import(
+          "@api/utils/search-filters"
+        );
         const filters = await generateLLMFilters(searchTerm);
 
         const semanticResults = await globalSemanticSearchQuery(db, {

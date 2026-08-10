@@ -264,6 +264,10 @@ SELECT set_config(
   '11111111-1111-4111-8111-111111111111',
   true
 );
+-- Current Supabase Storage protects against orphaning blobs by allowing object
+-- table deletes only when the Storage API marks its transaction explicitly.
+-- Mirror that production deletion context while retaining authenticated RLS.
+SELECT set_config('storage.allow_delete_query', 'true', true);
 DELETE FROM storage.objects
 WHERE id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 RESET ROLE;

@@ -1,9 +1,9 @@
 # Base image with Bun
-FROM oven/bun:1.3.10 AS base
+FROM oven/bun:1.3.11 AS base
 
 # Install turbo CLI globally using Bun
 FROM base AS turbo-cli
-RUN bun add -g turbo
+RUN bun add -g turbo@2.9.3
 
 # Builder stage - prune dashboard workspace
 FROM turbo-cli AS builder
@@ -13,6 +13,14 @@ COPY . .
 # Prune dashboard workspace
 RUN turbo prune @midday/dashboard --docker
 
+# Bun validates the complete workspace graph when a lockfile is frozen. Keep
+# every workspace manifest, then install only the root and dashboard dependency
+# graph; Turbo's pruned lockfile is not stable for this repository's URL deps.
+RUN mkdir -p /tmp/install-manifests && \
+    cp package.json bun.lock /tmp/install-manifests/ && \
+    find apps packages -mindepth 2 -maxdepth 2 -name package.json \
+      -exec cp --parents '{}' /tmp/install-manifests/ ';'
+
 # Installer stage
 FROM base AS installer
 WORKDIR /app
@@ -20,17 +28,19 @@ WORKDIR /app
 # Install CA certificates so Sentry CLI can verify SSL during source map upload
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 
-# Copy package.json files from pruned workspace
-COPY --from=builder /app/out/json/ .
+# Copy the complete workspace manifest graph for frozen-lockfile validation.
+COPY --from=builder /tmp/install-manifests/ .
 COPY bunfig.toml .
 
 # Install dependencies
-RUN bun install
+RUN bun install --frozen-lockfile \
+    --filter 'midday' \
+    --filter '@midday/dashboard'
 
 # Copy full source from pruned workspace
 COPY --from=builder /app/out/full/ .
 
-# Build-time NEXT_PUBLIC_ env vars (Railway passes these as build args)
+# Build-time NEXT_PUBLIC_ values are compiled into the browser bundle.
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 ARG NEXT_PUBLIC_URL
@@ -57,22 +67,23 @@ ARG SENTRY_PROJECT
 ARG NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 ENV NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 
-# Git SHA stamped by CI (echo "$GITHUB_SHA" > .git-commit-sha) before `railway up`.
-# The file lives at repo root, so the builder stage has it after COPY . .
-COPY --from=builder /app/.git-commit-sha /tmp/git-sha.txt
+# Optional, non-secret release metadata. Passing the same source commit to each
+# image keeps release reporting explicit without requiring a context file.
+ARG GIT_COMMIT_SHA=""
+RUN printf '%s\n' "$GIT_COMMIT_SHA" > /tmp/git-sha.txt
 
 ENV CI=true
 ENV NODE_ENV=production
 
-# Build with GIT_COMMIT_SHA + SENTRY_RELEASE exported so next.config.ts and
-# the Sentry webpack plugin can read them via process.env.
-RUN GIT_COMMIT_SHA=$(cat /tmp/git-sha.txt 2>/dev/null || echo ""); \
-    export GIT_COMMIT_SHA; \
+# Loose env mode is intentional: NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is a
+# framework build input and must reach Next.js alongside the declared args.
+# The build context excludes env files and credentials.
+RUN export GIT_COMMIT_SHA; \
     export SENTRY_RELEASE="$GIT_COMMIT_SHA"; \
-    bunx turbo run build --filter=@midday/dashboard --only
+    bunx turbo run build --filter=@midday/dashboard --only --env-mode=loose
 
 # Runner stage - clean bun image, no turbo
-FROM oven/bun:1.3.10 AS runner
+FROM oven/bun:1.3.11 AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -87,8 +98,8 @@ COPY --from=installer --chown=nextjs:nodejs /app/apps/dashboard/.next/standalone
 COPY --from=installer --chown=nextjs:nodejs /app/apps/dashboard/.next/static ./apps/dashboard/.next/static
 COPY --from=installer --chown=nextjs:nodejs /app/apps/dashboard/public ./apps/dashboard/public
 
-# Carry the git SHA into the runtime container and use the shared entrypoint to
-# set GIT_COMMIT_SHA / SENTRY_RELEASE when Railway doesn't provide them.
+# Carry the optional git SHA into the runtime container and use the shared
+# entrypoint to set GIT_COMMIT_SHA / SENTRY_RELEASE when they are not supplied.
 COPY --from=installer /tmp/git-sha.txt /tmp/git-sha.txt
 COPY --from=builder /app/scripts/docker-entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh

@@ -1,3 +1,4 @@
+import { isRuntimeFeatureEnabled } from "@api/utils/runtime-features";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerMcpApps } from "./apps";
 import { registerPrompts } from "./prompts";
@@ -25,12 +26,19 @@ import { getDateContext } from "./utils";
 const MCP_SERVER_VERSION =
   process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || "1.0.0";
 
-function getServerInstructions(ctx: McpContext): string {
+function getServerInstructions(
+  ctx: McpContext,
+  recurringInvoicesEnabled: boolean,
+): string {
   const dateCtx = getDateContext(ctx.timezone);
   const userLocale = ctx.locale || "en";
   const userCountry = ctx.countryCode || null;
   const dateFormat = ctx.dateFormat || null;
   const timeFormat = ctx.timeFormat ?? 24;
+
+  const recurringInvoiceToolInstructions = recurringInvoicesEnabled
+    ? "\n- invoice_recurring_* — Recurring invoice schedules"
+    : "";
 
   return `Midday is a financial operating system for small businesses. This MCP server provides access to financial data including transactions, invoices, customers, time tracking, documents, and reports.
 
@@ -63,8 +71,7 @@ Tools are namespaced by domain — use the prefix to discover related tools:
 - bank_accounts_* — Connected bank account information
 - categories_* — Transaction categories (create, update, delete custom categories)
 - invoice_template_* — Invoice template labels and settings (title, customerLabel, vatLabel, currency, etc.)
-- invoice_products_* — Reusable line item product catalog
-- invoice_recurring_* — Recurring invoice schedules
+- invoice_products_* — Reusable line item product catalog${recurringInvoiceToolInstructions}
 - tags_* — Reusable labels for organizing records
 - team_* — Team metadata and member information
 - search_global — Full-text search across all data types
@@ -85,6 +92,7 @@ Tools are namespaced by domain — use the prefix to discover related tools:
 export { MCP_SERVER_VERSION };
 
 export function createMcpServer(ctx: McpContext): McpServer {
+  const recurringInvoicesEnabled = isRuntimeFeatureEnabled("recurringInvoices");
   const server = new McpServer(
     {
       name: "midday",
@@ -101,7 +109,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
       ],
     },
     {
-      instructions: getServerInstructions(ctx),
+      instructions: getServerInstructions(ctx, recurringInvoicesEnabled),
     },
   );
 
@@ -116,7 +124,9 @@ export function createMcpServer(ctx: McpContext): McpServer {
   registerCategoryTools(server, ctx);
   registerInvoiceTools(server, ctx);
   registerInvoiceProductTools(server, ctx);
-  registerInvoiceRecurringTools(server, ctx);
+  if (recurringInvoicesEnabled) {
+    registerInvoiceRecurringTools(server, ctx);
+  }
   registerInvoiceTemplateTools(server, ctx);
   registerCustomerTools(server, ctx);
   registerBankAccountTools(server, ctx);

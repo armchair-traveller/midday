@@ -37,6 +37,12 @@ export default async function Layout({
     redirect("/login");
   }
 
+  // Navigation is capability-driven. Await this public query so the server
+  // markup and the first browser render use the same fail-closed menu.
+  await queryClient
+    .fetchQuery(trpc.runtime.capabilities.queryOptions())
+    .catch(() => undefined);
+
   if (!user.fullName || !user.teamId) {
     redirect("/onboarding");
   }

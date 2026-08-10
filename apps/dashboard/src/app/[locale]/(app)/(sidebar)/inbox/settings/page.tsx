@@ -1,14 +1,25 @@
 import type { Metadata } from "next";
 import { InboxBlocklistSettings } from "@/components/inbox/inbox-blocklist-settings";
 import { InboxConnectedAccounts } from "@/components/inbox/inbox-connected-accounts";
+import { InboxDisabled } from "@/components/inbox/inbox-disabled";
 import { InboxEmailSettings } from "@/components/inbox/inbox-email-settings";
-import { prefetch, trpc } from "@/trpc/server";
+import { getQueryClient, prefetch, trpc } from "@/trpc/server";
+import { hasInboxSurface } from "@/utils/runtime-ui";
 
 export const metadata: Metadata = {
   title: "Inbox Settings | Midday",
 };
 
 export default async function Page() {
+  const queryClient = getQueryClient();
+  const capabilities = await queryClient
+    .fetchQuery(trpc.runtime.capabilities.queryOptions())
+    .catch(() => null);
+
+  if (!capabilities || !hasInboxSurface(capabilities)) {
+    return <InboxDisabled />;
+  }
+
   prefetch(trpc.inboxAccounts.get.queryOptions());
   prefetch(trpc.inbox.blocklist.get.queryOptions());
 

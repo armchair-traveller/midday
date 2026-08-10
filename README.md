@@ -39,7 +39,11 @@ Midday is an all-in-one tool designed to help freelancers, contractors, consulta
 
 ## Get started
 
-We are working on the documentation to get started with Midday for local development: https://docs.midday.ai
+For this fork's narrow self-hosted milestone, follow the
+[local runtime runbook](docs/self-hosting/local-development.md). The upstream
+documentation remains available at https://docs.midday.ai. Before exposing a
+production environment, complete the
+[one-region deployment runbook](docs/self-hosting/one-region-deployment.md).
 
 ## App Architecture
 

@@ -83,7 +83,7 @@ export interface NotificationResult {
   emails: {
     sent: number;
     skipped: number;
-    failed?: number;
+    failed: number;
   };
 }
 

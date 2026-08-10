@@ -3,13 +3,13 @@ import {
   deleteDocumentTagSchema,
 } from "@api/schemas/document-tags";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { isRuntimeFeatureEnabled } from "@api/utils/runtime-features";
 import {
   createDocumentTag,
   createDocumentTagEmbedding,
   deleteDocumentTag,
   getDocumentTags,
 } from "@midday/db/queries";
-import { Embed } from "@midday/documents/embed";
 import slugify from "@sindresorhus/slugify";
 
 export const documentTagsRouter = createTRPCRouter({
@@ -27,7 +27,8 @@ export const documentTagsRouter = createTRPCRouter({
       });
 
       // If a tag is created, we need to embed it
-      if (data) {
+      if (data && isRuntimeFeatureEnabled("ai")) {
+        const { Embed } = await import("@midday/documents/embed");
         const embedService = new Embed();
         const { embedding, model } = await embedService.embed(input.name);
 

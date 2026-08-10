@@ -14,7 +14,15 @@ import {
   updateTransactionSchema,
   updateTransactionsSchema,
 } from "@api/schemas/transactions";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import {
+  createTRPCRouter,
+  featureProtectedProcedure,
+  protectedProcedure,
+} from "@api/trpc/init";
+import {
+  isExactOptInEnabled,
+  isRuntimeFeatureEnabled,
+} from "@api/utils/runtime-features";
 import {
   createTransaction,
   deleteTransactions,
@@ -25,17 +33,17 @@ import {
   getTransactionsReadyForExportCount,
   moveTransactionToReview,
   searchTransactionMatch,
-  updateBankAccount,
+  updateDocumentByPath,
   updateTransaction,
   updateTransactions,
 } from "@midday/db/queries";
 import {
   buildCsvMappingPrompt,
   compactSampleRows,
-  formatAmountValue,
   selectPromptColumns,
 } from "@midday/import";
 import { triggerJob } from "@midday/job-client";
+import { logger } from "@midday/logger";
 import { validateStoragePath } from "@midday/utils/storage-path";
 import { TRPCError } from "@trpc/server";
 import { generateObject } from "ai";
@@ -51,6 +59,7 @@ const csvMappingInFlight = new Map<
     currency?: string;
   }>
 >();
+const aiProtectedProcedure = featureProtectedProcedure("ai");
 
 export const transactionsRouter = createTRPCRouter({
   get: protectedProcedure
@@ -131,29 +140,35 @@ export const transactionsRouter = createTRPCRouter({
   create: protectedProcedure
     .input(createTransactionSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
+      const aiEnabled = isRuntimeFeatureEnabled("ai");
       const transaction = await createTransaction(db, {
         ...input,
         teamId: teamId!,
+        enrichmentCompleted: !aiEnabled,
       });
 
       if (transaction?.id) {
-        await triggerJob(
-          "enrich-transactions",
-          {
-            transactionIds: [transaction.id],
-            teamId: teamId!,
-          },
-          "transactions",
-        );
+        if (aiEnabled) {
+          await triggerJob(
+            "enrich-transactions",
+            {
+              transactionIds: [transaction.id],
+              teamId: teamId!,
+            },
+            "transactions",
+          );
+        }
 
-        await triggerJob(
-          "match-transactions-bidirectional",
-          {
-            teamId: teamId!,
-            newTransactionIds: [transaction.id],
-          },
-          "inbox",
-        );
+        if (isExactOptInEnabled(process.env.MATCH_AUTO_ENABLED)) {
+          await triggerJob(
+            "match-transactions-bidirectional",
+            {
+              teamId: teamId!,
+              newTransactionIds: [transaction.id],
+            },
+            "inbox",
+          );
+        }
       }
 
       return transaction;
@@ -197,49 +212,52 @@ export const transactionsRouter = createTRPCRouter({
         });
       }
 
-      // Only update balance/currency for manual accounts (backfill into connected accounts keeps bank-synced balance)
-      const account = await getBankAccountById(db, {
-        id: input.bankAccountId,
-        teamId,
-      });
-
-      if (!account) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Bank account not found",
-        });
-      }
-
-      if (account.manual) {
-        const parsedBalance = input.currentBalance
-          ? formatAmountValue({ amount: input.currentBalance })
-          : null;
-
-        const balance =
-          parsedBalance !== null && Number.isFinite(parsedBalance)
-            ? parsedBalance
-            : null;
-
-        await updateBankAccount(db, {
+      try {
+        const account = await getBankAccountById(db, {
           id: input.bankAccountId,
           teamId,
-          currency: input.currency,
-          balance: balance ?? undefined,
         });
-      }
 
-      return triggerJob(
-        "import-transactions",
-        {
-          filePath: input.filePath,
-          bankAccountId: input.bankAccountId,
-          currency: input.currency,
-          mappings: input.mappings,
-          teamId,
-          inverted: input.inverted,
-        },
-        "transactions",
-      );
+        if (!account) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Bank account not found",
+          });
+        }
+
+        return await triggerJob(
+          "import-transactions",
+          {
+            filePath: input.filePath,
+            sourceFileName: input.sourceFileName,
+            bankAccountId: input.bankAccountId,
+            currency: input.currency,
+            mappings: input.mappings,
+            teamId,
+            inverted: input.inverted,
+          },
+          "transactions",
+        );
+      } catch (error) {
+        try {
+          await updateDocumentByPath(db, {
+            pathTokens: input.filePath,
+            teamId,
+            ...(input.sourceFileName && { title: input.sourceFileName }),
+            processingStatus: "failed",
+          });
+        } catch (statusError) {
+          logger.error("Failed to mark an unqueued import source as failed", {
+            error:
+              statusError instanceof Error
+                ? statusError.message
+                : String(statusError),
+            teamId,
+          });
+        }
+
+        throw error;
+      }
     }),
 
   moveToReview: protectedProcedure
@@ -257,7 +275,7 @@ export const transactionsRouter = createTRPCRouter({
       return { success: true };
     }),
 
-  generateCsvMapping: protectedProcedure
+  generateCsvMapping: aiProtectedProcedure
     .input(generateCsvMappingSchema)
     .mutation(async ({ input, ctx: { teamId } }) => {
       const requestStartedAt = Date.now();

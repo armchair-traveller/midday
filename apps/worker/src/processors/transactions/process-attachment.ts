@@ -1,9 +1,9 @@
 import { updateTransaction } from "@midday/db/queries";
-import { DocumentClient } from "@midday/documents";
 import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
 import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
+import { isWorkerFeatureEnabled } from "../../config/features";
 import type { ProcessTransactionAttachmentPayload } from "../../schemas/transactions";
 import { getDb } from "../../utils/db";
 import { convertHeicToJpeg } from "../../utils/image-processing";
@@ -17,7 +17,6 @@ export class ProcessTransactionAttachmentProcessor extends BaseProcessor<Process
   async process(job: Job<ProcessTransactionAttachmentPayload>): Promise<void> {
     const { transactionId, mimetype, filePath, teamId } = job.data;
     validateStoragePath(filePath, teamId);
-    const supabase = createClient();
 
     this.logger.info("Processing transaction attachment", {
       transactionId,
@@ -25,6 +24,35 @@ export class ProcessTransactionAttachmentProcessor extends BaseProcessor<Process
       mimetype,
       teamId,
     });
+
+    if (!isWorkerFeatureEnabled("ai")) {
+      try {
+        await triggerJob(
+          "process-document",
+          { mimetype, filePath, teamId },
+          "documents",
+        );
+      } catch (error) {
+        this.logger.warn(
+          "Failed to finalize transaction attachment without AI processing",
+          {
+            transactionId,
+            error: error instanceof Error ? error.message : "Unknown error",
+          },
+        );
+      }
+
+      this.logger.info(
+        "Transaction attachment preserved without AI extraction",
+        {
+          transactionId,
+          teamId,
+        },
+      );
+      return;
+    }
+
+    const supabase = createClient();
 
     // If the file is a HEIC we need to convert it to a JPG
     if (mimetype === "image/heic") {
@@ -70,6 +98,7 @@ export class ProcessTransactionAttachmentProcessor extends BaseProcessor<Process
       throw new Error("File not found");
     }
 
+    const { DocumentClient } = await import("@midday/documents");
     const document = new DocumentClient();
 
     this.logger.info("Extracting tax information from document", {

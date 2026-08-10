@@ -1,6 +1,5 @@
 import { getPrimaryDb } from "@midday/db/client";
 import { getTeamById } from "@midday/db/queries";
-import { trpc } from "@midday/trpc";
 import type { Job } from "bullmq";
 import type { DeleteTeamPayload } from "../../schemas/teams";
 import { getDb } from "../../utils/db";
@@ -94,6 +93,12 @@ export class DeleteTeamProcessor extends BaseProcessor<DeleteTeamPayload> {
       teamId,
       count: connections.length,
     });
+
+    // Keep the internal API client out of the worker startup path, but always
+    // attempt cleanup for references captured before team deletion. If the API
+    // still has banking disabled, its feature gate rejects the calls and the
+    // failed references remain in the job payload for a later retry.
+    const { trpc } = await import("@midday/trpc");
 
     const deletePromises = connections.map(async (connection) => {
       if (!connection.referenceId) {

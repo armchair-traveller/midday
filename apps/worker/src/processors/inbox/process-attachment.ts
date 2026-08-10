@@ -7,11 +7,11 @@ import {
   updateInbox,
   updateInboxWithProcessedData,
 } from "@midday/db/queries";
-import { DocumentClient } from "@midday/documents";
 import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
 import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
+import { isWorkerFeatureEnabled } from "../../config/features";
 import {
   type ProcessAttachmentPayload,
   processAttachmentSchema,
@@ -251,6 +251,36 @@ export class ProcessAttachmentProcessor extends BaseProcessor<ProcessAttachmentP
       throw new Error("Inbox data not found");
     }
 
+    if (!isWorkerFeatureEnabled("ai")) {
+      await updateInboxWithProcessedData(db, {
+        id: inboxData.id,
+        displayName: inboxData.displayName ?? filename,
+        status: "pending",
+      });
+
+      try {
+        await triggerJob(
+          "process-document",
+          { mimetype: processedMimetype, filePath, teamId },
+          "documents",
+          { jobId: `process-doc_${teamId}_${filePath.join("/")}` },
+        );
+      } catch (error) {
+        this.logger.warn("Failed to finalize inbox upload without AI", {
+          jobId: job.id,
+          inboxId: inboxData.id,
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
+      }
+
+      this.logger.info("Inbox upload preserved without AI extraction", {
+        jobId: job.id,
+        inboxId: inboxData.id,
+        teamId,
+      });
+      return;
+    }
+
     // Create signed URL and fetch team data in parallel (they don't depend on each other)
     const preProcessingStartTime = Date.now();
     this.logger.info(
@@ -310,6 +340,7 @@ export class ProcessAttachmentProcessor extends BaseProcessor<ProcessAttachmentP
     }
 
     try {
+      const { DocumentClient } = await import("@midday/documents");
       const document = new DocumentClient();
 
       const docProcessingStartTime = Date.now();
@@ -433,54 +464,44 @@ export class ProcessAttachmentProcessor extends BaseProcessor<ProcessAttachmentP
           return null;
         });
 
-      try {
-        const matchingJobResult = await triggerJob(
-          "batch-process-matching",
-          {
-            teamId,
-            inboxIds: [inboxData.id],
-          },
-          "inbox",
-        );
-        this.logger.info("Triggered batch-process-matching", {
-          jobId: job.id,
-          inboxId: inboxData.id,
-          matchingJobId: matchingJobResult.id,
-          triggeredJobName: "batch-process-matching",
-        });
-      } catch (error) {
-        this.logger.error("Failed to trigger batch-process-matching job", {
-          jobId: job.id,
-          inboxId: inboxData.id,
-          error: error instanceof Error ? error.message : "Unknown error",
-          errorStack: error instanceof Error ? error.stack : undefined,
-        });
+      if (isWorkerFeatureEnabled("autoMatch")) {
         try {
+          const matchingJobResult = await triggerJob(
+            "batch-process-matching",
+            {
+              teamId,
+              inboxIds: [inboxData.id],
+            },
+            "inbox",
+          );
+          this.logger.info("Triggered batch-process-matching", {
+            jobId: job.id,
+            inboxId: inboxData.id,
+            matchingJobId: matchingJobResult.id,
+            triggeredJobName: "batch-process-matching",
+          });
+        } catch (error) {
+          this.logger.error("Failed to trigger batch-process-matching job", {
+            jobId: job.id,
+            inboxId: inboxData.id,
+            error: error instanceof Error ? error.message : "Unknown error",
+            errorStack: error instanceof Error ? error.stack : undefined,
+          });
+          // A matching failure must not strand the inbox item in "analyzing".
           await updateInboxWithProcessedData(db, {
             id: inboxData.id,
             status: "pending",
           });
-          this.logger.info(
-            "Updated inbox status to pending after matching job failed",
-            {
-              jobId: job.id,
-              inboxId: inboxData.id,
-            },
-          );
-        } catch (updateError) {
-          this.logger.error(
-            "Failed to update inbox status after matching job failure",
-            {
-              jobId: job.id,
-              inboxId: inboxData.id,
-              error:
-                updateError instanceof Error
-                  ? updateError.message
-                  : "Unknown error",
-            },
-          );
         }
-        // Don't throw - allow document processing to continue.
+      } else {
+        await updateInboxWithProcessedData(db, {
+          id: inboxData.id,
+          status: "pending",
+        });
+        this.logger.info("Automatic matching disabled; inbox item is pending", {
+          jobId: job.id,
+          inboxId: inboxData.id,
+        });
       }
 
       // Wait for document processing to complete (non-blocking, but log completion)

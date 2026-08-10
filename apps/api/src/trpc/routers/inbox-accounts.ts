@@ -7,8 +7,8 @@ import {
 } from "@api/schemas/inbox-accounts";
 import {
   createTRPCRouter,
-  ownerProcedure,
-  protectedProcedure,
+  featureOwnerProcedure,
+  featureProtectedProcedure,
 } from "@api/trpc/init";
 import {
   deleteInboxAccount,
@@ -22,13 +22,18 @@ import { schedules, tasks } from "@trigger.dev/sdk";
 import { TRPCError } from "@trpc/server";
 
 const logger = createLoggerWithContext("trpc:inbox-accounts");
+const inboxProviderOwnerProcedure = featureOwnerProcedure("inboxProviders");
+const inboxProviderProtectedProcedure =
+  featureProtectedProcedure("inboxProviders");
 
 export const inboxAccountsRouter = createTRPCRouter({
-  get: protectedProcedure.query(async ({ ctx: { db, teamId } }) => {
-    return getInboxAccounts(db, teamId!);
-  }),
+  get: inboxProviderProtectedProcedure.query(
+    async ({ ctx: { db, teamId } }) => {
+      return getInboxAccounts(db, teamId!);
+    },
+  ),
 
-  connect: ownerProcedure
+  connect: inboxProviderOwnerProcedure
     .input(connectInboxAccountSchema)
     .mutation(async ({ ctx: { db, teamId, session }, input }) => {
       if (!teamId) {
@@ -61,7 +66,7 @@ export const inboxAccountsRouter = createTRPCRouter({
       }
     }),
 
-  exchangeCodeForAccount: ownerProcedure
+  exchangeCodeForAccount: inboxProviderOwnerProcedure
     .input(exchangeCodeForAccountSchema)
     .query(async ({ ctx: { db, teamId }, input }) => {
       try {
@@ -84,7 +89,7 @@ export const inboxAccountsRouter = createTRPCRouter({
       }
     }),
 
-  delete: ownerProcedure
+  delete: inboxProviderOwnerProcedure
     .input(deleteInboxAccountSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       const data = await deleteInboxAccount(db, {
@@ -99,7 +104,7 @@ export const inboxAccountsRouter = createTRPCRouter({
       return data;
     }),
 
-  sync: protectedProcedure
+  sync: inboxProviderProtectedProcedure
     .input(syncInboxAccountSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       // Verify the inbox account belongs to the caller's team

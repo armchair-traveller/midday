@@ -124,8 +124,7 @@ export default async function Page(props: Props) {
   const height = invoice.template.size === "letter" ? 1056 : 842;
 
   // Payment is only enabled if: template has it enabled AND team has Stripe connected
-  const paymentEnabled =
-    invoice.template.paymentEnabled && invoice.team?.stripeConnected === true;
+  const paymentEnabled = false;
 
   return (
     <>

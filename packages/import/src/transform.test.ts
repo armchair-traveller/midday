@@ -12,6 +12,19 @@ const baseTransaction = {
 };
 
 describe("transform internal_id", () => {
+  it("uses currency precision when parsing an ambiguous amount", () => {
+    const result = transform({
+      transaction: {
+        ...baseTransaction,
+        amount: "1,234",
+        currency: "KWD",
+      },
+      inverted: false,
+    });
+
+    expect(result.amount).toBe(1.234);
+  });
+
   it("generates deterministic internal_id for identical input", () => {
     const first = transform({
       transaction: baseTransaction,
@@ -39,5 +52,42 @@ describe("transform internal_id", () => {
     });
 
     expect(first.internal_id).not.toBe(second.internal_id);
+  });
+
+  it("gives repeated rows distinct IDs across import chunks", () => {
+    const fingerprintOccurrences = new Map<string, number>();
+    const firstChunk = transform({
+      transaction: baseTransaction,
+      inverted: false,
+      fingerprintOccurrences,
+    });
+    const secondChunk = transform({
+      transaction: baseTransaction,
+      inverted: false,
+      fingerprintOccurrences,
+    });
+
+    expect(firstChunk.internal_id).not.toBe(secondChunk.internal_id);
+  });
+
+  it("recreates the same IDs when the ordered import is retried", () => {
+    const transformImport = () => {
+      const fingerprintOccurrences = new Map<string, number>();
+
+      return [baseTransaction, baseTransaction, baseTransaction].map(
+        (transaction) =>
+          transform({
+            transaction,
+            inverted: false,
+            fingerprintOccurrences,
+          }).internal_id,
+      );
+    };
+
+    const firstAttempt = transformImport();
+    const retry = transformImport();
+
+    expect(new Set(firstAttempt).size).toBe(3);
+    expect(retry).toEqual(firstAttempt);
   });
 });

@@ -5,12 +5,13 @@ import { Button } from "@midday/ui/button";
 import { Icons } from "@midday/ui/icons";
 import { useOpenPanel } from "@openpanel/nextjs";
 import { parseAsBoolean, useQueryState } from "nuqs";
-import { Suspense, useCallback } from "react";
+import { type ReactNode, Suspense, useCallback } from "react";
 import { ChatProvider } from "@/components/chat/chat-context";
 import { ChatTitle } from "@/components/chat/chat-title";
 import { ChatView } from "@/components/chat/chat-view";
 import { NewChatButton } from "@/components/chat/new-chat-button";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { AskMidday } from "./ask-midday";
 import { McpBanner } from "./mcp-banner";
 import { SummarySkeleton, WidgetCardsSkeleton } from "./overview-skeleton";
@@ -19,6 +20,40 @@ import { WelcomeGreeting, WelcomeSummary } from "./welcome-section";
 import { WidgetCards } from "./widget-cards";
 
 export function OverviewView() {
+  const { capabilities } = useRuntimeCapabilities();
+
+  if (!capabilities.ai) {
+    return <OverviewDashboard />;
+  }
+
+  return <AiOverview />;
+}
+
+function OverviewDashboard({
+  assistantControls,
+  showMcpBanner = false,
+}: {
+  assistantControls?: ReactNode;
+  showMcpBanner?: boolean;
+}) {
+  return (
+    <div className="mt-2 pb-16 flex flex-col justify-center min-h-[calc(100vh-120px)] max-w-3xl mx-auto w-full">
+      <div className="flex flex-col items-center text-center pt-6 pb-10 w-full">
+        <WelcomeGreeting />
+        <Suspense fallback={<SummarySkeleton />}>
+          <WelcomeSummary />
+        </Suspense>
+      </div>
+      {assistantControls}
+      <Suspense fallback={<WidgetCardsSkeleton />}>
+        <WidgetCards />
+      </Suspense>
+      {showMcpBanner ? <McpBanner /> : null}
+    </div>
+  );
+}
+
+function AiOverview() {
   const [assistant, setAssistant] = useQueryState("assistant", parseAsBoolean);
   const { track } = useOpenPanel();
   const { setParams: setInvoiceParams } = useInvoiceParams();
@@ -54,20 +89,15 @@ export function OverviewView() {
       )}
 
       {!isChat && (
-        <div className="mt-2 pb-16 flex flex-col justify-center min-h-[calc(100vh-120px)] max-w-3xl mx-auto w-full">
-          <div className="flex flex-col items-center text-center pt-6 pb-10 w-full">
-            <WelcomeGreeting />
-            <Suspense fallback={<SummarySkeleton />}>
-              <WelcomeSummary />
-            </Suspense>
-          </div>
-          <AskMidday onChatOpen={openChat} />
-          <QuickActions onChatOpen={openChat} />
-          <Suspense fallback={<WidgetCardsSkeleton />}>
-            <WidgetCards />
-          </Suspense>
-          <McpBanner />
-        </div>
+        <OverviewDashboard
+          assistantControls={
+            <>
+              <AskMidday onChatOpen={openChat} />
+              <QuickActions onChatOpen={openChat} />
+            </>
+          }
+          showMcpBanner
+        />
       )}
     </ChatProvider>
   );

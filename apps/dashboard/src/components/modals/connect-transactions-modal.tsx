@@ -8,12 +8,14 @@ import {
   DialogTitle,
 } from "@midday/ui/dialog";
 import { useConnectParams } from "@/hooks/use-connect-params";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useTeamQuery } from "@/hooks/use-team";
 import { BankSearchContent } from "../bank-search-content";
 
 export function ConnectTransactionsModal() {
   const { step, setParams } = useConnectParams();
   const { data: team } = useTeamQuery();
+  const { capabilities } = useRuntimeCapabilities();
 
   const isOpen = step === "connect";
 
@@ -47,10 +49,16 @@ export function ConnectTransactionsModal() {
             </DialogDescription>
 
             <div className="pt-4">
-              <BankSearchContent
-                enabled={isOpen}
-                defaultCountryCode={team?.countryCode ?? ""}
-              />
+              {capabilities.banking ? (
+                <BankSearchContent
+                  enabled={isOpen}
+                  defaultCountryCode={team?.countryCode ?? ""}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Bank integrations are disabled. Use manual CSV import instead.
+                </p>
+              )}
             </div>
           </DialogHeader>
         </div>

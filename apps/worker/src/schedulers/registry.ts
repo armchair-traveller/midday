@@ -1,14 +1,6 @@
 import { createLoggerWithContext } from "@midday/logger";
 import type { Queue } from "bullmq";
-import { accountingQueue } from "../queues/accounting";
-import { documentsQueue } from "../queues/documents";
-import { inboxProviderQueue, inboxQueue } from "../queues/inbox";
-import { insightsQueue } from "../queues/insights";
-import { institutionsQueue } from "../queues/institutions";
-import { invoicesQueue } from "../queues/invoices";
-import { notificationsQueue } from "../queues/notifications";
-import { ratesQueue } from "../queues/rates";
-import { transactionsQueue } from "../queues/transactions";
+import { getQueueByName as getEnabledQueueByName } from "../queues";
 import type { RegisterDynamicSchedulerParams } from "../types/scheduler-config";
 import { dynamicSchedulerTemplates, staticSchedulerConfigs } from "./index";
 
@@ -18,30 +10,12 @@ const logger = createLoggerWithContext("scheduler");
  * Get queue instance by name
  */
 function getQueueByName(queueName: string): Queue {
-  switch (queueName) {
-    case "inbox":
-      return inboxQueue;
-    case "inbox-provider":
-      return inboxProviderQueue;
-    case "transactions":
-      return transactionsQueue;
-    case "documents":
-      return documentsQueue;
-    case "rates":
-      return ratesQueue;
-    case "accounting":
-      return accountingQueue;
-    case "invoices":
-      return invoicesQueue;
-    case "insights":
-      return insightsQueue;
-    case "notifications":
-      return notificationsQueue;
-    case "institutions":
-      return institutionsQueue;
-    default:
-      throw new Error(`Unknown queue: ${queueName}`);
+  const queue = getEnabledQueueByName(queueName);
+  if (!queue) {
+    throw new Error(`Queue is disabled or unknown: ${queueName}`);
   }
+
+  return queue;
 }
 
 /**

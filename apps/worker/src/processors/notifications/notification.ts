@@ -43,7 +43,11 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
 
     const payload = parseResult.data;
     const db = getDb();
-    const notifications = new Notifications(db);
+    let notifications: Notifications | undefined;
+    const getNotifications = () => {
+      notifications ??= new Notifications(db);
+      return notifications;
+    };
 
     this.logger.info("Processing notification", {
       jobId: job.id,
@@ -57,7 +61,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       // Insight Notifications
       // ========================================
       case "insight_ready": {
-        await notifications.create(
+        await getNotifications().create(
           "insight_ready",
           payload.teamId,
           {
@@ -84,7 +88,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       // Inbox Notifications
       // ========================================
       case "inbox_new": {
-        await notifications.create(
+        await getNotifications().create(
           "inbox_new",
           payload.teamId,
           {
@@ -108,7 +112,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       // Transaction Export Notifications
       // ========================================
       case "transactions_exported": {
-        await notifications.create(
+        await getNotifications().create(
           "transactions_exported",
           payload.teamId,
           {
@@ -142,7 +146,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       }
 
       case "document_processed": {
-        await notifications.create(
+        await getNotifications().create(
           "document_processed",
           payload.teamId,
           {
@@ -164,7 +168,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       // Invoice Notifications
       // ========================================
       case "invoice_paid": {
-        await notifications.create(
+        await getNotifications().create(
           "invoice_paid",
           payload.teamId,
           {
@@ -194,7 +198,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       }
 
       case "invoice_overdue": {
-        await notifications.create(
+        await getNotifications().create(
           "invoice_overdue",
           payload.teamId,
           {
@@ -237,7 +241,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       }
 
       case "invoice_cancelled": {
-        await notifications.create(
+        await getNotifications().create(
           "invoice_cancelled",
           payload.teamId,
           {
@@ -257,7 +261,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       }
 
       case "invoice_scheduled": {
-        await notifications.create(
+        await getNotifications().create(
           "invoice_scheduled",
           payload.teamId,
           {
@@ -295,7 +299,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       }
 
       case "invoice_refunded": {
-        await notifications.create(
+        await getNotifications().create(
           "invoice_refunded",
           payload.teamId,
           {
@@ -318,7 +322,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       case "invoice_recurring_generated": {
         // Create in-app notification for recurring invoice generation
         // Note: The email is sent via the generate-invoice task, so we only do in-app here
-        await notifications.create(
+        await getNotifications().create(
           "invoice_created",
           payload.teamId,
           {
@@ -340,7 +344,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       }
 
       case "recurring_series_completed": {
-        await notifications.create(
+        await getNotifications().create(
           "recurring_series_completed",
           payload.teamId,
           {
@@ -364,7 +368,7 @@ export class NotificationProcessor extends BaseProcessor<NotificationPayload> {
       }
 
       case "recurring_series_paused": {
-        await notifications.create(
+        await getNotifications().create(
           "recurring_series_paused",
           payload.teamId,
           {

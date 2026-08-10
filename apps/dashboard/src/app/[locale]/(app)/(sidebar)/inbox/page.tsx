@@ -4,6 +4,7 @@ import type { SearchParams } from "nuqs";
 import { Suspense } from "react";
 import { ErrorFallback } from "@/components/error-fallback";
 import { Inbox } from "@/components/inbox";
+import { InboxDisabled } from "@/components/inbox/inbox-disabled";
 import { InboxConnectedEmpty } from "@/components/inbox/inbox-empty";
 import { InboxGetStarted } from "@/components/inbox/inbox-get-started";
 import { InboxViewSkeleton } from "@/components/inbox/inbox-skeleton";
@@ -11,6 +12,7 @@ import { InboxView } from "@/components/inbox/inbox-view";
 import { loadInboxFilterParams } from "@/hooks/use-inbox-filter-params";
 import { loadInboxParams } from "@/hooks/use-inbox-params";
 import { getQueryClient, HydrateClient, trpc } from "@/trpc/server";
+import { hasInboxSurface } from "@/utils/runtime-ui";
 
 export const metadata: Metadata = {
   title: "Inbox | Midday",
@@ -22,6 +24,14 @@ type Props = {
 
 export default async function Page(props: Props) {
   const queryClient = getQueryClient();
+  const capabilities = await queryClient
+    .fetchQuery(trpc.runtime.capabilities.queryOptions())
+    .catch(() => null);
+
+  if (!capabilities || !hasInboxSurface(capabilities)) {
+    return <InboxDisabled />;
+  }
+
   const searchParams = await props.searchParams;
   const filter = loadInboxFilterParams(searchParams);
   const params = loadInboxParams(searchParams);

@@ -2,8 +2,20 @@ import { describe, expect, it } from "bun:test";
 import { formatAmountValue, formatDate } from "./utils";
 
 describe("formatAmountValue", () => {
+  it("should handle US thousands and decimal separators", () => {
+    expect(formatAmountValue({ amount: "1,234.56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "1,234,567.89" })).toBe(1234567.89);
+  });
+
   it("should handle numbers with comma as decimal separator", () => {
     expect(formatAmountValue({ amount: "1.234,56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "1.234.567,89" })).toBe(1234567.89);
+  });
+
+  it("should handle grouping-only separators", () => {
+    expect(formatAmountValue({ amount: "1,234", currency: "USD" })).toBe(1234);
+    expect(formatAmountValue({ amount: "1,234,567" })).toBe(1234567);
+    expect(formatAmountValue({ amount: "1.234.567" })).toBe(1234567);
   });
 
   it("should handle numbers with period as thousands separator", () => {
@@ -12,6 +24,23 @@ describe("formatAmountValue", () => {
 
   it("should handle numbers with period as decimal separator", () => {
     expect(formatAmountValue({ amount: "1234.56" })).toBe(1234.56);
+  });
+
+  it("preserves single-period three-decimal currency values", () => {
+    expect(formatAmountValue({ amount: "1.234", currency: "KWD" })).toBe(1.234);
+    expect(formatAmountValue({ amount: "1,234", currency: "KWD" })).toBe(1.234);
+    expect(formatAmountValue({ amount: "1.234", currency: "EUR" })).toBe(1234);
+    expect(formatAmountValue({ amount: "1234.567", currency: "KWD" })).toBe(
+      1234.567,
+    );
+    expect(formatAmountValue({ amount: "-98.765", currency: "BHD" })).toBe(
+      -98.765,
+    );
+  });
+
+  it("preserves legacy decimal behavior when currency is unknown", () => {
+    expect(formatAmountValue({ amount: "1.234" })).toBe(1.234);
+    expect(formatAmountValue({ amount: "1,234" })).toBe(1.234);
   });
 
   it("should handle plain numbers", () => {
@@ -26,6 +55,8 @@ describe("formatAmountValue", () => {
 
   it("should handle negative numbers", () => {
     expect(formatAmountValue({ amount: "-1234.56" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "-1,234.56" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "−1.234,56" })).toBe(-1234.56);
   });
 
   it("should invert negative numbers when inverted is true", () => {

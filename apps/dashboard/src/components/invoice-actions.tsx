@@ -31,6 +31,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useTRPC } from "@/trpc/client";
@@ -58,15 +59,24 @@ export function InvoiceActions({
   const queryClient = useQueryClient();
   const { setParams } = useInvoiceParams();
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
   const [cancelSeriesOpen, setCancelSeriesOpen] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
 
   const canCancelSeries =
+    capabilities.recurringInvoices &&
     invoiceRecurringId &&
     (recurringStatus === "active" || recurringStatus === "paused");
-  const canPauseSeries = invoiceRecurringId && recurringStatus === "active";
-  const canResumeSeries = invoiceRecurringId && recurringStatus === "paused";
+  const canPauseSeries =
+    capabilities.recurringInvoices &&
+    invoiceRecurringId &&
+    recurringStatus === "active";
+  const canResumeSeries =
+    capabilities.recurringInvoices &&
+    invoiceRecurringId &&
+    recurringStatus === "paused";
   const canEditSeries =
+    capabilities.recurringInvoices &&
     invoiceRecurringId &&
     (recurringStatus === "active" || recurringStatus === "paused");
   const canRefund = status === "paid" && paymentIntentId;

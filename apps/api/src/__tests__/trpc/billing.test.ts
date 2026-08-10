@@ -58,6 +58,8 @@ describe("billing safeguards", () => {
 
     expect(webhookIndex).not.toContain("polarWebhookRouter");
     expect(webhookIndex).not.toContain('app.route("/polar"');
+    expect(webhookIndex).not.toContain("stripeWebhookRouter");
+    expect(webhookIndex).not.toContain('app.route("/stripe"');
     expect(
       apiDependencies().map((dependency) => dependency.name),
     ).not.toContain("polar");

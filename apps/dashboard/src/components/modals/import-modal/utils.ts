@@ -3,7 +3,6 @@ export const readLines = async (file: File, count = 4): Promise<string> => {
   const decoder = new TextDecoder("utf-8");
   let { value: chunk, done: readerDone } = await reader.read();
   let content = "";
-  const result: string[] = [];
 
   while (!readerDone) {
     content += decoder.decode(chunk, { stream: true });
@@ -15,5 +14,7 @@ export const readLines = async (file: File, count = 4): Promise<string> => {
     ({ value: chunk, done: readerDone } = await reader.read());
   }
 
-  return result.join("\n");
+  content += decoder.decode();
+
+  return content.split("\n").slice(0, count).join("\n");
 };

@@ -29,3 +29,29 @@ export function isStaging(): boolean {
 export function isDevelopment(): boolean {
   return !isProduction();
 }
+
+type BindHostRuntimeEnv = {
+  MIDDAY_BIND_HOST?: string;
+  NODE_ENV?: string;
+  RAILWAY_ENVIRONMENT?: string;
+  WORKER_ENV?: string;
+};
+
+/**
+ * Local workers bind to loopback unless explicitly configured. Production
+ * deployments retain the container-friendly all-interface default.
+ */
+export function getWorkerBindHost(
+  runtimeEnv: BindHostRuntimeEnv = process.env as BindHostRuntimeEnv,
+): string {
+  if (runtimeEnv.MIDDAY_BIND_HOST) {
+    return runtimeEnv.MIDDAY_BIND_HOST;
+  }
+
+  const production =
+    runtimeEnv.NODE_ENV === "production" ||
+    runtimeEnv.WORKER_ENV === "production" ||
+    runtimeEnv.RAILWAY_ENVIRONMENT === "production";
+
+  return production ? "0.0.0.0" : "127.0.0.1";
+}

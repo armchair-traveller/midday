@@ -1,3 +1,4 @@
+import { assertBankingEnabled } from "./config";
 import type { InstitutionRecord } from "./institutions";
 import { logoExists, uploadLogo } from "./utils/storage";
 
@@ -96,6 +97,8 @@ export async function syncInstitutionLogos(
   institutions: InstitutionRecord[],
   options: SyncLogosOptions = {},
 ): Promise<SyncLogosResult> {
+  assertBankingEnabled();
+
   const { concurrency = 10, delayMs = 200 } = options;
 
   // Deduplicate by logo CDN URL (e.g. EnableBanking personal/business share a logo)

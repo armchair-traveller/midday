@@ -12,6 +12,8 @@ interface PendingUploadsState {
   totalCount: number;
   /** Add new pending inbox IDs (merges with existing) */
   addPending: (ids: string[]) => void;
+  /** Stop tracking inbox IDs whose processing could not be started */
+  removePending: (ids: string[]) => void;
   /** Mark an inbox item as complete */
   markComplete: (id: string, isMatch: boolean) => void;
   /** Reset all state */
@@ -38,6 +40,24 @@ export const usePendingUploadsStore = create<PendingUploadsState>()(
         return {
           pendingIds: { ...state.pendingIds, ...newItems },
           totalCount: state.totalCount + ids.length,
+        };
+      }),
+
+    removePending: (ids) =>
+      set((state) => {
+        const pendingIds = { ...state.pendingIds };
+        let removedCount = 0;
+
+        for (const id of ids) {
+          if (id in pendingIds) {
+            delete pendingIds[id];
+            removedCount++;
+          }
+        }
+
+        return {
+          pendingIds,
+          totalCount: Math.max(0, state.totalCount - removedCount),
         };
       }),
 

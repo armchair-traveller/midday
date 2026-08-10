@@ -3,6 +3,7 @@ export type Transaction = {
   description?: string;
   counterparty?: string;
   amount: string;
+  balance?: string;
   teamId: string;
   bankAccountId: string;
   currency: string;

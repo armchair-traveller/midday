@@ -1,7 +1,12 @@
 import { createLoggerWithContext } from "@midday/logger";
 import type { QueueOptions, WorkerOptions } from "bullmq";
 import { getRedisConnection } from "../config";
-import type { QueueConfig } from "../types/queue-config";
+import type { JobInfo, QueueConfig } from "../types/queue-config";
+import { getDb } from "../utils/db";
+import {
+  getExhaustedImportSource,
+  updateImportSourceDocumentStatus,
+} from "../utils/import-source-document";
 
 const logger = createLoggerWithContext("worker:queue:transactions");
 
@@ -40,6 +45,20 @@ const transactionsWorkerOptions: WorkerOptions = {
   maxStalledCount: 1, // Only retry once if stalled
 };
 
+async function markImportSourceFailed(job: JobInfo): Promise<void> {
+  const source = getExhaustedImportSource(job);
+  if (!source) {
+    return;
+  }
+
+  await updateImportSourceDocumentStatus(getDb(), source, "failed");
+
+  logger.info("Import source document marked as failed", {
+    jobId: job.id,
+    filePath: source.filePath.join("/"),
+  });
+}
+
 /**
  * Transactions queue configuration
  * For transaction export and processing jobs
@@ -50,12 +69,16 @@ export const transactionsQueueConfig: QueueConfig = {
   queueOptions: transactionsQueueOptions,
   workerOptions: transactionsWorkerOptions,
   eventHandlers: {
-    onFailed: (job, err) => {
+    onFailed: async (job, err) => {
       logger.error("Job failed", {
         jobName: job?.name,
         jobId: job?.id,
         error: err.message,
       });
+
+      if (job) {
+        await markImportSourceFailed(job);
+      }
     },
   },
 };

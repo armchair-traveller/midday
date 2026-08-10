@@ -155,7 +155,7 @@ export function BankSearchContent({
     trpc.banking.plaidExchange.mutationOptions(),
   );
 
-  useScript("https://cdn.teller.io/connect/connect.js", {
+  useScript(enabled ? "https://cdn.teller.io/connect/connect.js" : null, {
     removeOnUnmount: false,
   });
 

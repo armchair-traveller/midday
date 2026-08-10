@@ -189,6 +189,10 @@ export function TransactionAttachments({
       return;
     }
 
+    const pendingFileNames = new Set(
+      acceptedFiles.map((file) => stripSpecialCharacters(file.name)),
+    );
+
     setPendingUploads((prev) => prev + acceptedFiles.length);
     setFiles((prev) => [
       ...prev,
@@ -220,13 +224,8 @@ export function TransactionAttachments({
         }),
       );
 
-      onUploadAction?.(uploadedFiles);
-      track(LogEvents.TransactionAttachmentAdded.name, {
-        count: uploadedFiles.length,
-      });
-
       if (persistToTransaction) {
-        createAttachmentsMutation.mutate(
+        await createAttachmentsMutation.mutateAsync(
           uploadedFiles.map((file) => ({
             name: file.name,
             type: file.type,
@@ -236,7 +235,7 @@ export function TransactionAttachments({
           })),
         );
 
-        processTransactionAttachmentMutation.mutate(
+        await processTransactionAttachmentMutation.mutateAsync(
           uploadedFiles.map((file) => ({
             filePath: file.path,
             mimetype: file.type,
@@ -244,6 +243,26 @@ export function TransactionAttachments({
           })),
         );
       }
+
+      onUploadAction?.(uploadedFiles);
+      track(LogEvents.TransactionAttachmentAdded.name, {
+        count: uploadedFiles.length,
+      });
+    } catch (error) {
+      setPollingForTax(false);
+      setFiles((files) =>
+        files.filter(
+          (file) => !(file.isUploading && pendingFileNames.has(file.name)),
+        ),
+      );
+
+      toast({
+        variant: "error",
+        duration: 2500,
+        title: "Failed to upload attachment",
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
     } finally {
       setPendingUploads((prev) => Math.max(0, prev - acceptedFiles.length));
     }

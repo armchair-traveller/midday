@@ -31,7 +31,12 @@ import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { AppDetailSheet } from "@/components/sheets/app-detail-sheet";
 import { useOnboardingStep } from "@/hooks/use-onboarding-step";
 import { useOnboardingTracking } from "@/hooks/use-onboarding-tracking";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useTRPC } from "@/trpc/client";
+import {
+  getOnboardingStepKeys,
+  type OnboardingStepKey,
+} from "@/utils/runtime-ui";
 import { ChatDemoWithRail } from "./chat-demo-with-rail";
 import {
   type BankSyncState,
@@ -48,7 +53,7 @@ import { ReconciliationStep } from "./steps/reconciliation-step";
 import { SetNameStep } from "./steps/set-name-step";
 
 type StepConfig = {
-  key: string;
+  key: OnboardingStepKey;
   animation: ReactNode;
   content: ReactNode;
   overlay?: boolean;
@@ -260,6 +265,20 @@ export function OnboardingPage({
   const [syncVisible, setSyncVisible] = useState(false);
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const { capabilities } = useRuntimeCapabilities();
+  const onboardingStepKeys = useMemo(
+    () => getOnboardingStepKeys(capabilities),
+    [
+      capabilities.accounting,
+      capabilities.ai,
+      capabilities.banking,
+      capabilities.billing,
+      capabilities.bots,
+      capabilities.inboxProviders,
+      capabilities.recurringInvoices,
+      capabilities.upcomingNotifications,
+    ],
+  );
 
   const [connectionParams, setConnectionParams] = useQueryStates({
     connected: parseAsString,
@@ -270,6 +289,7 @@ export function OnboardingPage({
   const { step, stepKey, nextStep, prevStep, totalSteps } = useOnboardingStep({
     hasTeam,
     hasFullName,
+    stepKeys: onboardingStepKeys,
   });
 
   const { trackNavigation, trackEvent } = useOnboardingTracking(step);
@@ -295,14 +315,22 @@ export function OnboardingPage({
       setConnectionParams({
         countryCode: countryCode === defaultCountryCode ? null : countryCode,
       });
-      queryClient.prefetchQuery(
-        trpc.institutions.get.queryOptions({
-          q: "",
-          countryCode,
-        }),
-      );
+      if (capabilities.banking) {
+        queryClient.prefetchQuery(
+          trpc.institutions.get.queryOptions({
+            q: "",
+            countryCode,
+          }),
+        );
+      }
     },
-    [defaultCountryCode, setConnectionParams, queryClient, trpc],
+    [
+      capabilities.banking,
+      defaultCountryCode,
+      setConnectionParams,
+      queryClient,
+      trpc,
+    ],
   );
 
   const handleTeamCreated = useCallback(() => {
@@ -327,8 +355,8 @@ export function OnboardingPage({
     [trackEvent],
   );
 
-  const steps: StepConfig[] = useMemo(
-    () => [
+  const steps: StepConfig[] = useMemo(() => {
+    const availableSteps: StepConfig[] = [
       // Step 1 — Profile (name + avatar). Skipped via minStep when hasFullName.
       {
         key: "set-name",
@@ -366,19 +394,25 @@ export function OnboardingPage({
         animation: <WidgetsAnimation />,
         content: (
           <ConnectBankStep
+            enabled={capabilities.banking}
             onContinue={nextStep}
             defaultCountryCodePromise={defaultCountryCodePromise}
             onSyncStarted={handleBankSyncStarted}
           />
         ),
-        navigation: "skip",
+        navigation: capabilities.banking ? "skip" : "next",
         trackEvent: LogEvents.OnboardingBankSkipped,
       },
       // Step 4
       {
         key: "connect-inbox",
         animation: <ReceiptAttachmentAnimation />,
-        content: <ConnectInboxStep />,
+        content: (
+          <ConnectInboxStep
+            botsEnabled={capabilities.bots}
+            inboxProvidersEnabled={capabilities.inboxProviders}
+          />
+        ),
         navigation: "skip",
         canGoBack: true,
         trackEvent: LogEvents.OnboardingInboxSkipped,
@@ -387,7 +421,9 @@ export function OnboardingPage({
       {
         key: "reconciliation",
         animation: <BulkReconciliationAnimation />,
-        content: <ReconciliationStep />,
+        content: (
+          <ReconciliationStep accountingEnabled={capabilities.accounting} />
+        ),
         navigation: "next",
         canGoBack: true,
         trackEvent: LogEvents.OnboardingStepCompleted,
@@ -410,29 +446,38 @@ export function OnboardingPage({
         canGoBack: true,
         trackEvent: LogEvents.OnboardingStepCompleted,
       },
-    ],
-    [
-      user.id,
-      user.avatarUrl,
-      defaultCurrencyPromise,
-      defaultCountryCodePromise,
-      handleTeamCreated,
-      handleNameSet,
-      handleCountryChange,
-      handleLoadingChange,
-      handleBankSyncStarted,
-      nextStep,
-    ],
-  );
+    ];
+
+    return availableSteps.filter((candidate) =>
+      onboardingStepKeys.includes(candidate.key),
+    );
+  }, [
+    user.id,
+    user.avatarUrl,
+    defaultCurrencyPromise,
+    defaultCountryCodePromise,
+    handleTeamCreated,
+    handleNameSet,
+    handleCountryChange,
+    handleLoadingChange,
+    handleBankSyncStarted,
+    capabilities.accounting,
+    capabilities.banking,
+    capabilities.bots,
+    capabilities.inboxProviders,
+    nextStep,
+    onboardingStepKeys,
+  ]);
 
   const currentStep = steps[step - 1];
+  const isFinalStep = step === totalSteps;
 
   // Prefetch the dashboard route as soon as the user reaches the final step
   useEffect(() => {
-    if (currentStep?.key === "connect-chat") {
+    if (isFinalStep) {
       router.prefetch("/");
     }
-  }, [currentStep?.key, router]);
+  }, [isFinalStep, router]);
 
   if (!currentStep) return null;
 
@@ -440,7 +485,7 @@ export function OnboardingPage({
 
   const handleNavigation = () => {
     trackNavigation(currentStep);
-    if (currentStep?.key === "connect-chat") {
+    if (isFinalStep) {
       router.push("/");
       return;
     }
@@ -565,10 +610,11 @@ export function OnboardingPage({
                         onClick={handleNavigation}
                         className="px-4 py-2 bg-secondary border border-border text-foreground text-sm hover:bg-accent transition-colors"
                       >
-                        {currentStep.key === "connect-bank" ||
+                        {(currentStep.key === "connect-bank" &&
+                          capabilities.banking) ||
                         currentStep.key === "connect-inbox"
                           ? "Skip for now"
-                          : currentStep.key === "connect-chat"
+                          : isFinalStep
                             ? "Finish"
                             : navLabel}
                       </button>

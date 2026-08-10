@@ -3,6 +3,7 @@ import { bankingCache, CacheTTL } from "@midday/cache/banking-cache";
 import { formatISO, subDays } from "date-fns";
 import * as jose from "jose";
 import xior, { type XiorInstance, type XiorRequestConfig } from "xior";
+import { assertBankingEnabled } from "../../config";
 import { env } from "../../env";
 import type { GetTransactionsRequest } from "../../types";
 import { getProviderErrorDetails, ProviderError } from "../../utils/error";
@@ -37,6 +38,7 @@ export class EnableBankingApi {
   #cachedApi: XiorInstance | null = null;
 
   constructor() {
+    assertBankingEnabled();
     this.#applicationId = env.ENABLEBANKING_APPLICATION_ID;
     this.#keyContent = env.ENABLE_BANKING_KEY_CONTENT;
     this.#redirectUrl = env.ENABLEBANKING_REDIRECT_URL;

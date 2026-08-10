@@ -32,6 +32,7 @@ import { useEffect, useRef, useState } from "react";
 import { Controller, useWatch } from "react-hook-form";
 import { SelectAccount } from "@/components/select-account";
 import { SelectCurrency } from "@/components/select-currency";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 import { formatAmount } from "@/utils/format";
@@ -49,6 +50,7 @@ export function FieldMapping({ currencies }: { currencies: string[] }) {
   const abortControllerRef = useRef<AbortController | null>(null);
   const mappingRequestIdRef = useRef(0);
   const trpc = useTRPC();
+  const { capabilities } = useRuntimeCapabilities();
   const { mutateAsync: generateCsvMapping } = useMutation(
     trpc.transactions.generateCsvMapping.mutationOptions(),
   );
@@ -62,6 +64,13 @@ export function FieldMapping({ currencies }: { currencies: string[] }) {
   }, [bankAccounts]);
 
   useEffect(() => {
+    if (!capabilities.ai) {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      setIsStreaming(false);
+      return;
+    }
+
     if (!fileColumns || !firstRows) {
       setIsStreaming(false);
       return;
@@ -173,7 +182,7 @@ export function FieldMapping({ currencies }: { currencies: string[] }) {
     return () => {
       abortController.abort();
     };
-  }, [fileColumns, firstRows]);
+  }, [capabilities.ai, fileColumns, firstRows]);
 
   return (
     <div className="mt-6">
@@ -349,7 +358,7 @@ function FieldRow({
 
   // Check if amount field has valid parseable number
   const parsedAmount = description
-    ? formatAmountValue({ amount: description, inverted })
+    ? formatAmountValue({ amount: description, inverted, currency })
     : null;
   const isAmountInvalid =
     field === "amount" && description && Number.isNaN(parsedAmount);
@@ -365,7 +374,11 @@ function FieldRow({
     }
 
     if (field === "amount") {
-      const amount = formatAmountValue({ amount: description, inverted });
+      const amount = formatAmountValue({
+        amount: description,
+        inverted,
+        currency,
+      });
 
       if (currency) {
         return formatAmount({ currency, amount, locale: user?.locale });
@@ -375,7 +388,7 @@ function FieldRow({
     }
 
     if (field === "balance") {
-      const amount = formatAmountValue({ amount: description });
+      const amount = formatAmountValue({ amount: description, currency });
 
       // Balance is always displayed as positive (absolute value)
       const balance = Math.abs(amount);

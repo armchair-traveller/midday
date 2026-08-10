@@ -55,22 +55,23 @@ schemas, and Supabase roles must exist first; a bare PostgreSQL server is only a
 test substrate. For a disposable local stack, run:
 
 ```bash
-supabase start
-supabase db reset
+bun run supabase start
+bun run supabase db reset
 export PGSERVICE='midday-local'
 psql -v ON_ERROR_STOP=1 --file=supabase/tests/application_schema.sql
 psql -v ON_ERROR_STOP=1 --file=supabase/tests/auth_storage.sql
 ```
 
-`supabase db reset` destroys and rebuilds the local database. Never point it at
-a database containing data. Configure `midday-local` as a restrictive libpq
-service using the pattern below. The SQL tests also insert fixture rows inside
-transactions and are intended only for a disposable target.
+`bun run supabase db reset` destroys and rebuilds the local database. Never
+point it at a database containing data. Configure `midday-local` as a
+restrictive libpq service using the pattern below. The SQL tests also insert
+fixture rows inside transactions and are intended only for a disposable target.
 
 For a new managed Supabase project, link the project, review the target, and use
-`supabase db push`. For a new fully self-hosted stack, start the platform first,
-then run `supabase migration up` using the deployment's supported direct
-connection configuration. Do not use a transaction-pooler URL for migrations.
+`bun run supabase db push`. For a new fully self-hosted stack, start the
+platform first, then run `bun run supabase migration up` using the deployment's
+supported direct connection configuration. Do not use a transaction-pooler URL
+for migrations.
 If the installed CLI requires `--db-url`, remember that an embedded password can
 be visible in process arguments; use a short-lived credential and run from a
 trusted host. Record the repository commit and successful migration versions in

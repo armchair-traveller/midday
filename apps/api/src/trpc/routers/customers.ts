@@ -11,9 +11,11 @@ import {
 } from "@api/schemas/customers";
 import {
   createTRPCRouter,
+  featureProtectedProcedure,
   protectedProcedure,
   publicProcedure,
 } from "@api/trpc/init";
+import { isRuntimeFeatureEnabled } from "@api/utils/runtime-features";
 import {
   clearCustomerEnrichment,
   deleteCustomer,
@@ -31,6 +33,7 @@ import { createLoggerWithContext } from "@midday/logger";
 import { TRPCError } from "@trpc/server";
 
 const logger = createLoggerWithContext("trpc:customers");
+const aiProtectedProcedure = featureProtectedProcedure("ai");
 
 export const customersRouter = createTRPCRouter({
   get: protectedProcedure
@@ -73,6 +76,7 @@ export const customersRouter = createTRPCRouter({
 
       // Auto-trigger enrichment for new customers with a website or email
       if (
+        isRuntimeFeatureEnabled("ai") &&
         isNewCustomer &&
         (customer?.website || customer?.email) &&
         customer?.id
@@ -118,7 +122,7 @@ export const customersRouter = createTRPCRouter({
       });
     }),
 
-  enrich: protectedProcedure
+  enrich: aiProtectedProcedure
     .input(enrichCustomerSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       const customer = await getCustomerById(db, {

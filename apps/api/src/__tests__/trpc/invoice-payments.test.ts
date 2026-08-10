@@ -1,24 +1,15 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createCallerFactory } from "../../trpc/init";
 import { invoicePaymentsRouter } from "../../trpc/routers/invoice-payments";
+import { BILLING_DISABLED_MESSAGE } from "../../utils/billing";
 import { createTestContext } from "../helpers/test-context";
 import { mocks } from "../setup";
 
 const createCaller = createCallerFactory(invoicePaymentsRouter);
 
 describe("tRPC: invoicePayments.stripeStatus", () => {
-  beforeEach(() => {
-    mocks.getTeamById.mockReset();
-    mocks.getTeamById.mockImplementation(() =>
-      Promise.resolve({
-        id: "test-team-id",
-        stripeAccountId: null,
-        stripeConnectStatus: null,
-      }),
-    );
-  });
-
-  test("returns disconnected status when Stripe is not linked", async () => {
+  test("always returns a provider-free disconnected status", async () => {
+    mocks.getTeamById.mockClear();
     const caller = createCaller(createTestContext());
     const result = await caller.stripeStatus();
 
@@ -27,29 +18,7 @@ describe("tRPC: invoicePayments.stripeStatus", () => {
       status: null,
       stripeAccountId: null,
     });
-    expect(mocks.getTeamById).toHaveBeenCalledWith(
-      expect.anything(),
-      "test-team-id",
-    );
-  });
-
-  test("returns connected when team has a Stripe account", async () => {
-    mocks.getTeamById.mockImplementation(() =>
-      Promise.resolve({
-        id: "test-team-id",
-        stripeAccountId: "acct_123",
-        stripeConnectStatus: "active",
-      }),
-    );
-
-    const caller = createCaller(createTestContext());
-    const result = await caller.stripeStatus();
-
-    expect(result).toEqual({
-      connected: true,
-      status: "active",
-      stripeAccountId: "acct_123",
-    });
+    expect(mocks.getTeamById).not.toHaveBeenCalled();
   });
 
   test("throws when team id is missing from context", async () => {
@@ -65,13 +34,13 @@ describe("tRPC: invoicePayments.stripeStatus", () => {
 });
 
 describe("tRPC: invoicePayments.getConnectUrl", () => {
-  test("returns REST connect URL string", async () => {
+  test("is hard-disabled", async () => {
     const caller = createCaller(createTestContext());
-    const result = await caller.getConnectUrl();
 
-    expect(result).toBe(
-      `${process.env.MIDDAY_API_URL ?? "https://api.midday.ai"}/invoice-payments/connect-stripe`,
-    );
+    await expect(caller.getConnectUrl()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: BILLING_DISABLED_MESSAGE,
+    });
   });
 
   test("throws when team id is missing from context", async () => {
@@ -85,37 +54,16 @@ describe("tRPC: invoicePayments.getConnectUrl", () => {
 });
 
 describe("tRPC: invoicePayments.disconnectStripe", () => {
-  beforeEach(() => {
-    mocks.getTeamById.mockReset();
-    mocks.updateTeam.mockReset();
-    mocks.getTeamById.mockImplementation(() =>
-      Promise.resolve({
-        id: "test-team-id",
-        stripeAccountId: null,
-        stripeConnectStatus: null,
-      }),
-    );
-    mocks.updateTeam.mockImplementation(() => Promise.resolve({}));
-  });
-
-  test("clears Stripe fields via getTeamById and updateTeamById", async () => {
+  test("is hard-disabled before any provider or database call", async () => {
+    mocks.getTeamById.mockClear();
+    mocks.updateTeam.mockClear();
     const caller = createCaller(createTestContext());
-    const result = await caller.disconnectStripe();
 
-    expect(result).toEqual({ success: true });
-    expect(mocks.getTeamById).toHaveBeenCalledWith(
-      expect.anything(),
-      "test-team-id",
-    );
-    expect(mocks.updateTeam).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        id: "test-team-id",
-        data: {
-          stripeAccountId: null,
-          stripeConnectStatus: null,
-        },
-      }),
-    );
+    await expect(caller.disconnectStripe()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: BILLING_DISABLED_MESSAGE,
+    });
+    expect(mocks.getTeamById).not.toHaveBeenCalled();
+    expect(mocks.updateTeam).not.toHaveBeenCalled();
   });
 });

@@ -134,16 +134,23 @@ export type ExportTransactionsPayload = z.infer<
 export const importTransactionsSchema = z.object({
   inverted: z.boolean(),
   filePath: z.array(z.string().min(1)).min(2),
+  sourceFileName: z.string().min(1).optional(),
   bankAccountId: z.string(),
   currency: z.string(),
   teamId: z.string(),
   table: z.array(z.record(z.string(), z.string())).optional(),
-  mappings: z.object({
-    amount: z.string(),
-    date: z.string(),
-    description: z.string(),
-    balance: z.string().optional(),
-  }),
+  mappings: z
+    .object({
+      amount: z.string(),
+      date: z.string(),
+      description: z.string().optional(),
+      counterparty: z.string().optional(),
+      balance: z.string().optional(),
+    })
+    .refine((mappings) => !!mappings.description || !!mappings.counterparty, {
+      message: "Either description or counterparty mapping is required",
+      path: ["description"],
+    }),
 });
 
 export type ImportTransactionsPayload = z.infer<

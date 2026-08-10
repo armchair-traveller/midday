@@ -6,8 +6,8 @@ import {
 } from "@api/schemas/accounting";
 import {
   createTRPCRouter,
-  ownerProcedure,
-  protectedProcedure,
+  featureOwnerProcedure,
+  featureProtectedProcedure,
 } from "@api/trpc/init";
 import {
   type AccountingProviderConfig,
@@ -24,11 +24,14 @@ import {
 import { triggerJob } from "@midday/job-client";
 import { TRPCError } from "@trpc/server";
 
+const accountingOwnerProcedure = featureOwnerProcedure("accounting");
+const accountingProtectedProcedure = featureProtectedProcedure("accounting");
+
 export const accountingRouter = createTRPCRouter({
   /**
    * Export selected transactions to accounting provider
    */
-  export: protectedProcedure
+  export: accountingProtectedProcedure
     .input(exportToAccountingSchema)
     .mutation(async ({ input, ctx: { db, teamId, session } }) => {
       const { transactionIds, providerId } = input;
@@ -67,7 +70,7 @@ export const accountingRouter = createTRPCRouter({
   /**
    * Get sync status for transactions
    */
-  getSyncStatus: protectedProcedure
+  getSyncStatus: accountingProtectedProcedure
     .input(getSyncStatusSchema)
     .query(async ({ input, ctx: { db, teamId } }) => {
       const { transactionIds, providerId } = input;
@@ -91,38 +94,40 @@ export const accountingRouter = createTRPCRouter({
   /**
    * Get connected accounting providers for the team
    */
-  getConnections: protectedProcedure.query(async ({ ctx: { db, teamId } }) => {
-    if (!teamId) {
-      throw new TRPCError({
-        code: "UNAUTHORIZED",
-        message: "Team not found",
-      });
-    }
+  getConnections: accountingProtectedProcedure.query(
+    async ({ ctx: { db, teamId } }) => {
+      if (!teamId) {
+        throw new TRPCError({
+          code: "UNAUTHORIZED",
+          message: "Team not found",
+        });
+      }
 
-    const apps = await getApps(db, teamId);
+      const apps = await getApps(db, teamId);
 
-    const accountingProviderIds = ["xero", "quickbooks", "fortnox"];
-    const connectedProviders = apps
-      .filter((app) => accountingProviderIds.includes(app.app_id))
-      .map((app) => {
-        const config = app.config as AccountingProviderConfig | null;
-        return {
-          providerId: app.app_id,
-          tenantName: config
-            ? (getOrgName(config) ?? "Connected")
-            : "Connected",
-          settings: app.settings,
-          connectedAt: null, // apps table doesn't have created_at in the select
-        };
-      });
+      const accountingProviderIds = ["xero", "quickbooks", "fortnox"];
+      const connectedProviders = apps
+        .filter((app) => accountingProviderIds.includes(app.app_id))
+        .map((app) => {
+          const config = app.config as AccountingProviderConfig | null;
+          return {
+            providerId: app.app_id,
+            tenantName: config
+              ? (getOrgName(config) ?? "Connected")
+              : "Connected",
+            settings: app.settings,
+            connectedAt: null, // apps table doesn't have created_at in the select
+          };
+        });
 
-    return connectedProviders;
-  }),
+      return connectedProviders;
+    },
+  ),
 
   /**
    * Get available accounts from accounting provider
    */
-  getAccounts: protectedProcedure
+  getAccounts: accountingProtectedProcedure
     .input(getAccountsSchema)
     .query(async ({ input, ctx: { db, teamId } }) => {
       const { providerId } = input;
@@ -161,7 +166,7 @@ export const accountingRouter = createTRPCRouter({
   /**
    * Disconnect accounting provider
    */
-  disconnect: ownerProcedure
+  disconnect: accountingOwnerProcedure
     .input(disconnectProviderSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       const { providerId } = input;

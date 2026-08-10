@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assertBankingEnabled } from "./config";
 import { env } from "./env";
 import { EnableBankingApi } from "./providers/enablebanking/enablebanking-api";
 import { GoCardLessApi } from "./providers/gocardless/gocardless-api";
@@ -161,6 +162,8 @@ async function fetchTellerInstitutions(): Promise<InstitutionRecord[]> {
  * Returns both the fetched institutions and any errors that occurred.
  */
 export async function fetchAllInstitutions(): Promise<FetchInstitutionsResult> {
+  assertBankingEnabled();
+
   const results = await Promise.allSettled([
     fetchEnableBankingInstitutions(),
     fetchGoCardLessInstitutions(),

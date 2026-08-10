@@ -5,10 +5,23 @@ import { CURATED_TOOLKIT_SLUGS } from "@midday/connectors";
 import { logger } from "@midday/logger";
 import { LRUCache } from "lru-cache";
 
-export const composio = new Composio({
-  apiKey: process.env.COMPOSIO_API_KEY,
-  provider: new VercelProvider(),
-});
+let composioClient: Composio<VercelProvider> | undefined;
+
+export function getComposio() {
+  const apiKey = process.env.COMPOSIO_API_KEY;
+  if (!apiKey) {
+    throw new Error(
+      "Composio connectors are disabled. Set COMPOSIO_API_KEY to enable them.",
+    );
+  }
+
+  composioClient ??= new Composio({
+    apiKey,
+    provider: new VercelProvider(),
+  });
+
+  return composioClient;
+}
 
 const COMPOSIO_API_BASE = "https://backend.composio.dev/api/v3";
 
@@ -53,7 +66,7 @@ export async function getUserToolkits(userId: string): Promise<ToolkitItem[]> {
     `toolkits:${userId}`,
     TOOLKIT_CACHE_TTL,
     async () => {
-      const session = await composio.create(userId);
+      const session = await getComposio().create(userId);
       const { items } = await session.toolkits({
         toolkits: [...CURATED_TOOLKIT_SLUGS],
         limit: 50,
@@ -104,7 +117,7 @@ export async function getComposioTools(
   if (cached) return cached;
 
   try {
-    const session = await composio.create(userId, {
+    const session = await getComposio().create(userId, {
       manageConnections: false,
       workbench: { enable: false },
     });

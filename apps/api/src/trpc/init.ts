@@ -3,6 +3,11 @@ import type { Session } from "@api/utils/auth";
 import { verifyAccessToken } from "@api/utils/auth";
 import { getGeoContext } from "@api/utils/geo";
 import { getRequestTrace } from "@api/utils/request-trace";
+import {
+  isRuntimeFeatureEnabled,
+  type RuntimeFeature,
+  runtimeFeatureDisabledMessage,
+} from "@api/utils/runtime-features";
 import { safeCompare } from "@api/utils/safe-compare";
 import type { Database } from "@midday/db/client";
 import { db } from "@midday/db/client";
@@ -121,6 +126,18 @@ const withTeamPermissionMiddleware = t.middleware(async (opts) => {
   });
 });
 
+const withRuntimeFeatureMiddleware = (feature: RuntimeFeature) =>
+  t.middleware(async (opts) => {
+    if (!isRuntimeFeatureEnabled(feature)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: runtimeFeatureDisabledMessage(feature),
+      });
+    }
+
+    return opts.next();
+  });
+
 export const publicProcedure = t.procedure
   .use(withTimingMiddleware)
   .use(withPrimaryDbMiddleware);
@@ -155,6 +172,12 @@ export const ownerProcedure = protectedProcedure.use(async (opts) => {
 
   return opts.next({ ctx: opts.ctx });
 });
+
+export const featureProtectedProcedure = (feature: RuntimeFeature) =>
+  protectedProcedure.use(withRuntimeFeatureMiddleware(feature));
+
+export const featureOwnerProcedure = (feature: RuntimeFeature) =>
+  ownerProcedure.use(withRuntimeFeatureMiddleware(feature));
 
 const withOwnerOrInternalMiddleware = t.middleware(async (opts) => {
   if (opts.ctx.isInternalRequest) {
@@ -191,6 +214,9 @@ export const ownerOrInternalProcedure = t.procedure
   .use(withOwnerOrInternalMiddleware)
   .use(withPrimaryDbMiddleware);
 
+export const featureOwnerOrInternalProcedure = (feature: RuntimeFeature) =>
+  ownerOrInternalProcedure.use(withRuntimeFeatureMiddleware(feature));
+
 /**
  * Internal procedure for service-to-service calls ONLY.
  * Authenticates exclusively via x-internal-key header (INTERNAL_API_KEY).
@@ -211,6 +237,9 @@ export const internalProcedure = t.procedure
       ctx: opts.ctx,
     });
   });
+
+export const featureInternalProcedure = (feature: RuntimeFeature) =>
+  internalProcedure.use(withRuntimeFeatureMiddleware(feature));
 
 /**
  * Procedure that accepts EITHER a valid user session OR a valid internal key.

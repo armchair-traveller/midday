@@ -37,6 +37,7 @@ export function VaultUploadZone({ onUpload, children }: Props) {
   const [showProgress, setShowProgress] = useState(false);
   const [toastId, setToastId] = useState<string | null>(null);
   const uploadProgress = useRef<number[]>([]);
+  const progressToastId = useRef<string | null>(null);
   const { toast, dismiss, update } = useToast();
 
   const processDocumentMutation = useMutation(
@@ -53,6 +54,7 @@ export function VaultUploadZone({ onUpload, children }: Props) {
         duration: Number.POSITIVE_INFINITY,
       });
 
+      progressToastId.current = id;
       setToastId(id);
     } else if (toastId) {
       update(toastId, {
@@ -63,6 +65,18 @@ export function VaultUploadZone({ onUpload, children }: Props) {
       });
     }
   }, [showProgress, progress, toastId]);
+
+  const resetUploadProgress = () => {
+    if (progressToastId.current) {
+      dismiss(progressToastId.current);
+    }
+
+    progressToastId.current = null;
+    uploadProgress.current = [];
+    setProgress(0);
+    setShowProgress(false);
+    setToastId(null);
+  };
 
   const onDrop = async (files: File[]) => {
     // NOTE: If onDropRejected
@@ -102,7 +116,7 @@ export function VaultUploadZone({ onUpload, children }: Props) {
       )) as UploadResult[];
 
       // Trigger the upload jobs
-      processDocumentMutation.mutate(
+      await processDocumentMutation.mutateAsync(
         results.map((result) => ({
           filePath: [...path, result.filename],
           mimetype: result.file.type,
@@ -110,23 +124,15 @@ export function VaultUploadZone({ onUpload, children }: Props) {
         })),
       );
 
-      // Reset once done
-      uploadProgress.current = [];
-
-      setProgress(0);
       track(LogEvents.VaultFileUploaded.name, { count: files.length });
+
+      resetUploadProgress();
 
       toast({
         title: "Upload successful.",
         variant: "success",
         duration: 2000,
       });
-
-      setShowProgress(false);
-      setToastId(null);
-      if (toastId) {
-        dismiss(toastId);
-      }
 
       // Type the results properly for onUpload callback
       const typedResults = results.map((result) => ({
@@ -137,6 +143,8 @@ export function VaultUploadZone({ onUpload, children }: Props) {
 
       onUpload?.(typedResults);
     } catch {
+      resetUploadProgress();
+
       toast({
         duration: 2500,
         variant: "error",

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 // Import after mocking (mocks are set up via preload)
 import { createCallerFactory } from "../../trpc/init";
 import { transactionsRouter } from "../../trpc/routers/transactions";
@@ -14,6 +14,15 @@ import { mocks } from "../setup";
 
 // Create a test caller
 const createCaller = createCallerFactory(transactionsRouter);
+const originalAiEnabled = process.env.MIDDAY_AI_ENABLED;
+
+afterAll(() => {
+  if (originalAiEnabled === undefined) {
+    delete process.env.MIDDAY_AI_ENABLED;
+  } else {
+    process.env.MIDDAY_AI_ENABLED = originalAiEnabled;
+  }
+});
 
 describe("tRPC: transactions.get", () => {
   beforeEach(() => {
@@ -148,6 +157,7 @@ describe("tRPC: transactions.getById", () => {
 
 describe("tRPC: transactions.create", () => {
   beforeEach(() => {
+    process.env.MIDDAY_AI_ENABLED = "true";
     mocks.createTransaction.mockReset();
     mocks.createTransaction.mockImplementation(() =>
       createValidTransactionResponse(),
@@ -170,7 +180,29 @@ describe("tRPC: transactions.create", () => {
       expect.anything(),
       expect.objectContaining({
         teamId: "test-team-id",
+        enrichmentCompleted: false,
       }),
+    );
+  });
+
+  test("marks manual transactions complete when AI is disabled", async () => {
+    process.env.MIDDAY_AI_ENABLED = "false";
+    mocks.triggerJob.mockClear();
+    const caller = createCaller(createTestContext());
+
+    await caller.create(createTransactionInput());
+
+    expect(mocks.createTransaction).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        teamId: "test-team-id",
+        enrichmentCompleted: true,
+      }),
+    );
+    expect(mocks.triggerJob).not.toHaveBeenCalledWith(
+      "enrich-transactions",
+      expect.anything(),
+      "transactions",
     );
   });
 });
@@ -418,9 +450,89 @@ describe("tRPC: transactions.export", () => {
 });
 
 describe("tRPC: transactions.import", () => {
+  const importInput = {
+    filePath: ["test-team-id", "imports", "transactions.csv"],
+    sourceFileName: "transactions.csv",
+    bankAccountId: "a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    currency: "USD",
+    inverted: false,
+    mappings: {
+      amount: "Amount",
+      date: "Date",
+      description: "Description",
+    },
+  };
+
   beforeEach(() => {
     mocks.getBankAccountById.mockReset();
     mocks.triggerJob.mockReset();
+    mocks.triggerJob.mockImplementation(() =>
+      Promise.resolve({ id: "job-123" }),
+    );
+    mocks.updateBankAccount.mockClear();
+    mocks.updateDocumentByPath.mockReset();
+    mocks.updateDocumentByPath.mockImplementation(() => Promise.resolve([]));
+  });
+
+  test("defers manual account changes until the queued import succeeds", async () => {
+    mocks.getBankAccountById.mockResolvedValueOnce({
+      id: importInput.bankAccountId,
+      manual: true,
+    });
+    mocks.triggerJob.mockResolvedValueOnce({ id: "transactions:import-1" });
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.import(importInput);
+
+    expect(result).toEqual({ id: "transactions:import-1" });
+    expect(mocks.updateBankAccount).not.toHaveBeenCalled();
+    expect(mocks.triggerJob).toHaveBeenCalledWith(
+      "import-transactions",
+      {
+        ...importInput,
+        teamId: "test-team-id",
+      },
+      "transactions",
+    );
+  });
+
+  test("marks the uploaded source failed when enqueueing fails", async () => {
+    mocks.getBankAccountById.mockResolvedValueOnce({
+      id: importInput.bankAccountId,
+      manual: true,
+    });
+    mocks.triggerJob.mockRejectedValueOnce(new Error("Redis unavailable"));
+    mocks.updateDocumentByPath.mockResolvedValueOnce([]);
+
+    const caller = createCaller(createTestContext());
+
+    await expect(caller.import(importInput)).rejects.toThrow(
+      "Redis unavailable",
+    );
+    expect(mocks.updateBankAccount).not.toHaveBeenCalled();
+    expect(mocks.updateDocumentByPath).toHaveBeenCalledWith(expect.anything(), {
+      pathTokens: importInput.filePath,
+      teamId: "test-team-id",
+      title: importInput.sourceFileName,
+      processingStatus: "failed",
+    });
+  });
+
+  test("marks the uploaded source failed when its account disappeared", async () => {
+    mocks.getBankAccountById.mockResolvedValueOnce(null);
+
+    const caller = createCaller(createTestContext());
+
+    await expect(caller.import(importInput)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(mocks.triggerJob).not.toHaveBeenCalled();
+    expect(mocks.updateDocumentByPath).toHaveBeenCalledWith(expect.anything(), {
+      pathTokens: importInput.filePath,
+      teamId: "test-team-id",
+      title: importInput.sourceFileName,
+      processingStatus: "failed",
+    });
   });
 
   test.each([

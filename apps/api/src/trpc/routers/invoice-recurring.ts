@@ -7,7 +7,7 @@ import {
   pauseResumeInvoiceRecurringSchema,
   updateInvoiceRecurringSchema,
 } from "@api/schemas/invoice-recurring";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { createTRPCRouter, featureProtectedProcedure } from "@api/trpc/init";
 import {
   createInvoiceRecurring,
   deleteInvoiceRecurring,
@@ -28,9 +28,11 @@ import { Notifications } from "@midday/notifications";
 import { TRPCError } from "@trpc/server";
 
 const logger = createLoggerWithContext("trpc:invoice-recurring");
+const recurringInvoicesProcedure =
+  featureProtectedProcedure("recurringInvoices");
 
 export const invoiceRecurringRouter = createTRPCRouter({
-  create: protectedProcedure
+  create: recurringInvoicesProcedure
     .input(createInvoiceRecurringSchema)
     .mutation(async ({ input, ctx: { db, teamId, session } }) => {
       if (!teamId || !session?.user?.id) {
@@ -210,7 +212,7 @@ export const invoiceRecurringRouter = createTRPCRouter({
       return result;
     }),
 
-  update: protectedProcedure
+  update: recurringInvoicesProcedure
     .input(updateInvoiceRecurringSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
@@ -451,7 +453,7 @@ export const invoiceRecurringRouter = createTRPCRouter({
       return result;
     }),
 
-  get: protectedProcedure
+  get: recurringInvoicesProcedure
     .input(getInvoiceRecurringByIdSchema)
     .query(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
@@ -476,7 +478,7 @@ export const invoiceRecurringRouter = createTRPCRouter({
       return result;
     }),
 
-  list: protectedProcedure
+  list: recurringInvoicesProcedure
     .input(getInvoiceRecurringListSchema.optional())
     .query(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
@@ -495,7 +497,7 @@ export const invoiceRecurringRouter = createTRPCRouter({
       });
     }),
 
-  delete: protectedProcedure
+  delete: recurringInvoicesProcedure
     .input(deleteInvoiceRecurringSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
@@ -566,7 +568,7 @@ export const invoiceRecurringRouter = createTRPCRouter({
       return { id: result.recurring.id };
     }),
 
-  pause: protectedProcedure
+  pause: recurringInvoicesProcedure
     .input(pauseResumeInvoiceRecurringSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
@@ -636,7 +638,7 @@ export const invoiceRecurringRouter = createTRPCRouter({
       return result.recurring;
     }),
 
-  resume: protectedProcedure
+  resume: recurringInvoicesProcedure
     .input(pauseResumeInvoiceRecurringSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
@@ -661,7 +663,7 @@ export const invoiceRecurringRouter = createTRPCRouter({
       return result;
     }),
 
-  getUpcoming: protectedProcedure
+  getUpcoming: recurringInvoicesProcedure
     .input(getUpcomingInvoicesSchema)
     .query(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {

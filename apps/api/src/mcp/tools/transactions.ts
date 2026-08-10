@@ -6,6 +6,7 @@ import {
   updateTransactionSchema,
   updateTransactionsSchema,
 } from "@api/schemas/transactions";
+import { isRuntimeFeatureEnabled } from "@api/utils/runtime-features";
 import type { AccountingProviderConfig } from "@midday/accounting";
 import { getOrgName } from "@midday/accounting";
 import {
@@ -50,6 +51,7 @@ export const registerTransactionTools: RegisterTools = (server, ctx) => {
 
   const hasReadScope = hasScope(ctx, "transactions.read");
   const hasWriteScope = hasScope(ctx, "transactions.write");
+  const accountingEnabled = isRuntimeFeatureEnabled("accounting");
 
   if (!hasReadScope && !hasWriteScope) {
     return;
@@ -219,7 +221,11 @@ export const registerTransactionTools: RegisterTools = (server, ctx) => {
       },
       async (params) => {
         try {
-          const result = await createTransaction(db, { teamId, ...params });
+          const result = await createTransaction(db, {
+            teamId,
+            ...params,
+            enrichmentCompleted: true,
+          });
 
           if (!result) {
             return {
@@ -266,7 +272,11 @@ export const registerTransactionTools: RegisterTools = (server, ctx) => {
         try {
           const result = await createTransactions(
             db,
-            items.map((item) => ({ ...item, teamId })),
+            items.map((item) => ({
+              ...item,
+              teamId,
+              enrichmentCompleted: true,
+            })),
           );
 
           const clean = sanitizeArray(mcpTransactionSchema, result ?? []);
@@ -754,91 +764,94 @@ export const registerTransactionTools: RegisterTools = (server, ctx) => {
       },
     );
 
-    server.registerTool(
-      "transactions_export_to_accounting",
-      {
-        title: "Export to Accounting Software",
-        description:
-          "Push transactions (with receipt attachments) to a connected accounting provider (Xero, QuickBooks, or Fortnox). Use accounting_connections first to check which providers are connected. Returns a job ID — poll with export_job_status to track progress.",
-        inputSchema: {
-          transactionIds: z
-            .array(z.string().uuid())
-            .min(1)
-            .describe("Transaction IDs to export"),
-          providerId: z
-            .enum(["xero", "quickbooks", "fortnox"])
-            .describe("Accounting provider to export to"),
+    if (accountingEnabled) {
+      server.registerTool(
+        "transactions_export_to_accounting",
+        {
+          title: "Export to Accounting Software",
+          description:
+            "Push transactions (with receipt attachments) to a connected accounting provider (Xero, QuickBooks, or Fortnox). Use accounting_connections first to check which providers are connected. Returns a job ID — poll with export_job_status to track progress.",
+          inputSchema: {
+            transactionIds: z
+              .array(z.string().uuid())
+              .min(1)
+              .describe("Transaction IDs to export"),
+            providerId: z
+              .enum(["xero", "quickbooks", "fortnox"])
+              .describe("Accounting provider to export to"),
+          },
+          annotations: WRITE_ANNOTATIONS,
         },
-        annotations: WRITE_ANNOTATIONS,
-      },
-      async (params) => {
-        try {
-          const app = await getAppByAppId(db, {
-            appId: params.providerId,
-            teamId,
-          });
+        async (params) => {
+          try {
+            const app = await getAppByAppId(db, {
+              appId: params.providerId,
+              teamId,
+            });
 
-          if (!app?.config) {
+            if (!app?.config) {
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: `${params.providerId} is not connected. Connect it in Settings → Accounting before exporting.`,
+                  },
+                ],
+                isError: true,
+              };
+            }
+
+            const result = await triggerJob(
+              "export-to-accounting",
+              {
+                teamId,
+                userId,
+                providerId: params.providerId,
+                transactionIds: params.transactionIds,
+              },
+              "accounting",
+            );
+
+            const config = app.config as AccountingProviderConfig;
+            const orgName = getOrgName(config) ?? params.providerId;
+
+            const response = {
+              message: `Exporting ${params.transactionIds.length} transaction(s) to ${orgName} (${params.providerId}). Poll export_job_status with the jobId to track progress.`,
+              jobId: result.id,
+              provider: params.providerId,
+              tenantName: orgName,
+              transactionCount: params.transactionIds.length,
+            };
+
+            return {
+              content: [{ type: "text", text: JSON.stringify(response) }],
+              structuredContent: response,
+            };
+          } catch (error) {
             return {
               content: [
                 {
                   type: "text",
-                  text: `${params.providerId} is not connected. Connect it in Settings → Accounting before exporting.`,
+                  text:
+                    error instanceof Error
+                      ? error.message
+                      : "Failed to start accounting export",
                 },
               ],
               isError: true,
             };
           }
-
-          const result = await triggerJob(
-            "export-to-accounting",
-            {
-              teamId,
-              userId,
-              providerId: params.providerId,
-              transactionIds: params.transactionIds,
-            },
-            "accounting",
-          );
-
-          const config = app.config as AccountingProviderConfig;
-          const orgName = getOrgName(config) ?? params.providerId;
-
-          const response = {
-            message: `Exporting ${params.transactionIds.length} transaction(s) to ${orgName} (${params.providerId}). Poll export_job_status with the jobId to track progress.`,
-            jobId: result.id,
-            provider: params.providerId,
-            tenantName: orgName,
-            transactionCount: params.transactionIds.length,
-          };
-
-          return {
-            content: [{ type: "text", text: JSON.stringify(response) }],
-            structuredContent: response,
-          };
-        } catch (error) {
-          return {
-            content: [
-              {
-                type: "text",
-                text:
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to start accounting export",
-              },
-            ],
-            isError: true,
-          };
-        }
-      },
-    );
+        },
+      );
+    }
 
     server.registerTool(
       "export_job_status",
       {
         title: "Export Job Status",
-        description:
-          "Poll the status of an export job (file export or accounting sync). Use the jobId returned by transactions_export or transactions_export_to_accounting. Status progresses: waiting → active → completed/failed.",
+        description: accountingEnabled
+          ? "Poll the status of an export job (file export or accounting sync). Use the jobId returned by transactions_export or transactions_export_to_accounting. Status progresses: waiting → active → completed/failed."
+          : "Poll the status of a file export job. Use the jobId returned by transactions_export. Status progresses: waiting → active → completed/failed.",
         inputSchema: {
           jobId: z
             .string()
@@ -894,69 +907,71 @@ export const registerTransactionTools: RegisterTools = (server, ctx) => {
       },
     );
 
-    server.registerTool(
-      "accounting_connections",
-      {
-        title: "List Accounting Connections",
-        description:
-          "List connected accounting providers (Xero, QuickBooks, Fortnox) for the team. Use this before transactions_export_to_accounting to check which providers are available.",
-        inputSchema: {},
-        annotations: READ_ONLY_ANNOTATIONS,
-      },
-      async () => {
-        try {
-          const allApps = await getApps(db, teamId);
+    if (accountingEnabled) {
+      server.registerTool(
+        "accounting_connections",
+        {
+          title: "List Accounting Connections",
+          description:
+            "List connected accounting providers (Xero, QuickBooks, Fortnox) for the team. Use this before transactions_export_to_accounting to check which providers are available.",
+          inputSchema: {},
+          annotations: READ_ONLY_ANNOTATIONS,
+        },
+        async () => {
+          try {
+            const allApps = await getApps(db, teamId);
 
-          const accountingProviderIds = ["xero", "quickbooks", "fortnox"];
-          const connections = allApps
-            .filter((app) => accountingProviderIds.includes(app.app_id))
-            .map((app) => {
-              const config = app.config as AccountingProviderConfig | null;
+            const accountingProviderIds = ["xero", "quickbooks", "fortnox"];
+            const connections = allApps
+              .filter((app) => accountingProviderIds.includes(app.app_id))
+              .map((app) => {
+                const config = app.config as AccountingProviderConfig | null;
+                return {
+                  providerId: app.app_id,
+                  tenantName: config
+                    ? (getOrgName(config) ?? "Connected")
+                    : "Connected",
+                };
+              });
+
+            if (connections.length === 0) {
               return {
-                providerId: app.app_id,
-                tenantName: config
-                  ? (getOrgName(config) ?? "Connected")
-                  : "Connected",
+                content: [
+                  {
+                    type: "text",
+                    text: "No accounting providers connected. Connect Xero, QuickBooks, or Fortnox in Settings → Accounting.",
+                  },
+                ],
+                structuredContent: { connections: [] },
               };
-            });
+            }
 
-          if (connections.length === 0) {
+            const response = { connections };
+
+            return {
+              content: [{ type: "text", text: JSON.stringify(response) }],
+              structuredContent: response,
+            };
+          } catch (error) {
             return {
               content: [
                 {
                   type: "text",
-                  text: "No accounting providers connected. Connect Xero, QuickBooks, or Fortnox in Settings → Accounting.",
+                  text:
+                    error instanceof Error
+                      ? error.message
+                      : "Failed to list accounting connections",
                 },
               ],
-              structuredContent: { connections: [] },
+              isError: true,
             };
           }
-
-          const response = { connections };
-
-          return {
-            content: [{ type: "text", text: JSON.stringify(response) }],
-            structuredContent: response,
-          };
-        } catch (error) {
-          return {
-            content: [
-              {
-                type: "text",
-                text:
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to list accounting connections",
-              },
-            ],
-            isError: true,
-          };
-        }
-      },
-    );
+        },
+      );
+    }
   }
 
-  if (hasReadScope) {
+  if (hasReadScope && accountingEnabled) {
     server.registerTool(
       "accounting_sync_status",
       {

@@ -4,7 +4,8 @@ import { mappableFields } from "./context";
 
 /**
  * Returns the balance value from the row with the latest date.
- * Used for both preview and import to ensure consistency.
+ * Used only for the sampled preview. The worker derives account balance from
+ * every successfully parsed row in the full CSV.
  */
 export function getBalanceFromLatestDate(
   rows: Record<string, string>[],

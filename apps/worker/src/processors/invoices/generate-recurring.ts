@@ -14,6 +14,7 @@ import { transformCustomerToContent } from "@midday/invoice/utils";
 import type { Job } from "bullmq";
 import { addDays } from "date-fns";
 import { v4 as uuidv4 } from "uuid";
+import { isWorkerFeatureEnabled } from "../../config/features";
 import { DEFAULT_JOB_OPTIONS } from "../../config/job-options";
 import {
   RecurringInvoiceError,
@@ -57,16 +58,15 @@ type ProcessResult = {
  * 1. BullMQ's upsertJobScheduler (ensures only one scheduler job exists)
  * 2. Idempotency check via checkInvoiceExists (prevents duplicate invoices)
  *
- * Kill switch: Set DISABLE_RECURRING_INVOICES=true to disable processing
+ * Requires MIDDAY_RECURRING_INVOICES_ENABLED=true.
  */
 export class InvoiceRecurringSchedulerProcessor extends BaseProcessor<InvoiceRecurringSchedulerPayload> {
   async process(
     _job: Job<InvoiceRecurringSchedulerPayload>,
   ): Promise<ProcessResult> {
-    // Kill switch - can be toggled without deploy via environment variable
-    if (process.env.DISABLE_RECURRING_INVOICES === "true") {
+    if (!isWorkerFeatureEnabled("recurringInvoices")) {
       this.logger.warn(
-        "Recurring invoice scheduler disabled via DISABLE_RECURRING_INVOICES",
+        "Recurring invoice scheduler disabled (MIDDAY_RECURRING_INVOICES_ENABLED != true)",
       );
       return {
         processed: 0,

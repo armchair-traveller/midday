@@ -1,0 +1,47 @@
+# Keep source-control metadata and local developer state out of every service
+# build context. Dockerfiles must receive release metadata through build args.
+.git/
+.git-commit-sha
+
+# Environment files can occur in any workspace or nested fixture directory.
+# None are required by the pruned production builds.
+**/.env*
+**/*.env
+**/*.env.*
+
+# Common credential and private-key formats. Public certificates can be
+# supplied at runtime when a deployment actually needs them.
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.secret
+**/*.secrets
+**/.netrc
+**/.npmrc
+**/.pgpass
+**/.pypirc
+**/.aws/
+**/.azure/
+**/.config/gcloud/
+**/.docker/config.json
+**/.kube/
+**/.ssh/
+**/credentials/
+**/credentials*.json
+**/secrets/
+**/service-account*.json
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+
+# Dependency trees, framework output, caches, and local tooling state.
+**/node_modules/
+**/.next/
+**/.turbo/
+**/.vercel/
+**/.expo/
+**/coverage/
+**/*.log
+.DS_Store

@@ -260,7 +260,11 @@ app.openapi(
     const teamId = c.get("teamId");
     const params = c.req.valid("json");
 
-    const result = await createTransaction(db, { teamId, ...params });
+    const result = await createTransaction(db, {
+      teamId,
+      ...params,
+      enrichmentCompleted: true,
+    });
 
     return c.json(validateResponse(result, transactionResponseSchema));
   },
@@ -406,7 +410,11 @@ app.openapi(
     const teamId = c.get("teamId");
     const params = c.req.valid("json");
 
-    const data = params.map((item) => ({ ...item, teamId }));
+    const data = params.map((item) => ({
+      ...item,
+      teamId,
+      enrichmentCompleted: true,
+    }));
     const result = await createTransactions(db, data);
 
     return c.json(validateResponse(result, createTransactionsResponseSchema));

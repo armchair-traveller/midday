@@ -46,7 +46,7 @@ export class SendInvoiceReminderProcessor extends BaseProcessor<SendInvoiceRemin
 
     // Send reminder notification (email)
     try {
-      await notifications.create(
+      const result = await notifications.create(
         "invoice_reminder_sent",
         teamId,
         {
@@ -65,6 +65,12 @@ export class SendInvoiceReminderProcessor extends BaseProcessor<SendInvoiceRemin
           replyTo: invoice.team?.email ?? undefined,
         },
       );
+
+      if (result.emails.sent !== 1 || result.emails.failed > 0) {
+        throw new Error(
+          `Invoice reminder email delivery failed (sent: ${result.emails.sent}, skipped: ${result.emails.skipped}, failed: ${result.emails.failed})`,
+        );
+      }
     } catch (error) {
       this.logger.error("Failed to send invoice reminder email", {
         invoiceId,

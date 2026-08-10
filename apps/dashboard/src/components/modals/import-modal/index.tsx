@@ -13,7 +13,6 @@ import {
 import { Icons } from "@midday/ui/icons";
 import { SubmitButtonMorph } from "@midday/ui/submit-button-morph";
 import { useToast } from "@midday/ui/use-toast";
-import { stripSpecialCharacters } from "@midday/utils";
 import { useOpenPanel } from "@openpanel/nextjs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
@@ -27,7 +26,7 @@ import { useZodForm } from "@/hooks/use-zod-form";
 import { useTRPC } from "@/trpc/client";
 import { ImportCsvContext, importSchema } from "./context";
 import { FieldMapping } from "./field-mapping";
-import { getBalanceFromLatestDate } from "./field-mapping.utils";
+import { buildImportStoragePath } from "./import-storage-path";
 import { SelectFile } from "./select-file";
 
 const pages = ["select-file", "confirm-import"] as const;
@@ -77,30 +76,7 @@ export function ImportModal() {
   });
 
   const importTransactions = useMutation(
-    trpc.transactions.import.mutationOptions({
-      onSuccess: (data) => {
-        if (data?.id) {
-          setJobId(data.id);
-        } else {
-          setIsImporting(false);
-          toast({
-            duration: 3500,
-            variant: "error",
-            title: "Something went wrong please try again.",
-          });
-        }
-      },
-      onError: () => {
-        setIsImporting(false);
-        setJobId(undefined);
-
-        toast({
-          duration: 3500,
-          variant: "error",
-          title: "Something went wrong please try again.",
-        });
-      },
-    }),
+    trpc.transactions.import.mutationOptions(),
   );
 
   const {
@@ -298,7 +274,7 @@ export function ImportModal() {
 
   const importStepLabels: Record<string, string> = {
     analyzing: "Analyzing...",
-    transforming: "Mapping with AI...",
+    transforming: "Mapping columns...",
     validating: "Checking...",
     importing: "Importing...",
     finalizing: "Finalizing...",
@@ -388,36 +364,48 @@ export function ImportModal() {
 
                       setIsImporting(true);
 
-                      const filename = stripSpecialCharacters(data.file.name);
-                      const { path } = await uploadFile({
-                        bucket: "vault",
-                        path: [user?.team?.id ?? "", "imports", filename],
-                        file,
-                      });
+                      try {
+                        const { sourceFileName, path: immutablePath } =
+                          buildImportStoragePath(
+                            user?.team?.id ?? "",
+                            data.file.name,
+                          );
+                        const { path } = await uploadFile({
+                          bucket: "vault",
+                          path: immutablePath,
+                          file,
+                          upsert: false,
+                        });
 
-                      const currentBalance =
-                        firstRows && data.date && data.balance
-                          ? getBalanceFromLatestDate(
-                              firstRows,
-                              data.date,
-                              data.balance,
-                            )
-                          : undefined;
+                        const job = await importTransactions.mutateAsync({
+                          filePath: path,
+                          sourceFileName,
+                          currency: data.currency,
+                          bankAccountId: data.bank_account_id,
+                          inverted: data.inverted,
+                          mappings: {
+                            amount: data.amount,
+                            date: data.date,
+                            description: data.description,
+                            counterparty: data.counterparty,
+                            balance: data.balance,
+                          },
+                        });
 
-                      importTransactions.mutate({
-                        filePath: path,
-                        currency: data.currency,
-                        bankAccountId: data.bank_account_id,
-                        currentBalance,
-                        inverted: data.inverted,
-                        mappings: {
-                          amount: data.amount,
-                          date: data.date,
-                          description: data.description,
-                          counterparty: data.counterparty,
-                          balance: data.balance,
-                        },
-                      });
+                        if (!job?.id) {
+                          throw new Error("Import job was not created");
+                        }
+
+                        setJobId(job.id);
+                      } catch {
+                        setIsImporting(false);
+                        setJobId(undefined);
+                        toast({
+                          duration: 3500,
+                          variant: "error",
+                          title: "Something went wrong please try again.",
+                        });
+                      }
                     })}
                   >
                     {page === "select-file" && <SelectFile />}

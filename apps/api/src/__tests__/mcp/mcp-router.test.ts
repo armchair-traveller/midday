@@ -89,6 +89,67 @@ describe("MCP server", () => {
     expect(names).toContain("document_tags_assign");
   });
 
+  test("omits optional tools when their runtime features are disabled", () => {
+    const originalAccounting = process.env.MIDDAY_ACCOUNTING_ENABLED;
+    const originalRecurringInvoices =
+      process.env.MIDDAY_RECURRING_INVOICES_ENABLED;
+
+    try {
+      process.env.MIDDAY_ACCOUNTING_ENABLED = "false";
+      process.env.MIDDAY_RECURRING_INVOICES_ENABLED = "false";
+
+      const server = createMcpServer({
+        db: {} as McpContext["db"],
+        teamId: "test-team-id",
+        userId: "test-user-id",
+        userEmail: "test@example.com",
+        scopes: [
+          "transactions.read",
+          "transactions.write",
+          "invoices.read",
+          "invoices.write",
+        ],
+        apiUrl: "https://api.midday.ai",
+        timezone: "UTC",
+        locale: "en",
+        countryCode: "US",
+        dateFormat: null,
+        timeFormat: 24,
+      });
+
+      const names = Object.keys(
+        (server as unknown as { _registeredTools: Record<string, unknown> })
+          ._registeredTools,
+      );
+      const instructions = (
+        server.server as unknown as { _instructions?: string }
+      )._instructions;
+
+      expect(names).toContain("transactions_export");
+      expect(names).toContain("export_job_status");
+      expect(names).not.toContain("transactions_export_to_accounting");
+      expect(names).not.toContain("accounting_connections");
+      expect(names).not.toContain("accounting_sync_status");
+      expect(names.some((name) => name.startsWith("invoice_recurring_"))).toBe(
+        false,
+      );
+      expect(instructions).not.toContain("invoice_recurring_*");
+    } finally {
+      if (originalAccounting === undefined) {
+        delete process.env.MIDDAY_ACCOUNTING_ENABLED;
+      } else {
+        process.env.MIDDAY_ACCOUNTING_ENABLED = originalAccounting;
+      }
+
+      if (originalRecurringInvoices === undefined) {
+        delete process.env.MIDDAY_RECURRING_INVOICES_ENABLED;
+      } else {
+        process.env.MIDDAY_RECURRING_INVOICES_ENABLED =
+          originalRecurringInvoices;
+      }
+    }
+  });
+
   test("createMcpServer registers invoice write tools when scopes include invoices.write", () => {
     const server = createMcpServer({
       db: {} as McpContext["db"],

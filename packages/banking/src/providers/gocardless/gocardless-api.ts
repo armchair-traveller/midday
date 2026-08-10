@@ -2,6 +2,7 @@ import { bankingCache, CacheTTL } from "@midday/cache/banking-cache";
 import { formatISO, subDays } from "date-fns";
 import type { XiorInstance, XiorRequestConfig } from "xior";
 import xior from "xior";
+import { assertBankingEnabled } from "../../config";
 import { env } from "../../env";
 import type { GetInstitutionsRequest } from "../../types";
 import { ProviderError } from "../../utils/error";
@@ -51,6 +52,7 @@ export class GoCardLessApi {
   #secretId;
 
   constructor() {
+    assertBankingEnabled();
     this.#secretId = env.GOCARDLESS_SECRET_ID;
     this.#secretKey = env.GOCARDLESS_SECRET_KEY;
   }

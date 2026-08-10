@@ -32,6 +32,7 @@ import { format, getDate, getDay } from "date-fns";
 import * as React from "react";
 import { FormatAmount } from "@/components/format-amount";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 
@@ -130,8 +131,9 @@ export function EditRecurringSheet() {
   const queryClient = useQueryClient();
   const { editRecurringId, setParams } = useInvoiceParams();
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
 
-  const isOpen = Boolean(editRecurringId);
+  const isOpen = capabilities.recurringInvoices && Boolean(editRecurringId);
 
   // Local state for editing
   const [config, setConfig] = React.useState<RecurringConfig>({

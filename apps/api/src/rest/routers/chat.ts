@@ -7,6 +7,7 @@ import {
   writeChatTitle,
 } from "@api/chat/utils";
 import type { McpContext } from "@api/mcp/types";
+import { withRuntimeFeature } from "@api/rest/middleware";
 import type { Context } from "@api/rest/types";
 import { getGeoContext } from "@api/utils/geo";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -31,6 +32,8 @@ type ChatContext = {
 };
 
 const app = new OpenAPIHono<ChatContext>();
+
+app.use("*", withRuntimeFeature("ai"));
 
 app.use(
   rateLimiter<ChatContext>({

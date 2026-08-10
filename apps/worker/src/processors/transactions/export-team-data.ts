@@ -1,4 +1,3 @@
-import { PassThrough } from "node:stream";
 import { writeToString } from "@fast-csv/format";
 import {
   getCustomers,
@@ -17,12 +16,16 @@ import {
 import { createClient } from "@midday/supabase/job";
 import { download } from "@midday/supabase/storage";
 import { validateStoragePath } from "@midday/utils/storage-path";
-import archiver from "archiver";
 import type { Job } from "bullmq";
-import { format, formatISO } from "date-fns";
+import { formatISO } from "date-fns";
 import type { ExportTeamDataPayload } from "../../schemas/transactions";
-import { createArchiveEntryPath } from "../../utils/archive-entry";
+import {
+  createArchiveEntryPath,
+  createTransactionAttachmentArchivePath,
+} from "../../utils/archive-entry";
+import { InMemoryZipWriter } from "../../utils/create-zip-buffer";
 import { getDb } from "../../utils/db";
+import { createExportFileIdentity } from "../../utils/export-path";
 import { TIMEOUTS, withTimeout } from "../../utils/timeout";
 import { BaseProcessor } from "../base";
 import { ProcessExportProcessor } from "./process-export";
@@ -78,8 +81,10 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
     const supabase = createClient();
     const db = getDb();
 
-    const filePath = `team-export-${format(new Date(), "yyyy-MM-dd-HHmm")}`;
-    const fileName = `${filePath}.zip`;
+    const { filePath, fileName } = createExportFileIdentity({
+      prefix: "team-export",
+      jobId: job.id,
+    });
     const fullPath = validateStoragePath(
       [teamId, "exports", fileName],
       teamId,
@@ -182,328 +187,339 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
     // directly into Supabase would force `withTimeout(..., FILE_UPLOAD)` to
     // cover the entire data-gathering phase (vault/invoice/inbox downloads,
     // paginated queries, etc.), which easily exceeds the 60s upload budget.
-    const archive = archiver("zip", { zlib: { level: 9 } });
-    const zipStream = new PassThrough();
-    const zipChunks: Buffer[] = [];
-    const zipBufferPromise = new Promise<Buffer>((resolve, reject) => {
-      zipStream.on("data", (chunk: Buffer) => zipChunks.push(chunk));
-      zipStream.on("end", () => resolve(Buffer.concat(zipChunks)));
-      zipStream.on("error", reject);
-      archive.on("error", reject);
-    });
-    archive.pipe(zipStream);
+    const archive = new InMemoryZipWriter();
 
-    try {
-      if (sortedRows.length > 0) {
-        const csv = await writeToString(sortedRows, {
-          headers: columns,
-          delimiter: ",",
-        });
-        archive.append(Buffer.from(csv, "utf-8"), { name: "transactions.csv" });
-      } else {
-        archive.append(Buffer.from(`${columns.join(",")}\n`, "utf-8"), {
-          name: "transactions.csv",
-        });
-      }
-      totalItems += sortedRows.length;
-
-      for (const attachment of allAttachments) {
-        if (!attachment.blob) continue;
-        try {
-          const arrayBuffer = await attachment.blob.arrayBuffer();
-          const transactionType =
-            transactionTypeMap.get(attachment.id) ?? "expense";
-          const attachmentPath = createArchiveEntryPath(
-            ["attachments", transactionType],
-            attachment.name,
-            "attachment",
-          );
-          archive.append(Buffer.from(arrayBuffer), { name: attachmentPath });
-        } catch (error) {
-          this.logger.warn("Failed to add transaction attachment to zip", {
-            error,
-            attachmentName: attachment.name,
-          });
-        }
-      }
-
-      await this.updateProgress(job, 48);
-
-      // --- Invoices ---
-      const invoiceRows: Record<string, unknown>[] = [];
-      let invCursor: string | null | undefined;
-      do {
-        const page = await getInvoices(db, {
-          teamId,
-          cursor: invCursor,
-          pageSize: PAGE,
-        });
-        invoiceRows.push(...page.data);
-        invCursor = page.meta.hasNextPage
-          ? (page.meta.cursor ?? undefined)
-          : undefined;
-      } while (invCursor);
-
-      archive.append(Buffer.from(await rowsToCsv(invoiceRows), "utf-8"), {
-        name: "invoices.csv",
+    if (sortedRows.length > 0) {
+      const csv = await writeToString(sortedRows, {
+        headers: columns,
+        delimiter: ",",
       });
-      totalItems += invoiceRows.length;
-
-      for (const inv of invoiceRows) {
-        const fp = inv.filePath as string[] | null | undefined;
-        const num = inv.invoiceNumber as string | undefined;
-        if (!fp?.length || !num) continue;
-        const storagePath = validateStoragePath(fp, teamId).join("/");
-        try {
-          const { data } = await download(supabase, {
-            bucket: "vault",
-            path: storagePath,
-          });
-          if (data) {
-            const buf = Buffer.from(await data.arrayBuffer());
-            archive.append(buf, {
-              name: createArchiveEntryPath(
-                ["invoices"],
-                `${num}.pdf`,
-                "invoice.pdf",
-              ),
-            });
-          }
-        } catch (error) {
-          this.logger.warn("Failed to add invoice PDF to zip", {
-            error,
-            invoiceNumber: num,
-          });
-        }
-      }
-
-      await this.updateProgress(job, 58);
-
-      // --- Invoice recurring ---
-      const recurringRows: Record<string, unknown>[] = [];
-      let recCursor: string | null | undefined;
-      do {
-        const page = await getInvoiceRecurringList(db, {
-          teamId,
-          cursor: recCursor,
-          pageSize: PAGE,
-        });
-        recurringRows.push(...page.data);
-        recCursor = page.meta.hasNextPage
-          ? (page.meta.cursor ?? undefined)
-          : undefined;
-      } while (recCursor);
-      archive.append(Buffer.from(await rowsToCsv(recurringRows), "utf-8"), {
-        name: "invoice-recurring.csv",
-      });
-      totalItems += recurringRows.length;
-
-      await this.updateProgress(job, 62);
-
-      // --- Customers ---
-      const customerRows: Record<string, unknown>[] = [];
-      let custCursor: string | null | undefined;
-      do {
-        const page = await getCustomers(db, {
-          teamId,
-          cursor: custCursor,
-          pageSize: PAGE,
-        });
-        customerRows.push(...page.data);
-        custCursor = page.meta.hasNextPage
-          ? (page.meta.cursor ?? undefined)
-          : undefined;
-      } while (custCursor);
-      archive.append(Buffer.from(await rowsToCsv(customerRows), "utf-8"), {
-        name: "customers.csv",
-      });
-      totalItems += customerRows.length;
-
-      await this.updateProgress(job, 66);
-
-      // --- Tracker projects ---
-      const projectRows: Record<string, unknown>[] = [];
-      let projCursor: string | null | undefined;
-      do {
-        const page = await getTrackerProjects(db, {
-          teamId,
-          cursor: projCursor,
-          pageSize: PAGE,
-        });
-        projectRows.push(...page.data);
-        projCursor = page.meta.hasNextPage
-          ? (page.meta.cursor ?? undefined)
-          : undefined;
-      } while (projCursor);
-      archive.append(Buffer.from(await rowsToCsv(projectRows), "utf-8"), {
-        name: "tracker-projects.csv",
-      });
-      totalItems += projectRows.length;
-
-      await this.updateProgress(job, 70);
-
-      // --- Tracker entries ---
-      const trackerRange = await getTrackerRecordsByRange(db, {
-        teamId,
-        from: "2000-01-01",
-        to: formatISO(new Date()),
-      });
-      const flatTrackerEntries = Object.values(trackerRange.result).flat();
-      archive.append(
-        Buffer.from(
-          await rowsToCsv(flatTrackerEntries as Record<string, unknown>[]),
-          "utf-8",
-        ),
-        { name: "tracker-entries.csv" },
+      await archive.add("transactions.csv", Buffer.from(csv, "utf-8"));
+    } else {
+      await archive.add(
+        "transactions.csv",
+        Buffer.from(`${columns.join(",")}\n`, "utf-8"),
       );
-      totalItems += flatTrackerEntries.length;
+    }
+    totalItems += sortedRows.length;
 
-      await this.updateProgress(job, 74);
-
-      // --- Vault documents ---
-      const docMeta: Record<string, unknown>[] = [];
-      let docCursor: string | null | undefined;
-      do {
-        const page = await getDocuments(db, {
-          teamId,
-          cursor: docCursor,
-          pageSize: PAGE,
+    for (const attachment of allAttachments) {
+      if (!attachment.blob) continue;
+      let attachmentBuffer: Buffer;
+      try {
+        attachmentBuffer = Buffer.from(await attachment.blob.arrayBuffer());
+      } catch (error) {
+        this.logger.warn("Failed to read transaction attachment for export", {
+          error,
+          attachmentName: attachment.name,
         });
-        for (const doc of page.data) {
-          docMeta.push({
-            id: doc.id,
-            name: doc.name,
-            title: doc.title,
-            summary: doc.summary,
-            date: doc.date,
-            metadata: doc.metadata,
-            pathTokens: doc.pathTokens,
-            processingStatus: doc.processingStatus,
-            createdAt: doc.createdAt,
-            documentTagAssignments: doc.documentTagAssignments,
-          });
-          const tokens = doc.pathTokens;
-          if (tokens?.length) {
-            const validatedTokens = validateStoragePath(tokens, teamId);
-            const storagePath = validatedTokens.join("/");
-            const archivePath = createArchiveEntryPath(
-              ["documents"],
-              validatedTokens.join("_"),
-              "document",
-            );
-            try {
-              const { data } = await download(supabase, {
-                bucket: "vault",
-                path: storagePath,
-              });
-              if (data) {
-                archive.append(Buffer.from(await data.arrayBuffer()), {
-                  name: archivePath,
-                });
-              }
-            } catch (error) {
-              this.logger.warn("Failed to add vault file to zip", {
-                error,
-                path: storagePath,
-              });
-            }
-          }
-        }
-        docCursor = page.meta.hasNextPage
-          ? (page.meta.cursor ?? undefined)
-          : undefined;
-      } while (docCursor);
-      archive.append(Buffer.from(await rowsToCsv(docMeta), "utf-8"), {
-        name: "documents.csv",
-      });
-      totalItems += docMeta.length;
-
-      await this.updateProgress(job, 82);
-
-      // --- Inbox (financial + other tab) ---
-      const inboxRows: Record<string, unknown>[] = [];
-      const seenInboxIds = new Set<string>();
-      for (const tab of [undefined, "other" as const]) {
-        let inCursor: string | null | undefined;
-        do {
-          const page = await getInbox(db, {
-            teamId,
-            cursor: inCursor,
-            pageSize: PAGE,
-            tab,
-          });
-          for (const row of page.data) {
-            if (seenInboxIds.has(row.id)) continue;
-            seenInboxIds.add(row.id);
-            inboxRows.push(row);
-          }
-          inCursor = page.meta.hasNextPage
-            ? (page.meta.cursor ?? undefined)
-            : undefined;
-        } while (inCursor);
-      }
-      archive.append(Buffer.from(await rowsToCsv(inboxRows), "utf-8"), {
-        name: "inbox.csv",
-      });
-      totalItems += inboxRows.length;
-
-      for (const item of inboxRows) {
-        const fp = item.filePath as string[] | null | undefined;
-        const fn = (item.fileName as string | null) ?? "file";
-        if (!fp?.length) continue;
-        const storagePath = validateStoragePath(fp, teamId).join("/");
-        const archivePath = createArchiveEntryPath(
-          ["inbox"],
-          `${item.id}_${fn}`,
-          `${item.id}_file`,
-        );
-        try {
-          const { data } = await download(supabase, {
-            bucket: "vault",
-            path: storagePath,
-          });
-          if (data) {
-            archive.append(Buffer.from(await data.arrayBuffer()), {
-              name: archivePath,
-            });
-          }
-        } catch (error) {
-          this.logger.warn("Failed to add inbox file to zip", {
-            error,
-            path: storagePath,
-          });
-        }
+        continue;
       }
 
-      await this.updateProgress(job, 88);
-
-      // --- Tags + team snapshot ---
-      const transactionTags = await getTags(db, { teamId });
-      const documentTags = await getDocumentTags(db, teamId);
-      archive.append(
-        Buffer.from(
-          JSON.stringify({ transactionTags, documentTags }, null, 2),
-          "utf-8",
-        ),
-        { name: "tags.json" },
+      const transactionType =
+        transactionTypeMap.get(attachment.id) ?? "expense";
+      const attachmentPath = createTransactionAttachmentArchivePath(
+        transactionType,
+        attachment.id,
+        attachment.name,
       );
-
-      const team = await getTeamById(db, teamId);
-      archive.append(Buffer.from(JSON.stringify(team, null, 2), "utf-8"), {
-        name: "team.json",
-      });
-
-      await this.updateProgress(job, 92);
-      archive.finalize();
-    } catch (error) {
-      archive.abort();
-      throw error;
+      await archive.add(attachmentPath, attachmentBuffer);
     }
 
-    const zipBuffer = await zipBufferPromise;
+    await this.updateProgress(job, 48);
+
+    // --- Invoices ---
+    const invoiceRows: Record<string, unknown>[] = [];
+    let invCursor: string | null | undefined;
+    do {
+      const page = await getInvoices(db, {
+        teamId,
+        cursor: invCursor,
+        pageSize: PAGE,
+      });
+      invoiceRows.push(...page.data);
+      invCursor = page.meta.hasNextPage
+        ? (page.meta.cursor ?? undefined)
+        : undefined;
+    } while (invCursor);
+
+    await archive.add(
+      "invoices.csv",
+      Buffer.from(await rowsToCsv(invoiceRows), "utf-8"),
+    );
+    totalItems += invoiceRows.length;
+
+    for (const inv of invoiceRows) {
+      const fp = inv.filePath as string[] | null | undefined;
+      const num = inv.invoiceNumber as string | undefined;
+      const invoiceId = String(inv.id ?? num);
+      if (!fp?.length || !num) continue;
+      const storagePath = validateStoragePath(fp, teamId).join("/");
+      let invoiceBuffer: Buffer | null = null;
+      try {
+        const { data } = await download(supabase, {
+          bucket: "vault",
+          path: storagePath,
+        });
+        if (data) {
+          invoiceBuffer = Buffer.from(await data.arrayBuffer());
+        }
+      } catch (error) {
+        this.logger.warn("Failed to download invoice PDF for export", {
+          error,
+          invoiceNumber: num,
+        });
+        continue;
+      }
+
+      if (invoiceBuffer) {
+        const archivePath = createArchiveEntryPath(
+          ["invoices", invoiceId],
+          `${num}.pdf`,
+          "invoice.pdf",
+        );
+        await archive.add(archivePath, invoiceBuffer);
+      }
+    }
+
+    await this.updateProgress(job, 58);
+
+    // --- Invoice recurring ---
+    const recurringRows: Record<string, unknown>[] = [];
+    let recCursor: string | null | undefined;
+    do {
+      const page = await getInvoiceRecurringList(db, {
+        teamId,
+        cursor: recCursor,
+        pageSize: PAGE,
+      });
+      recurringRows.push(...page.data);
+      recCursor = page.meta.hasNextPage
+        ? (page.meta.cursor ?? undefined)
+        : undefined;
+    } while (recCursor);
+    await archive.add(
+      "invoice-recurring.csv",
+      Buffer.from(await rowsToCsv(recurringRows), "utf-8"),
+    );
+    totalItems += recurringRows.length;
+
+    await this.updateProgress(job, 62);
+
+    // --- Customers ---
+    const customerRows: Record<string, unknown>[] = [];
+    let custCursor: string | null | undefined;
+    do {
+      const page = await getCustomers(db, {
+        teamId,
+        cursor: custCursor,
+        pageSize: PAGE,
+      });
+      customerRows.push(...page.data);
+      custCursor = page.meta.hasNextPage
+        ? (page.meta.cursor ?? undefined)
+        : undefined;
+    } while (custCursor);
+    await archive.add(
+      "customers.csv",
+      Buffer.from(await rowsToCsv(customerRows), "utf-8"),
+    );
+    totalItems += customerRows.length;
+
+    await this.updateProgress(job, 66);
+
+    // --- Tracker projects ---
+    const projectRows: Record<string, unknown>[] = [];
+    let projCursor: string | null | undefined;
+    do {
+      const page = await getTrackerProjects(db, {
+        teamId,
+        cursor: projCursor,
+        pageSize: PAGE,
+      });
+      projectRows.push(...page.data);
+      projCursor = page.meta.hasNextPage
+        ? (page.meta.cursor ?? undefined)
+        : undefined;
+    } while (projCursor);
+    await archive.add(
+      "tracker-projects.csv",
+      Buffer.from(await rowsToCsv(projectRows), "utf-8"),
+    );
+    totalItems += projectRows.length;
+
+    await this.updateProgress(job, 70);
+
+    // --- Tracker entries ---
+    const trackerRange = await getTrackerRecordsByRange(db, {
+      teamId,
+      from: "2000-01-01",
+      to: formatISO(new Date()),
+    });
+    const flatTrackerEntries = Object.values(trackerRange.result).flat();
+    await archive.add(
+      "tracker-entries.csv",
+      Buffer.from(
+        await rowsToCsv(flatTrackerEntries as Record<string, unknown>[]),
+        "utf-8",
+      ),
+    );
+    totalItems += flatTrackerEntries.length;
+
+    await this.updateProgress(job, 74);
+
+    // --- Vault documents ---
+    const docMeta: Record<string, unknown>[] = [];
+    let docCursor: string | null | undefined;
+    do {
+      const page = await getDocuments(db, {
+        teamId,
+        cursor: docCursor,
+        pageSize: PAGE,
+      });
+      for (const doc of page.data) {
+        docMeta.push({
+          id: doc.id,
+          name: doc.name,
+          title: doc.title,
+          summary: doc.summary,
+          date: doc.date,
+          metadata: doc.metadata,
+          pathTokens: doc.pathTokens,
+          processingStatus: doc.processingStatus,
+          createdAt: doc.createdAt,
+          documentTagAssignments: doc.documentTagAssignments,
+        });
+        const tokens = doc.pathTokens;
+        if (tokens?.length) {
+          const validatedTokens = validateStoragePath(tokens, teamId);
+          const storagePath = validatedTokens.join("/");
+          const archivePath = createArchiveEntryPath(
+            ["documents", doc.id],
+            validatedTokens.at(-1),
+            "document",
+          );
+          let documentBuffer: Buffer | null = null;
+          try {
+            const { data } = await download(supabase, {
+              bucket: "vault",
+              path: storagePath,
+            });
+            if (data) {
+              documentBuffer = Buffer.from(await data.arrayBuffer());
+            }
+          } catch (error) {
+            this.logger.warn("Failed to download vault file for export", {
+              error,
+              path: storagePath,
+            });
+            continue;
+          }
+
+          if (documentBuffer) {
+            await archive.add(archivePath, documentBuffer);
+          }
+        }
+      }
+      docCursor = page.meta.hasNextPage
+        ? (page.meta.cursor ?? undefined)
+        : undefined;
+    } while (docCursor);
+    await archive.add(
+      "documents.csv",
+      Buffer.from(await rowsToCsv(docMeta), "utf-8"),
+    );
+    totalItems += docMeta.length;
+
+    await this.updateProgress(job, 82);
+
+    // --- Inbox (financial + other tab) ---
+    const inboxRows: Record<string, unknown>[] = [];
+    const seenInboxIds = new Set<string>();
+    for (const tab of [undefined, "other" as const]) {
+      let inCursor: string | null | undefined;
+      do {
+        const page = await getInbox(db, {
+          teamId,
+          cursor: inCursor,
+          pageSize: PAGE,
+          tab,
+        });
+        for (const row of page.data) {
+          if (seenInboxIds.has(row.id)) continue;
+          seenInboxIds.add(row.id);
+          inboxRows.push(row);
+        }
+        inCursor = page.meta.hasNextPage
+          ? (page.meta.cursor ?? undefined)
+          : undefined;
+      } while (inCursor);
+    }
+    await archive.add(
+      "inbox.csv",
+      Buffer.from(await rowsToCsv(inboxRows), "utf-8"),
+    );
+    totalItems += inboxRows.length;
+
+    for (const item of inboxRows) {
+      const fp = item.filePath as string[] | null | undefined;
+      const fn = (item.fileName as string | null) ?? "file";
+      if (!fp?.length) continue;
+      const storagePath = validateStoragePath(fp, teamId).join("/");
+      const archivePath = createArchiveEntryPath(
+        ["inbox", String(item.id)],
+        fn,
+        "file",
+      );
+      let inboxBuffer: Buffer | null = null;
+      try {
+        const { data } = await download(supabase, {
+          bucket: "vault",
+          path: storagePath,
+        });
+        if (data) {
+          inboxBuffer = Buffer.from(await data.arrayBuffer());
+        }
+      } catch (error) {
+        this.logger.warn("Failed to download inbox file for export", {
+          error,
+          path: storagePath,
+        });
+        continue;
+      }
+
+      if (inboxBuffer) {
+        await archive.add(archivePath, inboxBuffer);
+      }
+    }
+
+    await this.updateProgress(job, 88);
+
+    // --- Tags + team snapshot ---
+    const transactionTags = await getTags(db, { teamId });
+    const documentTags = await getDocumentTags(db, teamId);
+    await archive.add(
+      "tags.json",
+      Buffer.from(
+        JSON.stringify({ transactionTags, documentTags }, null, 2),
+        "utf-8",
+      ),
+    );
+
+    const team = await getTeamById(db, teamId);
+    await archive.add(
+      "team.json",
+      Buffer.from(JSON.stringify(team, null, 2), "utf-8"),
+    );
+
+    await this.updateProgress(job, 92);
+
+    const zipBuffer = await archive.close();
 
     const { error: uploadError } = await withTimeout(
       supabase.storage.from("vault").upload(fullPath, zipBuffer, {
+        // A retry reuses this job's deterministic path, so replacing the same
+        // object is idempotent and cannot leave one archive per attempt.
         upsert: true,
         contentType: "application/zip",
       }),

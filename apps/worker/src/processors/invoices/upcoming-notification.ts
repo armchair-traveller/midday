@@ -1,13 +1,14 @@
-import { sendToProviders } from "@midday/bot";
 import {
   getUpcomingDueRecurring,
   markUpcomingNotificationSent,
 } from "@midday/db/queries";
 import { Notifications } from "@midday/notifications";
 import type { Job } from "bullmq";
+import { isWorkerFeatureEnabled } from "../../config/features";
 import type { InvoiceUpcomingNotificationPayload } from "../../schemas/invoices";
 import { getDb } from "../../utils/db";
 import { isStaging } from "../../utils/env";
+import { sendToProviders } from "../../utils/provider-notifications";
 import { BaseProcessor } from "../base";
 
 type ProcessResult = {
@@ -35,10 +36,9 @@ export class InvoiceUpcomingNotificationProcessor extends BaseProcessor<InvoiceU
   async process(
     _job: Job<InvoiceUpcomingNotificationPayload>,
   ): Promise<ProcessResult> {
-    // Kill switch - can be toggled without deploy via environment variable
-    if (process.env.DISABLE_UPCOMING_NOTIFICATIONS === "true") {
+    if (!isWorkerFeatureEnabled("upcomingNotifications")) {
       this.logger.warn(
-        "Upcoming invoice notifications disabled via DISABLE_UPCOMING_NOTIFICATIONS",
+        "Upcoming invoice notifications disabled (MIDDAY_UPCOMING_NOTIFICATIONS_ENABLED != true)",
       );
       return {
         processed: 0,

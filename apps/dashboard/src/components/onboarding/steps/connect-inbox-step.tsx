@@ -17,7 +17,15 @@ import { ConnectTelegram } from "@/components/inbox/connect-telegram";
 import { ConnectWhatsApp } from "@/components/inbox/connect-whatsapp";
 import { useUserQuery } from "@/hooks/use-user";
 
-export function ConnectInboxStep() {
+type Props = {
+  botsEnabled: boolean;
+  inboxProvidersEnabled: boolean;
+};
+
+export function ConnectInboxStep({
+  botsEnabled,
+  inboxProvidersEnabled,
+}: Props) {
   const { data: user } = useUserQuery();
   const inboxEmail = getInboxEmail(user?.team?.inboxId ?? "");
 
@@ -38,8 +46,9 @@ export function ConnectInboxStep() {
         transition={{ duration: 0.4, delay: 0.2 }}
         className="text-sm text-muted-foreground leading-relaxed"
       >
-        Connect email and we'll find receipts for your last 30 days
-        automatically.
+        {inboxProvidersEnabled
+          ? "Connect email and we'll find receipts for your last 30 days automatically."
+          : "Connect a messaging app to send receipts directly to your inbox."}
       </motion.p>
 
       <motion.ul
@@ -50,7 +59,11 @@ export function ConnectInboxStep() {
       >
         {[
           "Suggested matches to transactions",
-          "Works with Slack, WhatsApp, and email forwarding",
+          inboxProvidersEnabled && botsEnabled
+            ? "Works with email and messaging apps"
+            : inboxProvidersEnabled
+              ? "Works with connected email accounts"
+              : "Works with supported messaging apps",
           "Everything stored and searchable",
         ].map((feature, index) => (
           <motion.li
@@ -97,31 +110,42 @@ export function ConnectInboxStep() {
         transition={{ duration: 0.4, delay: 0.7 }}
         className="!mt-6"
       >
-        <div className="flex gap-2">
-          <ConnectGmail redirectPath="/onboarding?s=connect-inbox" />
-          <ConnectOutlook redirectPath="/onboarding?s=connect-inbox" />
-        </div>
+        {inboxProvidersEnabled ? (
+          <div className="flex gap-2">
+            <ConnectGmail redirectPath="/onboarding?s=connect-inbox" />
+            <ConnectOutlook redirectPath="/onboarding?s=connect-inbox" />
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <ConnectIMessage />
+            <ConnectWhatsApp />
+          </div>
+        )}
 
-        <Accordion type="single" collapsible className="border-t pt-2 mt-4">
-          <AccordionItem value="more-options" className="border-0">
-            <AccordionTrigger className="justify-center space-x-2 flex text-sm">
-              <span>More options</span>
-            </AccordionTrigger>
-            <AccordionContent className="mt-4">
-              <div className="flex flex-col space-y-4">
-                <ConnectSlack />
-                <ConnectTelegram />
-                <ConnectWhatsApp />
-                <ConnectIMessage />
-                {inboxEmail && <CopyInput value={inboxEmail} />}
-              </div>
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
+        {(botsEnabled || (inboxProvidersEnabled && inboxEmail)) && (
+          <Accordion type="single" collapsible className="border-t pt-2 mt-4">
+            <AccordionItem value="more-options" className="border-0">
+              <AccordionTrigger className="justify-center space-x-2 flex text-sm">
+                <span>More options</span>
+              </AccordionTrigger>
+              <AccordionContent className="mt-4">
+                <div className="flex flex-col space-y-4">
+                  {botsEnabled && <ConnectSlack />}
+                  {botsEnabled && <ConnectTelegram />}
+                  {botsEnabled && inboxProvidersEnabled && <ConnectWhatsApp />}
+                  {botsEnabled && inboxProvidersEnabled && <ConnectIMessage />}
+                  {inboxProvidersEnabled && inboxEmail && (
+                    <CopyInput value={inboxEmail} />
+                  )}
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        )}
       </motion.div>
 
       <p className="text-[11px] text-muted-foreground text-center pt-4">
-        We only scan for receipts · You can disconnect anytime
+        Receipt access only · You can disconnect anytime
       </p>
     </div>
   );

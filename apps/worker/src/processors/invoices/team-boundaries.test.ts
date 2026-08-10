@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import type { NotificationResult } from "@midday/notifications";
 import type { Job } from "bullmq";
 import type {
   GenerateInvoicePayload,
@@ -24,7 +25,16 @@ const storageFrom = mock(() => ({
   download: storageDownload,
 }));
 const createClient = mock(() => ({ storage: { from: storageFrom } }));
-const notificationCreate = mock(() => Promise.resolve(undefined));
+const successfulNotificationResult = (
+  type = "invoice_sent",
+): NotificationResult => ({
+  type,
+  activities: 1,
+  emails: { sent: 1, skipped: 0, failed: 0 },
+});
+const notificationCreate = mock(() =>
+  Promise.resolve(successfulNotificationResult()),
+);
 const invoicesQueueAdd = mock(() => Promise.resolve({ id: "invoice-job" }));
 const documentsQueueAdd = mock(() => Promise.resolve({ id: "document-job" }));
 const validateStoragePath = mock((path: string[]) => path);
@@ -32,10 +42,6 @@ const validateStoragePath = mock((path: string[]) => path);
 mock.module("@midday/invoice", () => ({
   PdfTemplate: pdfTemplate,
   renderToBuffer,
-}));
-
-mock.module("@midday/job-client", () => ({
-  decodeJobId: mock(() => ({ jobId: "scheduled-job" })),
 }));
 
 mock.module("@midday/notifications", () => ({
@@ -64,6 +70,42 @@ function createJob<T>(data: T): Job<T> {
   return { id: "invoice-boundary-job", data } as Job<T>;
 }
 
+function createInvoice() {
+  return {
+    id: invoiceId,
+    teamId: invoiceTeamId,
+    invoiceNumber: "INV-001",
+    token: "invoice-token",
+    amount: 10_000,
+    currency: "USD",
+    dueDate: "2026-08-30",
+    customer: {
+      name: "Acme Inc.",
+      email: "customer@example.com",
+      billingEmail: null,
+    },
+    user: { email: "owner@example.com" },
+    team: { email: "billing@example.com" },
+    template: { includePdf: false, sendCopy: false },
+  };
+}
+
+function replaceLogger(processor: object) {
+  const logger = {
+    debug: mock(() => undefined),
+    error: mock(() => undefined),
+    info: mock(() => undefined),
+    warn: mock(() => undefined),
+  };
+
+  Object.assign(processor, { logger });
+  return logger;
+}
+
+function loggedMessage(log: ReturnType<typeof mock>, expectedMessage: string) {
+  return log.mock.calls.some(([message]) => message === expectedMessage);
+}
+
 function expectNoInvoiceSideEffects() {
   expect(pdfTemplate).not.toHaveBeenCalled();
   expect(renderToBuffer).not.toHaveBeenCalled();
@@ -77,28 +119,32 @@ function expectNoInvoiceSideEffects() {
   expect(validateStoragePath).not.toHaveBeenCalled();
 }
 
-describe("invoice processor team boundaries", () => {
-  beforeEach(() => {
-    getInvoiceById.mockReset();
-    getInvoiceById.mockImplementation((_db, input) =>
-      Promise.resolve(
-        input.teamId === invoiceTeamId
-          ? { id: invoiceId, teamId: invoiceTeamId }
-          : null,
-      ),
-    );
-    updateInvoice.mockClear();
-    pdfTemplate.mockClear();
-    renderToBuffer.mockClear();
-    storageFrom.mockClear();
-    storageUpload.mockClear();
-    storageDownload.mockClear();
-    notificationCreate.mockClear();
-    invoicesQueueAdd.mockClear();
-    documentsQueueAdd.mockClear();
-    validateStoragePath.mockClear();
-  });
+beforeEach(() => {
+  getInvoiceById.mockReset();
+  getInvoiceById.mockImplementation((_db, input) =>
+    Promise.resolve(
+      input.teamId === invoiceTeamId
+        ? { id: invoiceId, teamId: invoiceTeamId }
+        : null,
+    ),
+  );
+  updateInvoice.mockReset();
+  updateInvoice.mockImplementation(() => Promise.resolve(null));
+  pdfTemplate.mockClear();
+  renderToBuffer.mockClear();
+  storageFrom.mockClear();
+  storageUpload.mockClear();
+  storageDownload.mockClear();
+  notificationCreate.mockReset();
+  notificationCreate.mockImplementation(() =>
+    Promise.resolve(successfulNotificationResult()),
+  );
+  invoicesQueueAdd.mockClear();
+  documentsQueueAdd.mockClear();
+  validateStoragePath.mockClear();
+});
 
+describe("invoice processor team boundaries", () => {
   test("generate-invoice rejects a mismatched team before rendering, storage, updates, or downstream jobs", async () => {
     const payload: GenerateInvoicePayload = {
       invoiceId,
@@ -166,5 +212,87 @@ describe("invoice processor team boundaries", () => {
       teamId: mismatchedTeamId,
     });
     expectNoInvoiceSideEffects();
+  });
+});
+
+describe("invoice email delivery results", () => {
+  test("send-invoice-email fails a no-key/error result without marking the invoice sent", async () => {
+    getInvoiceById.mockResolvedValueOnce(createInvoice());
+    notificationCreate.mockResolvedValueOnce({
+      type: "invoice_sent",
+      activities: 1,
+      emails: { sent: 0, skipped: 0, failed: 1 },
+    });
+    const processor = new SendInvoiceEmailProcessor();
+    const logger = replaceLogger(processor);
+
+    await expect(
+      processor.process(createJob({ invoiceId, teamId: invoiceTeamId })),
+    ).rejects.toThrow("Invoice email failed to send");
+
+    expect(updateInvoice).not.toHaveBeenCalled();
+    expect(loggedMessage(logger.debug, "Invoice email sent")).toBe(false);
+    expect(loggedMessage(logger.info, "Send invoice email completed")).toBe(
+      false,
+    );
+  });
+
+  test("send-invoice-email marks the invoice sent after one successful delivery", async () => {
+    getInvoiceById.mockResolvedValueOnce(createInvoice());
+    updateInvoice.mockResolvedValueOnce({ id: invoiceId });
+    const processor = new SendInvoiceEmailProcessor();
+    const logger = replaceLogger(processor);
+
+    await expect(
+      processor.process(createJob({ invoiceId, teamId: invoiceTeamId })),
+    ).resolves.toBeUndefined();
+
+    expect(updateInvoice).toHaveBeenCalledWith(db, {
+      id: invoiceId,
+      teamId: invoiceTeamId,
+      status: "unpaid",
+      sentTo: "customer@example.com",
+      sentAt: expect.any(String),
+    });
+    expect(loggedMessage(logger.debug, "Invoice email sent")).toBe(true);
+    expect(loggedMessage(logger.info, "Send invoice email completed")).toBe(
+      true,
+    );
+  });
+
+  test("send-invoice-reminder fails a no-key/error result without claiming success", async () => {
+    getInvoiceById.mockResolvedValueOnce(createInvoice());
+    notificationCreate.mockResolvedValueOnce({
+      type: "invoice_reminder_sent",
+      activities: 1,
+      emails: { sent: 0, skipped: 0, failed: 1 },
+    });
+    const processor = new SendInvoiceReminderProcessor();
+    const logger = replaceLogger(processor);
+
+    await expect(
+      processor.process(createJob({ invoiceId, teamId: invoiceTeamId })),
+    ).rejects.toThrow("Invoice reminder email failed to send");
+
+    expect(loggedMessage(logger.info, "Invoice reminder email sent")).toBe(
+      false,
+    );
+  });
+
+  test("send-invoice-reminder claims success after one successful delivery", async () => {
+    getInvoiceById.mockResolvedValueOnce(createInvoice());
+    notificationCreate.mockResolvedValueOnce(
+      successfulNotificationResult("invoice_reminder_sent"),
+    );
+    const processor = new SendInvoiceReminderProcessor();
+    const logger = replaceLogger(processor);
+
+    await expect(
+      processor.process(createJob({ invoiceId, teamId: invoiceTeamId })),
+    ).resolves.toBeUndefined();
+
+    expect(loggedMessage(logger.info, "Invoice reminder email sent")).toBe(
+      true,
+    );
   });
 });

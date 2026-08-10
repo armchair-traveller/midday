@@ -289,6 +289,7 @@ describe("REST: POST /transactions", () => {
         amount: input.amount,
         currency: input.currency,
         teamId: "test-team-id",
+        enrichmentCompleted: true,
       }),
     );
   });
@@ -398,6 +399,15 @@ describe("REST: POST /transactions/bulk", () => {
     });
 
     expect(res.status).toBe(200);
+    expect(mocks.createTransactions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.arrayContaining([
+        expect.objectContaining({
+          teamId: "test-team-id",
+          enrichmentCompleted: true,
+        }),
+      ]),
+    );
   });
 
   test("returns 400 for empty array", async () => {

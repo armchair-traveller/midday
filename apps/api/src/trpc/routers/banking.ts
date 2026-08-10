@@ -14,9 +14,9 @@ import {
 } from "@api/schemas/banking";
 import {
   createTRPCRouter,
-  internalProcedure,
-  ownerOrInternalProcedure,
-  ownerProcedure,
+  featureInternalProcedure,
+  featureOwnerOrInternalProcedure,
+  featureOwnerProcedure,
 } from "@api/trpc/init";
 import {
   EnableBankingApi,
@@ -32,9 +32,13 @@ import { createLoggerWithContext } from "@midday/logger";
 import { TRPCError } from "@trpc/server";
 
 const logger = createLoggerWithContext("trpc:banking");
+const bankingInternalProcedure = featureInternalProcedure("banking");
+const bankingOwnerOrInternalProcedure =
+  featureOwnerOrInternalProcedure("banking");
+const bankingOwnerProcedure = featureOwnerProcedure("banking");
 
 export const bankingRouter = createTRPCRouter({
-  plaidLink: ownerProcedure
+  plaidLink: bankingOwnerProcedure
     .input(plaidLinkSchema)
     .mutation(async ({ input, ctx }) => {
       const api = new PlaidApi();
@@ -61,7 +65,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  plaidExchange: ownerProcedure
+  plaidExchange: bankingOwnerProcedure
     .input(plaidExchangeSchema)
     .mutation(async ({ input }) => {
       const api = new PlaidApi();
@@ -86,7 +90,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  gocardlessLink: ownerProcedure
+  gocardlessLink: bankingOwnerProcedure
     .input(gocardlessLinkSchema)
     .mutation(async ({ input }) => {
       const api = new GoCardLessApi();
@@ -106,7 +110,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  gocardlessAgreement: ownerProcedure
+  gocardlessAgreement: bankingOwnerProcedure
     .input(gocardlessAgreementSchema)
     .mutation(async ({ input }) => {
       const api = new GoCardLessApi();
@@ -126,7 +130,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  enablebankingLink: ownerProcedure
+  enablebankingLink: bankingOwnerProcedure
     .input(enablebankingLinkSchema)
     .mutation(async ({ input, ctx: { teamId, db } }) => {
       const institution = await getInstitutionById(db, {
@@ -185,7 +189,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  enablebankingExchange: ownerProcedure
+  enablebankingExchange: bankingOwnerProcedure
     .input(enablebankingExchangeSchema)
     .mutation(async ({ input }) => {
       const api = new EnableBankingApi();
@@ -211,7 +215,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  connectionStatus: internalProcedure
+  connectionStatus: bankingInternalProcedure
     .input(connectionStatusSchema)
     .query(async ({ input }) => {
       const api = new Provider({ provider: input.provider });
@@ -238,7 +242,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  deleteConnection: internalProcedure
+  deleteConnection: bankingInternalProcedure
     .input(deleteConnectionSchema)
     .mutation(async ({ input }) => {
       const api = new Provider({ provider: input.provider });
@@ -261,7 +265,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  connectionByReference: internalProcedure
+  connectionByReference: bankingInternalProcedure
     .input(connectionByReferenceSchema)
     .query(async ({ input }) => {
       const api = new GoCardLessApi();
@@ -288,7 +292,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  getProviderAccounts: ownerOrInternalProcedure
+  getProviderAccounts: bankingOwnerOrInternalProcedure
     .input(getProviderAccountsSchema)
     .query(async ({ input }) => {
       const api = new Provider({ provider: input.provider });
@@ -318,7 +322,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  getBalance: internalProcedure
+  getBalance: bankingInternalProcedure
     .input(getBalanceSchema)
     .query(async ({ input }) => {
       const api = new Provider({ provider: input.provider });
@@ -349,7 +353,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  getProviderTransactions: internalProcedure
+  getProviderTransactions: bankingInternalProcedure
     .input(getProviderTransactionsSchema)
     .query(async ({ input }) => {
       const api = new Provider({ provider: input.provider });
@@ -381,7 +385,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  rates: internalProcedure.query(async () => {
+  rates: bankingInternalProcedure.query(async () => {
     try {
       const data = await getRates();
       return { data };

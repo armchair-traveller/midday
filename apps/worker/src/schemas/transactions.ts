@@ -69,6 +69,7 @@ export type EnrichTransactionsPayload = z.infer<
 export const importTransactionsSchema = z.object({
   inverted: z.boolean(),
   filePath: z.array(z.string().min(1)).min(2),
+  sourceFileName: z.string().min(1).optional(),
   bankAccountId: z.string(),
   currency: z.string(),
   teamId: z.string(),

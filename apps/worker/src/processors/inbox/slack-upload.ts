@@ -18,6 +18,7 @@ import { validateStoragePath } from "@midday/utils/storage-path";
 import { generateText } from "ai";
 import type { Job } from "bullmq";
 import { format, parseISO } from "date-fns";
+import { isWorkerFeatureEnabled } from "../../config/features";
 import type { SlackUploadPayload } from "../../schemas/inbox";
 import { getDb } from "../../utils/db";
 import { TIMEOUTS, withTimeout } from "../../utils/timeout";
@@ -522,20 +523,27 @@ Focus on what was purchased (e.g., "office supplies", "software subscription", "
         "documents",
       );
 
-      // Trigger matching immediately in V2 (no embed-inbox dependency).
-      await triggerJob(
-        "batch-process-matching",
-        {
-          teamId,
-          inboxIds: [inboxData.id],
-        },
-        "inbox",
-      );
+      if (isWorkerFeatureEnabled("autoMatch")) {
+        // Trigger matching immediately in V2 (no embed-inbox dependency).
+        await triggerJob(
+          "batch-process-matching",
+          {
+            teamId,
+            inboxIds: [inboxData.id],
+          },
+          "inbox",
+        );
 
-      this.logger.info("Triggered batch-process-matching", {
-        inboxId: inboxData.id,
-        teamId,
-      });
+        this.logger.info("Triggered batch-process-matching", {
+          inboxId: inboxData.id,
+          teamId,
+        });
+      } else {
+        await updateInboxWithProcessedData(db, {
+          id: inboxData.id,
+          status: "pending",
+        });
+      }
 
       this.logger.info("Slack upload processed successfully", {
         inboxId: inboxData.id,

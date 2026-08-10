@@ -18,6 +18,7 @@ import {
   updateInboxSchema,
 } from "@api/schemas/inbox";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { isExactOptInEnabled } from "@api/utils/runtime-features";
 import { getPrimaryDb } from "@midday/db/client";
 import {
   checkInboxAttachments,
@@ -307,6 +308,14 @@ export const inboxRouter = createTRPCRouter({
   retryMatching: protectedProcedure
     .input(retryMatchingSchema)
     .mutation(async ({ ctx: { teamId }, input }) => {
+      if (!isExactOptInEnabled(process.env.MATCH_AUTO_ENABLED)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "Automatic transaction matching is disabled. Set MATCH_AUTO_ENABLED=true to enable it.",
+        });
+      }
+
       const result = await triggerJob(
         "batch-process-matching",
         {

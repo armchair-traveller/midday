@@ -2,27 +2,20 @@
 
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect } from "react";
-
-const STEP_KEYS = [
-  "set-name",
-  "create-team",
-  "connect-bank",
-  "connect-inbox",
-  "reconciliation",
-  "connect-mcp",
-  "connect-chat",
-] as const;
-
-export type OnboardingStepKey = (typeof STEP_KEYS)[number];
+import type { OnboardingStepKey } from "@/utils/runtime-ui";
 
 type OnboardingStepOptions = {
   hasTeam: boolean;
   hasFullName: boolean;
+  stepKeys: readonly OnboardingStepKey[];
 };
 
-function keyToIndex(key: string | null): number {
+function keyToIndex(
+  key: string | null,
+  stepKeys: readonly OnboardingStepKey[],
+): number {
   if (!key) return -1;
-  return STEP_KEYS.indexOf(key as OnboardingStepKey);
+  return stepKeys.indexOf(key as OnboardingStepKey);
 }
 
 export function useOnboardingStep(opts: OnboardingStepOptions) {
@@ -35,22 +28,23 @@ export function useOnboardingStep(opts: OnboardingStepOptions) {
     ? "set-name"
     : "create-team";
 
+  const finalStep = opts.stepKeys.at(-1) ?? "create-team";
   const maxKey: OnboardingStepKey = !opts.hasFullName
     ? "set-name"
     : !opts.hasTeam
       ? "create-team"
-      : "connect-chat";
+      : finalStep;
 
-  const minIndex = keyToIndex(minKey);
-  const maxIndex = keyToIndex(maxKey);
-  const requestedIndex = keyToIndex(stepKey);
+  const minIndex = keyToIndex(minKey, opts.stepKeys);
+  const maxIndex = keyToIndex(maxKey, opts.stepKeys);
+  const requestedIndex = keyToIndex(stepKey, opts.stepKeys);
 
   const safeIndex =
     requestedIndex === -1
       ? minIndex
       : Math.max(minIndex, Math.min(requestedIndex, maxIndex));
 
-  const safeKey = STEP_KEYS[safeIndex] as OnboardingStepKey;
+  const safeKey = opts.stepKeys[safeIndex] as OnboardingStepKey;
 
   useEffect(() => {
     if (stepKey !== safeKey) {
@@ -61,14 +55,14 @@ export function useOnboardingStep(opts: OnboardingStepOptions) {
   const step = safeIndex + 1;
 
   const nextStep = () => {
-    if (safeIndex < STEP_KEYS.length - 1) {
-      setStepKey(STEP_KEYS[safeIndex + 1] as string);
+    if (safeIndex < opts.stepKeys.length - 1) {
+      setStepKey(opts.stepKeys[safeIndex + 1] as string);
     }
   };
 
   const prevStep = () => {
     if (safeIndex > minIndex) {
-      setStepKey(STEP_KEYS[safeIndex - 1] as string);
+      setStepKey(opts.stepKeys[safeIndex - 1] as string);
     }
   };
 
@@ -77,6 +71,6 @@ export function useOnboardingStep(opts: OnboardingStepOptions) {
     stepKey: safeKey,
     nextStep,
     prevStep,
-    totalSteps: STEP_KEYS.length,
+    totalSteps: opts.stepKeys.length,
   };
 }

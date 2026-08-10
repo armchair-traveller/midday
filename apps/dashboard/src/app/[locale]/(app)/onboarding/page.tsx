@@ -19,6 +19,12 @@ export default async function Page() {
     redirect("/login");
   }
 
+  // The available steps depend on runtime capabilities. Hydrate an exact
+  // snapshot so onboarding does not add or remove steps after mounting.
+  await queryClient
+    .fetchQuery(trpc.runtime.capabilities.queryOptions())
+    .catch(() => undefined);
+
   const teams = await queryClient.fetchQuery(trpc.team.list.queryOptions());
   const hasOtherTeams = (teams?.length ?? 0) > 1;
 

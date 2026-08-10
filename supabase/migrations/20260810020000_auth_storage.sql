@@ -436,7 +436,9 @@ EXECUTE FUNCTION private.delete_vault_document();
 DROP FUNCTION IF EXISTS public.insert_into_documents();
 DROP FUNCTION IF EXISTS public.delete_from_documents();
 
-ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+-- Supabase owns storage.objects and enables RLS as part of the platform schema.
+-- Repeating ALTER TABLE here is both unnecessary and rejected by current
+-- Supabase permission hardening; policy and trigger DDL below remains supported.
 
 -- Storage policies are permissive and combine with OR. The preflight above
 -- refuses unknown rules; remove only Midday's exact allowlist names so this

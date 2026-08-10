@@ -94,3 +94,20 @@ export function createArchiveEntryPath(
     sanitizeArchiveFileName(fileName, fallback),
   ].join("/");
 }
+
+/**
+ * Keep attachment names unique across independently processed transaction
+ * batches. ProcessExportProcessor's display names are batch-local, but a
+ * transaction ID is stable and globally unique within an export.
+ */
+export function createTransactionAttachmentArchivePath(
+  transactionType: "expense" | "income",
+  transactionId: string,
+  fileName: string | null | undefined,
+): string {
+  return createArchiveEntryPath(
+    ["attachments", transactionType, transactionId],
+    fileName,
+    "attachment",
+  );
+}

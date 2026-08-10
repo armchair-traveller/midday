@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useTRPC } from "@/trpc/client";
@@ -34,6 +35,7 @@ export function InvoiceDetails() {
   const trpc = useTRPC();
   const { invoiceId } = useInvoiceParams();
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
 
   const isOpen = invoiceId !== null;
 
@@ -48,7 +50,10 @@ export function InvoiceDetails() {
       id: data?.invoiceRecurringId ?? "",
       limit: 5,
     }),
-    enabled: !!data?.invoiceRecurringId && data?.recurring?.status === "active",
+    enabled:
+      capabilities.recurringInvoices &&
+      !!data?.invoiceRecurringId &&
+      data?.recurring?.status === "active",
   });
 
   const { url: downloadUrl } = useFileUrl({

@@ -41,6 +41,7 @@ import { addDays, parseISO } from "date-fns";
 import { useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { useAppOAuth } from "@/hooks/use-app-oauth";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useTRPC } from "@/trpc/client";
 import { SelectCurrency } from "../select-currency";
 
@@ -138,6 +139,7 @@ export function SettingsMenu() {
   const [disconnectDialogOpen, setDisconnectDialogOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [customPaymentDays, setCustomPaymentDays] = useState("");
+  const { capabilities } = useRuntimeCapabilities();
 
   const templateId = watch("template.id");
   const templateName = watch("template.name");
@@ -147,7 +149,9 @@ export function SettingsMenu() {
 
   // Stripe Connect status
   const { data: stripeStatus } = useQuery(
-    trpc.invoicePayments.stripeStatus.queryOptions(),
+    trpc.invoicePayments.stripeStatus.queryOptions(undefined, {
+      enabled: capabilities.billing,
+    }),
   );
 
   const stripeOAuth = useAppOAuth({
@@ -641,50 +645,52 @@ export function SettingsMenu() {
           </DropdownMenuSub>
 
           {/* Payments → sub-menu */}
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <Icons.CurrencyOutline className="mr-2 size-4" />
-              <span className="text-xs">Payments</span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-44">
-              {stripeStatus?.connected ? (
-                <>
-                  <DropdownMenuCheckboxItem
-                    className="text-xs"
-                    checked={paymentEnabled === true}
-                    onCheckedChange={(checked) => {
-                      setValue("template.paymentEnabled", checked, {
-                        shouldValidate: true,
-                        shouldDirty: true,
-                      });
-                      updateTemplateMutation.mutate({
-                        id: templateId,
-                        paymentEnabled: checked,
-                      });
-                    }}
-                    onSelect={(event) => event.preventDefault()}
-                  >
-                    Accept payments
-                  </DropdownMenuCheckboxItem>
-                  <DropdownMenuSeparator />
+          {capabilities.billing && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Icons.CurrencyOutline className="mr-2 size-4" />
+                <span className="text-xs">Payments</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-44">
+                {stripeStatus?.connected ? (
+                  <>
+                    <DropdownMenuCheckboxItem
+                      className="text-xs"
+                      checked={paymentEnabled === true}
+                      onCheckedChange={(checked) => {
+                        setValue("template.paymentEnabled", checked, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        updateTemplateMutation.mutate({
+                          id: templateId,
+                          paymentEnabled: checked,
+                        });
+                      }}
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      Accept payments
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setDisconnectDialogOpen(true)}
+                      className="text-xs cursor-pointer text-destructive focus:text-destructive"
+                    >
+                      Disconnect Stripe
+                    </DropdownMenuItem>
+                  </>
+                ) : (
                   <DropdownMenuItem
-                    onClick={() => setDisconnectDialogOpen(true)}
-                    className="text-xs cursor-pointer text-destructive focus:text-destructive"
+                    onClick={() => stripeOAuth.connect()}
+                    className="text-xs cursor-pointer"
+                    disabled={stripeOAuth.isLoading}
                   >
-                    Disconnect Stripe
+                    {stripeOAuth.isLoading ? "Connecting..." : "Connect Stripe"}
                   </DropdownMenuItem>
-                </>
-              ) : (
-                <DropdownMenuItem
-                  onClick={() => stripeOAuth.connect()}
-                  className="text-xs cursor-pointer"
-                  disabled={stripeOAuth.isLoading}
-                >
-                  {stripeOAuth.isLoading ? "Connecting..." : "Connect Stripe"}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+                )}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
 
           {templateId && (
             <>

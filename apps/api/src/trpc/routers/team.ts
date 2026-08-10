@@ -367,6 +367,14 @@ export const teamRouter = createTRPCRouter({
   invite: ownerProcedure
     .input(inviteTeamMembersSchema)
     .mutation(async ({ ctx: { db, session, teamId, geo }, input }) => {
+      if (!process.env.TRIGGER_SECRET_KEY || !process.env.RESEND_API_KEY) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message:
+            "Team invitations are unavailable because email delivery is not configured",
+        });
+      }
+
       const invitedByEmail = session.user.email;
       if (!invitedByEmail) {
         throw new TRPCError({

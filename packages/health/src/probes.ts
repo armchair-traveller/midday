@@ -7,10 +7,30 @@
  * - Fast timeout
  */
 
-import { Provider } from "@midday/banking";
+import { isBankingEnabled } from "@midday/banking/config";
 import { checkHealth as checkCacheHealth } from "@midday/cache/health";
 import { checkHealth as checkDbHealth } from "@midday/db/utils/health";
 import type { Dependency } from "./registry";
+
+const runtimeFeatureEnvironment = {
+  accounting: "MIDDAY_ACCOUNTING_ENABLED",
+  ai: "MIDDAY_AI_ENABLED",
+  banking: "MIDDAY_BANKING_ENABLED",
+  bots: "MIDDAY_BOTS_ENABLED",
+  inboxProviders: "MIDDAY_INBOX_PROVIDERS_ENABLED",
+  recurringInvoices: "MIDDAY_RECURRING_INVOICES_ENABLED",
+  upcomingNotifications: "MIDDAY_UPCOMING_NOTIFICATIONS_ENABLED",
+} as const;
+
+type RuntimeFeature = keyof typeof runtimeFeatureEnvironment;
+type RuntimeEnvironment = Record<string, string | undefined>;
+
+function isRuntimeFeatureEnabled(
+  feature: RuntimeFeature,
+  runtimeEnv: RuntimeEnvironment,
+) {
+  return runtimeEnv[runtimeFeatureEnvironment[feature]] === "true";
+}
 
 // ---------------------------------------------------------------------------
 // Tier 1 — Core infrastructure (app breaks without these)
@@ -73,14 +93,13 @@ export function supabaseProbe(): Dependency {
 
 /** Redis queue: PING using Bun's RedisClient */
 export function redisQueueProbe(): Dependency {
-  const { RedisClient } = require("bun");
-
   return {
     name: "redis_queue",
     tier: 1,
     cacheTtlMs: 30_000,
     timeoutMs: 3_000,
     probe: async () => {
+      const { RedisClient } = require("bun");
       const url = process.env.REDIS_QUEUE_URL;
       if (!url) throw new Error("REDIS_QUEUE_URL not set");
 
@@ -97,6 +116,24 @@ export function redisQueueProbe(): Dependency {
 // Tier 2 — Important services
 // ---------------------------------------------------------------------------
 
+type BankingProvider = "plaid" | "gocardless" | "enablebanking" | "teller";
+
+async function getBankingHealth(providerName: BankingProvider) {
+  if (!isBankingEnabled()) {
+    return false;
+  }
+
+  try {
+    // Keep provider SDKs and credential validation out of tier-1 startup.
+    const { Provider } = await import("@midday/banking");
+    const provider = new Provider({ provider: providerName });
+    const health = await provider.getHealthCheck();
+    return health[providerName].healthy;
+  } catch {
+    return false;
+  }
+}
+
 /** Plaid health check via @midday/banking */
 export function plaidProbe(): Dependency {
   return {
@@ -104,14 +141,7 @@ export function plaidProbe(): Dependency {
     tier: 2,
     cacheTtlMs: 60_000,
     timeoutMs: 5_000,
-    probe: async () => {
-      try {
-        const provider = new Provider({ provider: "plaid" });
-        return await provider.getHealthCheck().then((h) => h.plaid.healthy);
-      } catch {
-        return false;
-      }
-    },
+    probe: () => getBankingHealth("plaid"),
   };
 }
 
@@ -122,16 +152,7 @@ export function gocardlessProbe(): Dependency {
     tier: 2,
     cacheTtlMs: 60_000,
     timeoutMs: 5_000,
-    probe: async () => {
-      try {
-        const provider = new Provider({ provider: "gocardless" });
-        return await provider
-          .getHealthCheck()
-          .then((h) => h.gocardless.healthy);
-      } catch {
-        return false;
-      }
-    },
+    probe: () => getBankingHealth("gocardless"),
   };
 }
 
@@ -142,16 +163,7 @@ export function enableBankingProbe(): Dependency {
     tier: 2,
     cacheTtlMs: 60_000,
     timeoutMs: 5_000,
-    probe: async () => {
-      try {
-        const provider = new Provider({ provider: "enablebanking" });
-        return await provider
-          .getHealthCheck()
-          .then((h) => h.enablebanking.healthy);
-      } catch {
-        return false;
-      }
-    },
+    probe: () => getBankingHealth("enablebanking"),
   };
 }
 
@@ -162,14 +174,7 @@ export function tellerProbe(): Dependency {
     tier: 2,
     cacheTtlMs: 60_000,
     timeoutMs: 5_000,
-    probe: async () => {
-      try {
-        const provider = new Provider({ provider: "teller" });
-        return await provider.getHealthCheck().then((h) => h.teller.healthy);
-      } catch {
-        return false;
-      }
-    },
+    probe: () => getBankingHealth("teller"),
   };
 }
 
@@ -406,52 +411,65 @@ export function mistralProbe(): Dependency {
 // Pre-built registry sets for each service
 // ---------------------------------------------------------------------------
 
+function optionalDependencies(
+  runtimeEnv: RuntimeEnvironment = process.env,
+): Dependency[] {
+  const accountingEnabled = isRuntimeFeatureEnabled("accounting", runtimeEnv);
+  const aiEnabled = isRuntimeFeatureEnabled("ai", runtimeEnv);
+  const bankingEnabled = isRuntimeFeatureEnabled("banking", runtimeEnv);
+  const botsEnabled = isRuntimeFeatureEnabled("bots", runtimeEnv);
+  const inboxProvidersEnabled = isRuntimeFeatureEnabled(
+    "inboxProviders",
+    runtimeEnv,
+  );
+  const emailAutomationEnabled =
+    isRuntimeFeatureEnabled("recurringInvoices", runtimeEnv) ||
+    isRuntimeFeatureEnabled("upcomingNotifications", runtimeEnv);
+  const triggerDevEnabled = bankingEnabled || inboxProvidersEnabled;
+
+  // Subscription billing is hard-disabled, so Stripe and Polar never enter a
+  // runtime registry. Plain is support infrastructure without a runtime opt-in.
+  return [
+    // Tier 2 — Important
+    ...(bankingEnabled
+      ? [plaidProbe(), gocardlessProbe(), enableBankingProbe(), tellerProbe()]
+      : []),
+    ...(emailAutomationEnabled ? [resendProbe()] : []),
+    ...(triggerDevEnabled ? [triggerDevProbe()] : []),
+    ...(aiEnabled ? [openaiProbe()] : []),
+    // Tier 3 — Integrations
+    ...(botsEnabled ? [slackProbe()] : []),
+    ...(accountingEnabled
+      ? [xeroProbe(), quickbooksProbe(), fortnoxProbe()]
+      : []),
+    // Tier 4 — Optional
+    ...(aiEnabled ? [googleAiProbe(), mistralProbe(), exaProbe()] : []),
+  ];
+}
+
 /** Dependencies used by the API service */
-export function apiDependencies(): Dependency[] {
+export function apiDependencies(
+  runtimeEnv: RuntimeEnvironment = process.env,
+): Dependency[] {
   return [
     // Tier 1 — Core
     databaseProbe(),
     redisCacheProbe(),
     redisQueueProbe(),
     supabaseProbe(),
-    // Tier 2 — Important
-    plaidProbe(),
-    gocardlessProbe(),
-    enableBankingProbe(),
-    tellerProbe(),
-    stripeProbe(),
-    resendProbe(),
-    triggerDevProbe(),
-    openaiProbe(),
-    // Tier 3 — Integrations
-    slackProbe(),
-    xeroProbe(),
-    quickbooksProbe(),
-    fortnoxProbe(),
-    // Tier 4 — Optional
-    googleAiProbe(),
-    mistralProbe(),
-    plainProbe(),
+    ...optionalDependencies(runtimeEnv),
   ];
 }
 
 /** Dependencies used by the Worker service */
-export function workerDependencies(): Dependency[] {
+export function workerDependencies(
+  runtimeEnv: RuntimeEnvironment = process.env,
+): Dependency[] {
   return [
     // Tier 1 — Core
     databaseProbe(),
     redisQueueProbe(),
     supabaseProbe(),
-    // Tier 2 — Important
-    plaidProbe(),
-    gocardlessProbe(),
-    enableBankingProbe(),
-    tellerProbe(),
-    resendProbe(),
-    openaiProbe(),
-    // Tier 4 — Optional
-    googleAiProbe(),
-    mistralProbe(),
-    exaProbe(),
+    ...optionalDependencies(runtimeEnv),
   ];
 }

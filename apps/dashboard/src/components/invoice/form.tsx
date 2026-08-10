@@ -21,6 +21,7 @@ import { useEffect } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useDebounceValue } from "usehooks-ts";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { useInvoiceEditorStore } from "@/store/invoice-editor";
 import { useTRPC } from "@/trpc/client";
@@ -45,6 +46,7 @@ import { transformFormValuesToDraft } from "./utils";
 export function Form() {
   const { invoiceId, setParams } = useInvoiceParams();
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
   const { track } = useOpenPanel();
 
   const form = useFormContext();
@@ -245,7 +247,8 @@ export function Form() {
     // the draft's onSuccess updating the snapshot, and hasChanged() would
     // return false on the next tick — silently dropping the retry.
     const { invoiceRecurringId } = currentFormValues;
-    const needsRecurringUpdate = !!invoiceRecurringId;
+    const needsRecurringUpdate =
+      capabilities.recurringInvoices && !!invoiceRecurringId;
 
     // Track which mutations have completed for this save cycle
     let draftOk = false;
@@ -299,10 +302,21 @@ export function Form() {
         },
       );
     }
-  }, [debouncedValue, invoiceNumberValid]);
+  }, [capabilities.recurringInvoices, debouncedValue, invoiceNumberValid]);
 
   // Submit the form and the draft invoice
   const handleSubmit = async (values: InvoiceFormValues) => {
+    if (
+      values.template.deliveryType === "recurring" &&
+      !capabilities.recurringInvoices
+    ) {
+      toast({
+        title: "Recurring invoices are disabled",
+        description: "Recurring series cannot be created on this installation.",
+      });
+      return;
+    }
+
     // Handle recurring invoices differently
     if (
       values.template.deliveryType === "recurring" &&

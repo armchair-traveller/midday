@@ -589,8 +589,17 @@ describe("tRPC: team.invitesByEmail", () => {
 });
 
 describe("tRPC: team.invite", () => {
+  const originalTriggerSecretKey = process.env.TRIGGER_SECRET_KEY;
+  const originalResendApiKey = process.env.RESEND_API_KEY;
+
   beforeEach(() => {
+    process.env.TRIGGER_SECRET_KEY = "tr_test_key";
+    process.env.RESEND_API_KEY = "re_test_key";
     mocks.createTeamInvites.mockReset();
+    mocks.triggerTask.mockReset();
+    mocks.triggerTask.mockImplementation(() =>
+      Promise.resolve({ id: "evt_trigger_test" }),
+    );
     mocks.createTeamInvites.mockImplementation(() =>
       Promise.resolve({
         results: [
@@ -602,6 +611,19 @@ describe("tRPC: team.invite", () => {
         skippedInvites: [],
       }),
     );
+  });
+
+  afterEach(() => {
+    if (originalTriggerSecretKey === undefined) {
+      delete process.env.TRIGGER_SECRET_KEY;
+    } else {
+      process.env.TRIGGER_SECRET_KEY = originalTriggerSecretKey;
+    }
+    if (originalResendApiKey === undefined) {
+      delete process.env.RESEND_API_KEY;
+    } else {
+      process.env.RESEND_API_KEY = originalResendApiKey;
+    }
   });
 
   test("creates invites and calls createTeamInvites", async () => {
@@ -624,6 +646,27 @@ describe("tRPC: team.invite", () => {
         ],
       }),
     );
+    expect(mocks.triggerTask).toHaveBeenCalledWith(
+      "invite-team-members",
+      expect.objectContaining({ teamId: "test-team-id" }),
+    );
+  });
+
+  test("fails before persisting invites when delivery is not configured", async () => {
+    delete process.env.TRIGGER_SECRET_KEY;
+    delete process.env.RESEND_API_KEY;
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.invite([{ email: "test@example.com", role: "member" }]),
+    ).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+      message:
+        "Team invitations are unavailable because email delivery is not configured",
+    });
+
+    expect(mocks.createTeamInvites).not.toHaveBeenCalled();
+    expect(mocks.triggerTask).not.toHaveBeenCalled();
   });
 });
 

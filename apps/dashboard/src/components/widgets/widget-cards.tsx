@@ -2,9 +2,11 @@
 
 import { useSuspenseQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRuntimeCapabilities } from "@/hooks/use-runtime-capabilities";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 import { formatAmount, secondsToHoursAndMinutes } from "@/utils/format";
+import { hasInboxSurface } from "@/utils/runtime-ui";
 
 interface WidgetCardProps {
   label: string;
@@ -34,6 +36,7 @@ export function WidgetCards() {
   const trpc = useTRPC();
   const { data } = useSuspenseQuery(trpc.overview.summary.queryOptions());
   const { data: user } = useUserQuery();
+  const { capabilities } = useRuntimeCapabilities();
   const locale = user?.locale;
 
   const cashValue =
@@ -133,12 +136,14 @@ export function WidgetCards() {
         value={runwayValue}
         detail={runwayDetail}
       />
-      <WidgetCard
-        label="Inbox"
-        href="/inbox?status=pending"
-        value={inboxValue}
-        detail={inboxDetail}
-      />
+      {hasInboxSurface(capabilities) ? (
+        <WidgetCard
+          label="Inbox"
+          href="/inbox?status=pending"
+          value={inboxValue}
+          detail={inboxDetail}
+        />
+      ) : null}
     </div>
   );
 }

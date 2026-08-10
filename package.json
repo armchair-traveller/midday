@@ -60,7 +60,8 @@
     "@depot/cli",
     "@sentry/cli",
     "core-js",
-    "protobufjs"
+    "protobufjs",
+    "supabase"
   ],
   "devDependencies": {
     "@biomejs/biome": "2.4.10",

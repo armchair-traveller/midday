@@ -14,10 +14,20 @@ import { type CreateEmailOptions, Resend } from "resend";
 import type { EmailInput } from "../base";
 
 export class EmailService {
-  private client: Resend;
+  private client: Resend | undefined;
 
-  constructor(private db: Database) {
-    this.client = new Resend(process.env.RESEND_API_KEY!);
+  constructor(private db: Database) {}
+
+  #getClient() {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) {
+      throw new Error(
+        "Email delivery is disabled. Set RESEND_API_KEY to enable it.",
+      );
+    }
+
+    this.client ??= new Resend(apiKey);
+    return this.client;
   }
 
   async sendBulk(emails: EmailInput[], notificationType: string) {
@@ -51,6 +61,7 @@ export class EmailService {
       const hasAttachments = emailPayloads.some(
         (payload) => payload.attachments && payload.attachments.length > 0,
       );
+      const client = this.#getClient();
       let sent = 0;
       let failed = 0;
 
@@ -58,7 +69,7 @@ export class EmailService {
         // Send emails individually when attachments are present
         for (const payload of emailPayloads) {
           try {
-            const response = await this.client.emails.send(payload);
+            const response = await client.emails.send(payload);
             if (response.error) {
               console.error("Failed to send email:", response.error);
               failed++;
@@ -72,7 +83,7 @@ export class EmailService {
         }
       } else {
         // Use batch send when no attachments
-        const response = await this.client.batch.send(emailPayloads);
+        const response = await client.batch.send(emailPayloads);
 
         if (response.error) {
           console.error("Failed to send emails:", response.error);

@@ -3,6 +3,7 @@
 import { cn } from "@midday/ui/cn";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 
 type Item = {
   path: string;
@@ -15,6 +16,11 @@ type Props = {
 
 export function SecondaryMenu({ items }: Props) {
   const pathname = usePathname();
+  const [hydratedPathname, setHydratedPathname] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHydratedPathname(pathname);
+  }, [pathname]);
 
   return (
     <nav className="py-4">
@@ -26,7 +32,7 @@ export function SecondaryMenu({ items }: Props) {
             prefetch
             className={cn(
               "text-[#606060]",
-              pathname === item.path &&
+              hydratedPathname === item.path &&
                 "text-primary font-medium underline underline-offset-8",
             )}
           >

@@ -1,4 +1,5 @@
 import { uniqueCurrencies } from "@midday/location/currencies";
+import { assertBankingEnabled } from "../config";
 
 const ENDPOINT =
   "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1";
@@ -22,6 +23,8 @@ function transformKeysToUppercase(
 }
 
 export async function getRates() {
+  assertBankingEnabled();
+
   const rates = await Promise.allSettled(
     uniqueCurrencies.map((currency) => getCurrency(currency.toLowerCase())),
   );

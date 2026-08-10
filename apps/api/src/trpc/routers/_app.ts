@@ -29,6 +29,7 @@ import { notificationsRouter } from "./notifications";
 import { oauthApplicationsRouter } from "./oauth-applications";
 import { overviewRouter } from "./overview";
 import { reportsRouter } from "./reports";
+import { runtimeRouter } from "./runtime";
 import { searchRouter } from "./search";
 import { shortLinksRouter } from "./short-links";
 
@@ -69,6 +70,7 @@ export const appRouter = createTRPCRouter({
   jobs: jobsRouter,
   overview: overviewRouter,
   reports: reportsRouter,
+  runtime: runtimeRouter,
   oauthApplications: oauthApplicationsRouter,
   billing: billingRouter,
 

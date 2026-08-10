@@ -1,4 +1,4 @@
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { createTRPCRouter, featureProtectedProcedure } from "@api/trpc/init";
 import {
   getInstitutionById,
   getInstitutions,
@@ -9,6 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
 const logger = createLoggerWithContext("trpc:institutions");
+const bankingProtectedProcedure = featureProtectedProcedure("banking");
 
 const getInstitutionsSchema = z.object({
   q: z.string().optional(),
@@ -26,7 +27,7 @@ const getInstitutionByIdSchema = z.object({
 const updateUsageSchema = z.object({ id: z.string() });
 
 export const institutionsRouter = createTRPCRouter({
-  get: protectedProcedure
+  get: bankingProtectedProcedure
     .input(getInstitutionsSchema)
     .query(async ({ input, ctx: { db } }) => {
       try {
@@ -59,7 +60,7 @@ export const institutionsRouter = createTRPCRouter({
       }
     }),
 
-  getById: protectedProcedure
+  getById: bankingProtectedProcedure
     .input(getInstitutionByIdSchema)
     .query(async ({ input, ctx: { db } }) => {
       const result = await getInstitutionById(db, { id: input.id });
@@ -84,7 +85,7 @@ export const institutionsRouter = createTRPCRouter({
       };
     }),
 
-  updateUsage: protectedProcedure
+  updateUsage: bankingProtectedProcedure
     .input(updateUsageSchema)
     .mutation(async ({ input, ctx: { db } }) => {
       try {

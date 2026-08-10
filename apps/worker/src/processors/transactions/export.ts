@@ -1,4 +1,3 @@
-import { PassThrough } from "node:stream";
 import { writeToString } from "@fast-csv/format";
 import {
   createShortLink,
@@ -10,13 +9,14 @@ import { createClient } from "@midday/supabase/job";
 import { signedUrl } from "@midday/supabase/storage";
 import { getAppUrl } from "@midday/utils/envs";
 import { validateStoragePath } from "@midday/utils/storage-path";
-import archiver from "archiver";
 import type { Job } from "bullmq";
-import { format } from "date-fns";
 import xlsx from "node-xlsx";
 import type { ExportTransactionsPayload } from "../../schemas/transactions";
-import { createArchiveEntryPath } from "../../utils/archive-entry";
+import { createTransactionAttachmentArchivePath } from "../../utils/archive-entry";
+import { createZipBuffer } from "../../utils/create-zip-buffer";
 import { getDb } from "../../utils/db";
+import { shouldSendExportNotification } from "../../utils/export-options";
+import { createExportFileIdentity } from "../../utils/export-path";
 import { TIMEOUTS, withTimeout } from "../../utils/timeout";
 import { BaseProcessor } from "../base";
 import { ProcessExportProcessor } from "./process-export";
@@ -68,8 +68,10 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
     } = job.data;
     const supabase = createClient();
 
-    const filePath = `export-${format(new Date(), "yyyy-MM-dd-HHmm")}`;
-    const fileName = `${filePath}.zip`;
+    const { filePath, fileName } = createExportFileIdentity({
+      prefix: "export",
+      jobId: job.id,
+    });
 
     // Use export settings with defaults
     const settings = {
@@ -171,10 +173,10 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
           const arrayBuffer = await attachment.blob.arrayBuffer();
           const transactionType =
             transactionTypeMap.get(attachment.id) ?? "expense";
-          const attachmentPath = createArchiveEntryPath(
-            ["attachments", transactionType],
+          const attachmentPath = createTransactionAttachmentArchivePath(
+            transactionType,
+            attachment.id,
             attachment.name,
-            "attachment",
           );
           files.push({
             name: attachmentPath,
@@ -189,26 +191,7 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
       }
     }
 
-    // Create zip archive using PassThrough stream
-    const zip = await new Promise<Buffer>((resolve, reject) => {
-      const chunks: Buffer[] = [];
-      const stream = new PassThrough();
-
-      stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-      stream.on("end", () => resolve(Buffer.concat(chunks)));
-      stream.on("error", reject);
-
-      const archive = archiver("zip", { zlib: { level: 9 } });
-      archive.on("error", reject);
-      archive.pipe(stream);
-
-      // Add all files synchronously
-      for (const file of files) {
-        archive.append(file.data, { name: file.name });
-      }
-
-      archive.finalize();
-    });
+    const zip = await createZipBuffer(files);
 
     await this.updateProgress(job, 90);
 
@@ -220,6 +203,9 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
     // Upload to Supabase storage with timeout
     const { error: uploadError } = await withTimeout(
       supabase.storage.from("vault").upload(fullPath, zip, {
+        // The path is stable for every attempt of this BullMQ job. Replacing
+        // that same object lets a retry continue after post-upload DB work
+        // fails without creating an orphaned archive.
         upsert: true,
         contentType: "application/zip",
       }),
@@ -245,7 +231,7 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
     // Mark transactions as exported so they disappear from review tab
     await markTransactionsAsExported(db, transactionIds, teamId);
 
-    if (settings.sendEmail && settings.accountantEmail) {
+    if (shouldSendExportNotification(settings)) {
       const expireIn = 7 * 24 * 60 * 60;
       const { data: signedUrlData } = await signedUrl(supabase, {
         bucket: "vault",

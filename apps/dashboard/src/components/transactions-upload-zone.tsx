@@ -39,8 +39,10 @@ export function TransactionsUploadZone({ children }: Props) {
   const [showProgress, setShowProgress] = useState(false);
   const [toastId, setToastId] = useState<string | undefined>(undefined);
   const uploadProgress = useRef<number[]>([]);
+  const progressToastId = useRef<string | undefined>(undefined);
   const { toast, dismiss, update } = useToast();
   const addPending = usePendingUploadsStore((state) => state.addPending);
+  const removePending = usePendingUploadsStore((state) => state.removePending);
   const processAttachmentsMutation = useMutation(
     trpc.inbox.processAttachments.mutationOptions(),
   );
@@ -59,6 +61,7 @@ export function TransactionsUploadZone({ children }: Props) {
       });
 
       if (id) {
+        progressToastId.current = id;
         setToastId(id);
       }
     } else if (toastId) {
@@ -92,6 +95,7 @@ export function TransactionsUploadZone({ children }: Props) {
     setShowProgress(true);
 
     const path = [user.teamId, "inbox"];
+    let pendingInboxIds: string[] = [];
 
     try {
       // First, create inbox items immediately for instant feedback
@@ -110,10 +114,10 @@ export function TransactionsUploadZone({ children }: Props) {
       );
 
       // Store inbox IDs for tracking via realtime
-      const inboxIds = inboxItems
+      pendingInboxIds = inboxItems
         .map((item) => item?.id)
         .filter((id): id is string => !!id);
-      addPending(inboxIds);
+      addPending(pendingInboxIds);
 
       // Invalidate inbox queries to show new items immediately
       queryClient.invalidateQueries({
@@ -147,7 +151,7 @@ export function TransactionsUploadZone({ children }: Props) {
       )) as UploadResult[];
 
       // Trigger the upload jobs through inbox pipeline
-      processAttachmentsMutation.mutate(
+      await processAttachmentsMutation.mutateAsync(
         results.map(
           (result): ProcessAttachmentInput => ({
             filePath: [...path, result.filename],
@@ -162,7 +166,8 @@ export function TransactionsUploadZone({ children }: Props) {
 
       setProgress(0);
       setShowProgress(false);
-      dismiss(toastId);
+      dismiss(progressToastId.current);
+      progressToastId.current = undefined;
       setToastId(undefined);
 
       // Show persistent processing toast - will be updated by data-table when matches arrive
@@ -175,14 +180,19 @@ export function TransactionsUploadZone({ children }: Props) {
         duration: Number.POSITIVE_INFINITY, // Persistent until updated
       });
     } catch (_error) {
+      removePending(pendingInboxIds);
+
       // Refresh inbox to show current state after error
       queryClient.invalidateQueries({
         queryKey: trpc.inbox.get.queryKey(),
       });
 
       setShowProgress(false);
+      setProgress(0);
       setToastId(undefined);
-      dismiss(toastId);
+      uploadProgress.current = [];
+      dismiss(progressToastId.current);
+      progressToastId.current = undefined;
 
       toast({
         duration: 2500,

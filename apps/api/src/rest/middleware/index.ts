@@ -60,5 +60,6 @@ export const fileMiddleware: MiddlewareHandler[] = [
   withAuth,
 ];
 
+export { withRuntimeFeature } from "./runtime-feature";
 export { withRequiredScope } from "./scope";
 export { withTeamOwner } from "./team-owner";
