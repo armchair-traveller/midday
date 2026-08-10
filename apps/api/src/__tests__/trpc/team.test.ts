@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getTeamMembersByTeamId, getTeamsByUserId } from "@midday/db/queries";
 import { createCallerFactory } from "../../trpc/init";
 import { teamRouter } from "../../trpc/routers/team";
 import { createTestContext } from "../helpers/test-context";
-import { asMock, mocks } from "../setup";
+import { asMock, mockDb, mocks } from "../setup";
 
 const SAMPLE_UUID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
 const OTHER_USER_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -217,13 +217,34 @@ describe("tRPC: team.list", () => {
 
 describe("tRPC: team.create", () => {
   beforeEach(() => {
+    mockDb.query.users.findFirst.mockReset();
+    mockDb.query.users.findFirst.mockImplementation(() =>
+      Promise.resolve({
+        id: "test-user-id",
+        teamId: null,
+        email: "test@example.com",
+        usersOnTeams: [],
+      }),
+    );
     mocks.createTeam.mockReset();
     mocks.createTeam.mockImplementation(() =>
       Promise.resolve("b2c3d4e5-f6a7-4890-b123-456789012345"),
     );
   });
 
-  test("creates a team and calls createTeam", async () => {
+  afterEach(() => {
+    mockDb.query.users.findFirst.mockReset();
+    mockDb.query.users.findFirst.mockImplementation(() =>
+      Promise.resolve({
+        id: "test-user-id",
+        teamId: "test-team-id",
+        email: "test@example.com",
+        usersOnTeams: [{ id: "membership-1", teamId: "test-team-id" }],
+      }),
+    );
+  });
+
+  test("creates the first team for a teamless user", async () => {
     const caller = createCaller(createTestContext());
     const teamId = await caller.create({
       name: "Test Team",
@@ -247,6 +268,7 @@ describe("tRPC: team.create", () => {
         companyType: "small_team",
       }),
     );
+    expect(mockDb.query.users.findFirst).toHaveBeenCalled();
   });
 });
 

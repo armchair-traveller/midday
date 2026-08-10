@@ -17,9 +17,9 @@ changes begin after that commit on the `self-hosted` branch.
 ## Goal
 
 Maintain a self-hostable personal edition while preserving the project's
-license notices, attribution, and corresponding source. Wind-down behavior and
-hosted-service assumptions will only be changed after the fork's bootstrap,
-authorization, and deployment boundaries are understood and tested.
+license notices, attribution, and corresponding source. Fork-specific changes
+are developed on focused feature branches and integrated through
+`self-hosted`.
 
 ## Current status
 
@@ -29,12 +29,24 @@ GitHub Actions are disabled at the repository level during the initial safety
 review. The inherited deployment and desktop-release workflows are archived in
 `.github/workflows-disabled`; they are retained for reference but cannot run
 from that location. The only proposed active workflow uses read-only repository
-permissions, does not reference repository secrets, and runs lint and typecheck.
+permissions, does not reference repository secrets, and runs lint, typecheck,
+and focused self-hosted safeguard tests.
+
+The shutdown-era registration cutoff and user-facing messaging have been
+removed on the current feature branch. Billing and checkout are hard-disabled:
+the API procedures always reject, the Polar webhook is not mounted, and Polar
+is omitted from readiness probes. The dashboard and website expose a visible
+link to this fork's corresponding source.
+
+This fork does not modify or cancel subscriptions that already exist in an
+external provider account. Anyone migrating an existing deployment must audit
+and cancel those subscriptions with the provider before using this fork.
 
 Before any public or production deployment, the fork still needs:
 
 - A reproducible clean bootstrap for the database, authentication hooks, and
-  storage buckets and policies.
+  storage buckets and policies. Until the missing auth-to-public-user bootstrap
+  is restored, clean end-to-end signup cannot be accepted as complete.
 - Owner/member authorization tests and fixes for team administration and
   destructive operations.
 - An explicit managed-versus-self-hosted Supabase decision, including upload

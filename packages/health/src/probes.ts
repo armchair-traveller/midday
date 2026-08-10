@@ -420,7 +420,6 @@ export function apiDependencies(): Dependency[] {
     enableBankingProbe(),
     tellerProbe(),
     stripeProbe(),
-    polarProbe(),
     resendProbe(),
     triggerDevProbe(),
     openaiProbe(),

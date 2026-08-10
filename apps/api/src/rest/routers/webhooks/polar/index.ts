@@ -242,24 +242,20 @@ app.openapi(
               teamId,
             });
           } else {
-            // Wind-down mode: subscription has definitively ended, but we keep
-            // the team on its current plan so existing customers retain access
-            // (bank schedulers, insights, etc.) after Midday stops billing.
-            // Only the subscription state is cleared.
+            // Subscription definitively ended (end-of-period cancellation
+            // or payment retries exhausted) -- downgrade to trial.
             await updateTeamById(db, {
               id: teamId,
               data: {
+                plan: "trial",
                 canceledAt: new Date().toISOString(),
                 subscriptionStatus: null,
               },
             });
 
-            logger.info(
-              "Team subscription revoked; plan preserved for wind-down",
-              {
-                teamId,
-              },
-            );
+            logger.info("Team subscription revoked, downgraded to trial", {
+              teamId,
+            });
           }
           break;
         }

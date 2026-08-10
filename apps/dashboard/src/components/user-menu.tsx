@@ -20,6 +20,7 @@ import {
 } from "@midday/ui/dropdown-menu";
 import Link from "next/link";
 import { useUserQuery } from "@/hooks/use-user";
+import { SOURCE_REPOSITORY_URL } from "@/utils/constants";
 import { SignOut } from "./sign-out";
 import { ThemeSwitch } from "./theme-switch";
 
@@ -132,6 +133,16 @@ export function UserMenu({ onlySignOut }: Props) {
                   </DropdownMenuItem>
                 </Link>
               )}
+
+              <Link
+                href={SOURCE_REPOSITORY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <DropdownMenuItem className="text-xs">
+                  Source code
+                </DropdownMenuItem>
+              </Link>
             </DropdownMenuGroup>
 
             <DropdownMenuSeparator />

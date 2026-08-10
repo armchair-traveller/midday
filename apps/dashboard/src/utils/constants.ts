@@ -14,7 +14,8 @@ export const LocalStorageKeys = {
   MatchLearningToastSeen: "match-learning-toast-seen",
   MetricsFilter: "metrics-filter-preferences",
   McpBannerDismissed: "mcp-banner-dismissed",
-  SunsetBannerDismissed: "sunset-banner-dismissed",
 };
 
 export const SUPPORT_EMAIL = "support@midday.ai";
+export const SOURCE_REPOSITORY_URL =
+  "https://github.com/armchair-traveller/midday";

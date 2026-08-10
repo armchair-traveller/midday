@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { getTRPCClient } from "@/trpc/server";
 import { Cookies } from "@/utils/constants";
 import { getUrl } from "@/utils/environment";
-import { isBlockedNewUser } from "@/utils/new-user-gate";
+import { getPostSignInDestination } from "@/utils/post-sign-in-destination";
 
 export async function GET(req: NextRequest) {
   const cookieStore = await cookies();
@@ -40,11 +40,6 @@ export async function GET(req: NextRequest) {
     } = await getSession();
 
     if (session) {
-      if (isBlockedNewUser(session.user.created_at)) {
-        await supabase.auth.signOut();
-        return NextResponse.redirect(`${origin}/login?waitlist=1`);
-      }
-
       // Set cookie to force primary database reads for subsequent client-side
       // requests after redirect. This prevents replication lag issues when the
       // user record hasn't replicated to read replicas yet.
@@ -72,17 +67,17 @@ export async function GET(req: NextRequest) {
       const trpcClient = await getTRPCClient({ forcePrimary: true });
       const user = await trpcClient.user.me.query();
 
-      const isOnboarding = !user?.fullName || !user.teamId;
+      const destination = getPostSignInDestination(user);
       const analytics = await setupAnalytics();
 
       analytics.track({
         event: LogEvents.SignIn.name,
         channel: LogEvents.SignIn.channel,
         provider: provider ?? "unknown",
-        destination: isOnboarding ? "onboarding" : "dashboard",
+        destination,
       });
 
-      if (isOnboarding) {
+      if (destination === "onboarding") {
         return NextResponse.redirect(`${origin}/onboarding`);
       }
     }

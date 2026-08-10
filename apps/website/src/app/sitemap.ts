@@ -38,6 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/mcp/zapier",
     "/pre-accounting",
     "/policy",
+    "/pricing",
     "/sdks",
     "/story",
     "/support",

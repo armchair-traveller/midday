@@ -1,5 +1,13 @@
 # Subscription Cancellation Flow
 
+> [!IMPORTANT]
+> This document describes archived upstream Polar behavior. Billing procedures
+> are hard-disabled in this self-hosted fork, the Polar webhook is not mounted,
+> and no automated cancellation script is provided. A migration operator with
+> pre-existing external subscriptions must audit and cancel them directly with
+> the provider before deploying this fork. A clean self-hosted installation
+> should not configure Polar.
+
 Internal documentation covering how trial and paid subscription cancellation works with Polar webhooks, the full event lifecycle, and how each scenario is handled.
 
 ---

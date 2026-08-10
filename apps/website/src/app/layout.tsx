@@ -8,8 +8,8 @@ import { NuqsAdapter } from "nuqs/adapters/next/app";
 import type { ReactElement } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
-import { SunsetBanner } from "@/components/sunset-banner";
 import { ThemeProvider } from "@/components/theme-provider";
+import { SOURCE_REPOSITORY_URL } from "@/lib/source";
 import { baseUrl } from "./sitemap";
 
 const hedvigSans = Hedvig_Letters_Sans({
@@ -106,7 +106,7 @@ const jsonLd = {
   logo: "https://cdn.midday.ai/logo.png",
   sameAs: [
     "https://x.com/middayai",
-    "https://github.com/midday-ai/midday",
+    SOURCE_REPOSITORY_URL,
     "https://linkedin.com/company/midday-ai",
   ],
   description:
@@ -139,9 +139,8 @@ export default function Layout({ children }: { children: ReactElement }) {
             enableSystem
             disableTransitionOnChange
           >
-            <SunsetBanner />
             <Header />
-            <main className="container mx-auto px-4 pt-9 overflow-hidden md:overflow-visible">
+            <main className="container mx-auto px-4 overflow-hidden md:overflow-visible">
               {children}
             </main>
             <Footer />

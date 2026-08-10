@@ -1,110 +1,65 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
+import { apiDependencies } from "@midday/health/probes";
 import { createCallerFactory } from "../../trpc/init";
 import { billingRouter } from "../../trpc/routers/billing";
+import { BILLING_DISABLED_MESSAGE } from "../../utils/billing";
 import { createTestContext } from "../helpers/test-context";
-import { mockDb, mocks } from "../setup";
+import { mocks } from "../setup";
 
 const createCaller = createCallerFactory(billingRouter);
+const originalBillingFlag = process.env.MIDDAY_BILLING_ENABLED;
 
-describe("tRPC: billing.getActiveSubscription", () => {
-  beforeEach(() => {
-    mocks.polarSubscriptionsList.mockReset();
-    mocks.polarSubscriptionsList.mockImplementation(() =>
-      Promise.resolve({ result: { items: [] } }),
-    );
-  });
-
-  test("returns null when Polar has no active subscription", async () => {
-    const caller = createCaller(createTestContext());
-
-    expect(await caller.getActiveSubscription()).toBeNull();
-    expect(mocks.polarSubscriptionsList).toHaveBeenCalledWith(
-      expect.objectContaining({ customerId: "polar-customer-id" }),
-    );
-  });
-
-  test("returns null when Polar list throws", async () => {
-    mocks.polarSubscriptionsList.mockRejectedValueOnce(new Error("polar down"));
-
-    const caller = createCaller(createTestContext());
-    expect(await caller.getActiveSubscription()).toBeNull();
-  });
+afterEach(() => {
+  if (originalBillingFlag === undefined) {
+    delete process.env.MIDDAY_BILLING_ENABLED;
+  } else {
+    process.env.MIDDAY_BILLING_ENABLED = originalBillingFlag;
+  }
 });
 
-describe("tRPC: billing.cancelSubscription", () => {
-  beforeEach(() => {
-    mocks.polarSubscriptionsList.mockReset();
-    mocks.polarSubscriptionsUpdate.mockReset();
-    mocks.updateTeam.mockReset();
-    mockDb.query.users.findFirst.mockReset();
-    mockDb.query.users.findFirst.mockImplementation(() =>
-      Promise.resolve({
-        id: "test-user-id",
-        teamId: "test-team-id",
-        email: "test@example.com",
-        usersOnTeams: [{ id: "membership-1", teamId: "test-team-id" }],
-      }),
-    );
-    mocks.polarSubscriptionsUpdate.mockImplementation(() =>
-      Promise.resolve({}),
-    );
-    mocks.updateTeam.mockImplementation(() => Promise.resolve({}));
-  });
-
-  test("cancels at period end and updates team via updateTeamById", async () => {
-    mocks.polarSubscriptionsList.mockImplementation(() =>
-      Promise.resolve({
-        result: {
-          items: [
-            {
-              id: "sub_1",
-              status: "active",
-              cancelAtPeriodEnd: false,
-              productId: "prod_test",
-              metadata: { teamId: "test-team-id" },
-            },
-          ],
-        },
-      }),
-    );
+describe("billing safeguards", () => {
+  test("blocks every billing procedure even when an operator sets a billing flag", async () => {
+    process.env.MIDDAY_BILLING_ENABLED = "true";
+    mocks.polarSubscriptionsList.mockClear();
+    mocks.polarSubscriptionsUpdate.mockClear();
 
     const caller = createCaller(createTestContext());
-    const result = await caller.cancelSubscription({
-      reason: "too_expensive",
-    });
-
-    expect(result).toEqual({ success: true });
-    expect(mocks.polarSubscriptionsUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "sub_1",
-        subscriptionUpdate: expect.objectContaining({
-          cancelAtPeriodEnd: true,
-          customerCancellationReason: "too_expensive",
+    const billingCalls: Array<() => Promise<unknown>> = [
+      () =>
+        caller.createCheckout({
+          plan: "starter",
+          embedOrigin: "http://localhost:3001",
         }),
-      }),
-    );
-    expect(mocks.updateTeam).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        id: "test-team-id",
-        data: { canceledAt: expect.any(String) },
-      }),
-    );
+      () => caller.orders({ pageSize: 25 }),
+      () => caller.getInvoice("order-id"),
+      () => caller.checkInvoiceStatus("order-id"),
+      () => caller.getActiveSubscription(),
+      () => caller.getPortalUrl(),
+      () => caller.cancelSubscription({ reason: "other" }),
+      () => caller.reactivateSubscription(),
+    ];
+
+    for (const callBillingProcedure of billingCalls) {
+      await expect(callBillingProcedure()).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: BILLING_DISABLED_MESSAGE,
+      });
+    }
+
+    expect(mocks.polarSubscriptionsList).not.toHaveBeenCalled();
+    expect(mocks.polarSubscriptionsUpdate).not.toHaveBeenCalled();
   });
 
-  test("throws NOT_FOUND when there is no active or canceled subscription", async () => {
-    mocks.polarSubscriptionsList.mockImplementation(() =>
-      Promise.resolve({ result: { items: [] } }),
-    );
+  test("does not mount the Polar webhook or readiness probe", async () => {
+    const webhookIndex = await Bun.file(
+      resolve(import.meta.dir, "../../rest/routers/webhooks/index.ts"),
+    ).text();
 
-    const caller = createCaller(createTestContext());
-    await expect(
-      caller.cancelSubscription({ reason: "too_expensive" }),
-    ).rejects.toMatchObject({
-      code: "NOT_FOUND",
-      message: "No active subscription found",
-    });
-    expect(mocks.polarSubscriptionsUpdate).not.toHaveBeenCalled();
-    expect(mocks.updateTeam).not.toHaveBeenCalled();
+    expect(webhookIndex).not.toContain("polarWebhookRouter");
+    expect(webhookIndex).not.toContain('app.route("/polar"');
+    expect(
+      apiDependencies().map((dependency) => dependency.name),
+    ).not.toContain("polar");
   });
 });

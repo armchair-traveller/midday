@@ -4,7 +4,7 @@ import {
   getBillingOrdersSchema,
 } from "@api/schemas/billing";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
-import { api } from "@api/utils/polar";
+import { BILLING_DISABLED_MESSAGE } from "@api/utils/billing";
 import { getTeamById, updateTeamById } from "@midday/db/queries";
 import { createLoggerWithContext } from "@midday/logger";
 import { getPlanIntervalByProductId } from "@midday/plans";
@@ -13,10 +13,24 @@ import { z } from "zod";
 
 const logger = createLoggerWithContext("trpc:billing");
 
+async function getPolarApi() {
+  const { api } = await import("@api/utils/polar");
+  return api;
+}
+
+const billingProcedure = protectedProcedure.use(() => {
+  throw new TRPCError({
+    code: "FORBIDDEN",
+    message: BILLING_DISABLED_MESSAGE,
+  });
+});
+
 async function resolvePolarCustomer(
   db: Parameters<typeof getTeamById>[0],
   teamId: string,
 ): Promise<{ id: string }> {
+  const api = await getPolarApi();
+
   try {
     return await api.customers.getExternal({ externalId: teamId });
   } catch {
@@ -44,23 +58,20 @@ async function resolvePolarCustomer(
 }
 
 export const billingRouter = createTRPCRouter({
-  createCheckout: protectedProcedure
+  createCheckout: billingProcedure
     .input(createCheckoutSchema)
     .mutation(async () => {
-      // Wind-down: Midday is shutting down billing. New subscriptions and
-      // trials are no longer accepted. Existing customers keep access via
-      // their current plan; the Polar webhook preserves the plan when the
-      // subscription is revoked at period end.
       throw new TRPCError({
         code: "FORBIDDEN",
-        message: "New subscriptions are no longer available.",
+        message: BILLING_DISABLED_MESSAGE,
       });
     }),
 
-  orders: protectedProcedure
+  orders: billingProcedure
     .input(getBillingOrdersSchema)
     .query(async ({ input, ctx: { db, teamId } }) => {
       try {
+        const api = await getPolarApi();
         const customer = await resolvePolarCustomer(db, teamId!);
 
         const ordersResult = await api.orders.list({
@@ -112,10 +123,11 @@ export const billingRouter = createTRPCRouter({
       }
     }),
 
-  getInvoice: protectedProcedure
+  getInvoice: billingProcedure
     .input(z.string())
     .mutation(async ({ input: orderId, ctx: { teamId } }) => {
       try {
+        const api = await getPolarApi();
         const order = await api.orders.get({
           id: orderId,
         });
@@ -163,10 +175,11 @@ export const billingRouter = createTRPCRouter({
       }
     }),
 
-  checkInvoiceStatus: protectedProcedure
+  checkInvoiceStatus: billingProcedure
     .input(z.string())
     .query(async ({ input: orderId, ctx: { teamId } }) => {
       try {
+        const api = await getPolarApi();
         const order = await api.orders.get({
           id: orderId,
         });
@@ -208,9 +221,10 @@ export const billingRouter = createTRPCRouter({
       }
     }),
 
-  getActiveSubscription: protectedProcedure.query(
+  getActiveSubscription: billingProcedure.query(
     async ({ ctx: { db, teamId } }) => {
       try {
+        const api = await getPolarApi();
         const customer = await resolvePolarCustomer(db, teamId!);
         const subscriptions = await api.subscriptions.list({
           customerId: customer.id,
@@ -237,7 +251,8 @@ export const billingRouter = createTRPCRouter({
     },
   ),
 
-  getPortalUrl: protectedProcedure.mutation(async ({ ctx: { db, teamId } }) => {
+  getPortalUrl: billingProcedure.mutation(async ({ ctx: { db, teamId } }) => {
+    const api = await getPolarApi();
     const customer = await resolvePolarCustomer(db, teamId!);
     const result = await api.customerSessions.create({
       customerId: customer.id,
@@ -246,9 +261,10 @@ export const billingRouter = createTRPCRouter({
     return { url: result.customerPortalUrl };
   }),
 
-  cancelSubscription: protectedProcedure
+  cancelSubscription: billingProcedure
     .input(cancelSubscriptionSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
+      const api = await getPolarApi();
       const customer = await resolvePolarCustomer(db, teamId!);
       const subscriptions = await api.subscriptions.list({
         customerId: customer.id,
@@ -313,8 +329,9 @@ export const billingRouter = createTRPCRouter({
       return { success: true };
     }),
 
-  reactivateSubscription: protectedProcedure.mutation(
+  reactivateSubscription: billingProcedure.mutation(
     async ({ ctx: { db, teamId } }) => {
+      const api = await getPolarApi();
       const customer = await resolvePolarCustomer(db, teamId!);
       const subscriptions = await api.subscriptions.list({
         customerId: customer.id,

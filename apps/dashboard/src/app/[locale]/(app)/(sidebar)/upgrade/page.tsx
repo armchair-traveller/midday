@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SOURCE_REPOSITORY_URL } from "@/utils/constants";
 
 export const metadata: Metadata = {
-  title: "Midday is joining Ramp",
+  title: "Self-hosted edition",
 };
 
 export default function UpgradePage() {
@@ -10,28 +11,21 @@ export default function UpgradePage() {
     <div className="flex items-center justify-center min-h-[calc(100vh-200px)] md:py-6 md:-ml-8">
       <div className="w-full max-w-[640px] p-8 text-center">
         <h1 className="font-serif text-2xl text-foreground mb-4">
-          Midday is joining Ramp
+          Self-hosted edition
         </h1>
         <p className="font-sans text-base text-muted-foreground leading-normal mb-2">
-          We're winding Midday down. Your account stays fully active — no new
-          charges, nothing to upgrade — and you can keep using everything as
-          normal while you migrate or export your data.
+          Billing and checkout are disabled. There is no subscription to
+          purchase or upgrade in this deployment.
         </p>
         <p className="font-sans text-base text-muted-foreground leading-normal mb-8">
-          Read more about what's next on the{" "}
+          The maintained source for this deployment is available in the{" "}
           <Link
-            href="https://midday.ai/updates/joining-ramp"
+            href={SOURCE_REPOSITORY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             className="underline hover:text-foreground transition-colors"
           >
-            announcement post
-          </Link>
-          .
-        </p>
-
-        <p className="text-xs text-muted-foreground mt-8">
-          Questions?{" "}
-          <Link href="/account/support" className="hover:underline">
-            Contact support
+            fork repository
           </Link>
           .
         </p>

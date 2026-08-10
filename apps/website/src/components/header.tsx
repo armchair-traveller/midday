@@ -244,11 +244,11 @@ export function Header({
             ? "opacity-100 visible bg-black/40"
             : "opacity-0 invisible pointer-events-none"
         }`}
-        style={{ top: "108px" }}
+        style={{ top: "72px" }}
       />
 
       {/* Navigation Bar */}
-      <nav className="fixed top-9 left-0 right-0 z-50 w-full">
+      <nav className="fixed top-0 left-0 right-0 z-50 w-full">
         <div
           ref={headerRef}
           className={cn(

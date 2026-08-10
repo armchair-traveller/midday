@@ -175,8 +175,8 @@ export const teamRouter = createTRPCRouter({
       // Trigger cleanup job BEFORE deleting team from database.
       // This ensures that if job triggering fails (Redis down, queue unavailable),
       // the team remains intact and the user can retry. The cleanup job will handle
-      // bank connection deletion. Subscription cancellation should be done manually
-      // by the user via the customer portal before deleting the team.
+      // bank connection deletion. This fork never changes external subscriptions;
+      // migration operators must audit and cancel those with the provider directly.
       await triggerJob(
         "delete-team",
         {

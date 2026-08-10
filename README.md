@@ -8,7 +8,9 @@
     <br />
     <a href="https://midday.ai">Website</a>
     ·
-    <a href="https://github.com/midday-ai/midday/issues">Issues</a>
+    <a href="https://github.com/armchair-traveller/midday">Source</a>
+    ·
+    <a href="https://github.com/armchair-traveller/midday/issues">Issues</a>
   </p>
 </p>
 
@@ -68,7 +70,7 @@ We are working on the documentation to get started with Midday for local develop
 - Plaid (Bank connection in Canada and US)
 - Teller (Bank connection in the US)
 - OpenPanel (Events and Analytics)
-- Polar (Payment processing)
+- Polar (legacy payment processing; disabled in this fork)
 - Typesense (Search)
 - Gemini
 - OpenAI

@@ -166,7 +166,7 @@ const openAPIConfig = {
     },
     license: {
       name: "AGPL-3.0 license",
-      url: "https://github.com/midday-ai/midday/blob/main/LICENSE",
+      url: "https://github.com/armchair-traveller/midday/blob/self-hosted/LICENSE",
     },
   },
   servers: [

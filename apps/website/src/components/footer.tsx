@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
+import { SOURCE_REPOSITORY_URL } from "@/lib/source";
 
 export function Footer() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -115,6 +116,11 @@ export function Footer() {
                 {[
                   { href: "/chat", label: "Chat", external: false },
                   { href: "/docs", label: "Documentation", external: false },
+                  {
+                    href: SOURCE_REPOSITORY_URL,
+                    label: "Source code",
+                    external: true,
+                  },
                   { href: "/agents", label: "CLI", external: false },
                   { href: "/computer", label: "Computer", external: false },
                   {
