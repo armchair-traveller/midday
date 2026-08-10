@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists } from "drizzle-orm";
 import type { Database } from "../client";
 import { teams, users, usersOnTeam } from "../schema";
 
@@ -123,29 +123,31 @@ export const getUserTeamId = async (db: Database, userId: string) => {
 };
 
 export const deleteUser = async (db: Database, id: string) => {
-  // Find teams where this user is a member
-  const teamsWithUser = await db
-    .select({
-      teamId: usersOnTeam.teamId,
-      memberCount: sql<number>`count(${usersOnTeam.userId})`.as("member_count"),
-    })
-    .from(usersOnTeam)
-    .where(eq(usersOnTeam.userId, id))
-    .groupBy(usersOnTeam.teamId);
+  await db.transaction(async (tx) => {
+    const memberships = await tx
+      .select({ teamId: usersOnTeam.teamId })
+      .from(usersOnTeam)
+      .where(eq(usersOnTeam.userId, id));
 
-  // Extract team IDs with only one member (this user)
-  const teamIdsToDelete = teamsWithUser
-    .filter((team) => team.memberCount === 1)
-    .map((team) => team.teamId);
+    await tx.delete(users).where(eq(users.id, id));
 
-  // Delete the user and teams with only this user as a member
-  // Foreign key constraints with cascade delete will handle related records
-  await Promise.all([
-    db.delete(users).where(eq(users.id, id)),
-    teamIdsToDelete.length > 0
-      ? db.delete(teams).where(inArray(teams.id, teamIdsToDelete))
-      : Promise.resolve(),
-  ]);
+    const teamIds = memberships.map((membership) => membership.teamId);
+    if (teamIds.length > 0) {
+      await tx
+        .delete(teams)
+        .where(
+          and(
+            inArray(teams.id, teamIds),
+            notExists(
+              tx
+                .select({ id: usersOnTeam.id })
+                .from(usersOnTeam)
+                .where(eq(usersOnTeam.teamId, teams.id)),
+            ),
+          ),
+        );
+    }
+  });
 
   return { id };
 };

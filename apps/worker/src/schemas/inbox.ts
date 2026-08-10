@@ -26,7 +26,7 @@ export const processAttachmentSchema = z.object({
   teamId: z.string().uuid(),
   mimetype: z.string(),
   size: z.number(),
-  filePath: z.array(z.string()),
+  filePath: z.array(z.string().min(1)).min(2),
   referenceId: z.string().optional(),
   website: z.string().optional(),
   senderEmail: z.string().email().optional(),
@@ -61,6 +61,7 @@ export type SlackUploadPayload = z.infer<typeof slackUploadSchema>;
 // Provider schemas
 export const inboxProviderInitialSetupSchema = z.object({
   inboxAccountId: z.string().uuid(),
+  teamId: z.string().uuid(),
 });
 
 export type InboxProviderInitialSetupPayload = z.infer<
@@ -69,6 +70,7 @@ export type InboxProviderInitialSetupPayload = z.infer<
 
 export const inboxProviderSyncAccountSchema = z.object({
   id: z.string().uuid(), // Inbox account ID
+  teamId: z.string().uuid(),
   manualSync: z.boolean().optional(),
 });
 

@@ -313,15 +313,8 @@ export const documentTagEmbeddings = pgTable(
     name: text().notNull(),
     model: text().notNull().default("gemini-embedding-001"),
   },
-  (table) => [
-    pgPolicy("Enable insert for authenticated users only", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`true`,
-    }),
-  ],
-);
+  (table) => [],
+).enableRLS();
 
 export const transactionCategoryEmbeddings = pgTable(
   "transaction_category_embeddings",
@@ -342,26 +335,8 @@ export const transactionCategoryEmbeddings = pgTable(
       "btree",
       table.system.asc().nullsLast().op("bool_ops"),
     ),
-    pgPolicy("Enable read access for authenticated users", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`true`,
-    }),
-    pgPolicy("Enable insert for authenticated users only", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`true`,
-    }),
-    pgPolicy("Enable update for authenticated users only", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-      using: sql`true`,
-    }),
   ],
-);
+).enableRLS();
 
 export const transactions = pgTable(
   "transactions",
@@ -507,29 +482,14 @@ export const transactions = pgTable(
       name: "transactions_category_slug_team_id_fkey",
     }),
     unique("transactions_internal_id_key").on(table.internalId),
-    pgPolicy("Transactions can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Transactions can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy("Transactions can be selected by a member of the team", {
+    pgPolicy("Authenticated team members can read transactions", {
       as: "permissive",
       for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Transactions can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
+      to: ["authenticated"],
+      using: sql`private.is_team_member(team_id)`,
     }),
   ],
-);
+).enableRLS();
 
 export const trackerEntries = pgTable(
   "tracker_entries",
@@ -573,29 +533,8 @@ export const trackerEntries = pgTable(
       foreignColumns: [teams.id],
       name: "tracker_entries_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Entries can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Entries can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["authenticated"],
-    }),
-    pgPolicy("Entries can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-    }),
-    pgPolicy("Entries can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-    }),
   ],
-);
+).enableRLS();
 
 export const customerTags = pgTable(
   "customer_tags",
@@ -625,14 +564,8 @@ export const customerTags = pgTable(
       name: "customer_tags_team_id_fkey",
     }).onDelete("cascade"),
     unique("unique_customer_tag").on(table.customerId, table.tagId),
-    pgPolicy("Tags can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const inboxAccounts = pgTable(
   "inbox_accounts",
@@ -667,24 +600,8 @@ export const inboxAccounts = pgTable(
     }).onDelete("cascade"),
     unique("inbox_accounts_email_key").on(table.email),
     unique("inbox_accounts_external_id_key").on(table.externalId),
-    pgPolicy("Inbox accounts can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Inbox accounts can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Inbox accounts can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const bankAccounts = pgTable(
   "bank_accounts",
@@ -749,29 +666,8 @@ export const bankAccounts = pgTable(
       foreignColumns: [teams.id],
       name: "public_bank_accounts_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Bank Accounts can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Bank Accounts can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy("Bank Accounts can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Bank Accounts can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const invoiceRecurring = pgTable(
   "invoice_recurring",
@@ -872,14 +768,8 @@ export const invoiceRecurring = pgTable(
       foreignColumns: [invoiceTemplates.id],
       name: "invoice_recurring_template_id_fkey",
     }).onDelete("set null"),
-    pgPolicy("Invoice recurring can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const invoices = pgTable(
   "invoices",
@@ -1030,14 +920,8 @@ export const invoices = pgTable(
       .on(table.customerId)
       .where(sql`customer_id IS NOT NULL`),
     index("invoices_team_created_at_idx").on(table.teamId, table.createdAt),
-    pgPolicy("Invoices can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const customers = pgTable(
   "customers",
@@ -1143,14 +1027,14 @@ export const customers = pgTable(
       foreignColumns: [teams.id],
       name: "customers_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Customers can be handled by members of the team", {
+    pgPolicy("Authenticated team members can read customers", {
       as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
+      for: "select",
+      to: ["authenticated"],
+      using: sql`private.is_team_member(team_id)`,
     }),
   ],
-);
+).enableRLS();
 
 export const exchangeRates = pgTable(
   "exchange_rates",
@@ -1168,14 +1052,8 @@ export const exchangeRates = pgTable(
       table.target.asc().nullsLast().op("text_ops"),
     ),
     unique("unique_rate").on(table.base, table.target),
-    pgPolicy("Enable read access for authenticated users", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-      using: sql`true`,
-    }),
   ],
-);
+).enableRLS();
 
 export const tags = pgTable(
   "tags",
@@ -1198,14 +1076,8 @@ export const tags = pgTable(
       name: "tags_team_id_fkey",
     }).onDelete("cascade"),
     unique("unique_tag_name").on(table.teamId, table.name),
-    pgPolicy("Tags can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const trackerReports = pgTable(
   "tracker_reports",
@@ -1244,21 +1116,15 @@ export const trackerReports = pgTable(
     })
       .onUpdate("cascade")
       .onDelete("cascade"),
-    pgPolicy("Reports can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const invoiceComments = pgTable("invoice_comments", {
   id: uuid().defaultRandom().primaryKey().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
     .defaultNow()
     .notNull(),
-});
+}).enableRLS();
 
 export const trackerProjectTags = pgTable(
   "tracker_project_tags",
@@ -1298,14 +1164,8 @@ export const trackerProjectTags = pgTable(
       name: "tracker_project_tags_team_id_fkey",
     }).onDelete("cascade"),
     unique("unique_project_tag").on(table.trackerProjectId, table.tagId),
-    pgPolicy("Tags can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const reports = pgTable(
   "reports",
@@ -1339,29 +1199,8 @@ export const reports = pgTable(
       foreignColumns: [teams.id],
       name: "reports_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Reports can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Reports can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy("Reports can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Reports can be updated by member of team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const institutions = pgTable(
   "institutions",
@@ -1391,7 +1230,7 @@ export const institutions = pgTable(
     ),
     index("institutions_status_idx").on(table.status),
   ],
-);
+).enableRLS();
 
 export const bankConnections = pgTable(
   "bank_connections",
@@ -1428,29 +1267,8 @@ export const bankConnections = pgTable(
       name: "bank_connections_team_id_fkey",
     }).onDelete("cascade"),
     unique("unique_bank_connections").on(table.institutionId, table.teamId),
-    pgPolicy("Bank Connections can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Bank Connections can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy("Bank Connections can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Bank Connections can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const userInvites = pgTable(
   "user_invites",
@@ -1482,39 +1300,8 @@ export const userInvites = pgTable(
     }).onDelete("cascade"),
     unique("unique_team_invite").on(table.teamId, table.email),
     unique("user_invites_code_key").on(table.code),
-    pgPolicy("Enable select for users based on email", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-      using: sql`((auth.jwt() ->> 'email'::text) = email)`,
-    }),
-    pgPolicy("User Invites can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-    }),
-    pgPolicy("User Invites can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy("User Invites can be deleted by invited email", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy("User Invites can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("User Invites can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const documentTags = pgTable(
   "document_tags",
@@ -1534,14 +1321,8 @@ export const documentTags = pgTable(
       name: "document_tags_team_id_fkey",
     }).onDelete("cascade"),
     unique("unique_slug_per_team").on(table.slug, table.teamId),
-    pgPolicy("Tags can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const transactionTags = pgTable(
   "transaction_tags",
@@ -1585,14 +1366,8 @@ export const transactionTags = pgTable(
       name: "transaction_tags_transaction_id_fkey",
     }).onDelete("cascade"),
     unique("unique_tag").on(table.tagId, table.transactionId),
-    pgPolicy("Transaction Tags can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const transactionAttachments = pgTable(
   "transaction_attachments",
@@ -1628,28 +1403,8 @@ export const transactionAttachments = pgTable(
       foreignColumns: [transactions.id],
       name: "public_transaction_attachments_transaction_id_fkey",
     }).onDelete("set null"),
-    pgPolicy("Transaction Attachments can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Transaction Attachments can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy(
-      "Transaction Attachments can be selected by a member of the team",
-      { as: "permissive", for: "select", to: ["public"] },
-    ),
-    pgPolicy("Transaction Attachments can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const teams = pgTable(
   "teams",
@@ -1681,36 +1436,8 @@ export const teams = pgTable(
     companyType: text("company_type"),
     heardAbout: text("heard_about"),
   },
-  (table) => [
-    unique("teams_inbox_id_key").on(table.inboxId),
-    pgPolicy("Enable insert for authenticated users only", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`true`,
-    }),
-    pgPolicy("Invited users can select team if they are invited.", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Teams can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
-    pgPolicy("Teams can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Teams can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
-  ],
-);
+  (table) => [unique("teams_inbox_id_key").on(table.inboxId)],
+).enableRLS();
 
 export const documents = pgTable(
   "documents",
@@ -1811,29 +1538,14 @@ export const documents = pgTable(
       foreignColumns: [teams.id],
       name: "storage_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Documents can be deleted by a member of the team", {
+    pgPolicy("Authenticated team members can read documents", {
       as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Documents can be selected by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-    }),
-    pgPolicy("Documents can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
-    pgPolicy("Enable insert for authenticated users only", {
-      as: "permissive",
-      for: "insert",
+      for: "select",
       to: ["authenticated"],
+      using: sql`private.is_team_member(team_id)`,
     }),
   ],
-);
+).enableRLS();
 
 export const apps = pgTable(
   "apps",
@@ -1861,29 +1573,8 @@ export const apps = pgTable(
       name: "integrations_team_id_fkey",
     }).onDelete("cascade"),
     unique("unique_app_id_team_id").on(table.teamId, table.appId),
-    pgPolicy("Apps can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Apps can be inserted by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-    }),
-    pgPolicy("Apps can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Apps can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const platformIdentities = pgTable(
   "platform_identities",
@@ -1928,32 +1619,8 @@ export const platformIdentities = pgTable(
       table.externalTeamId,
       table.externalUserId,
     ),
-    pgPolicy("Platform identities can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Platform identities can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Platform identities can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Platform identities can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const platformLinkTokens = pgTable(
   "platform_link_tokens",
@@ -1992,32 +1659,8 @@ export const platformLinkTokens = pgTable(
       name: "platform_link_tokens_user_id_fkey",
     }).onDelete("cascade"),
     unique("platform_link_tokens_code_unique").on(table.code),
-    pgPolicy("Platform link tokens can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Platform link tokens can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Platform link tokens can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Platform link tokens can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const providerNotificationBatches = pgTable(
   "provider_notification_batches",
@@ -2073,44 +1716,8 @@ export const providerNotificationBatches = pgTable(
       name: "provider_notification_batches_user_id_fkey",
     }).onDelete("cascade"),
     unique("provider_notification_batches_batch_key_unique").on(table.batchKey),
-    pgPolicy(
-      "Provider notification batches can be created by a member of the team",
-      {
-        as: "permissive",
-        for: "insert",
-        to: ["authenticated"],
-        withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-      },
-    ),
-    pgPolicy(
-      "Provider notification batches can be selected by a member of the team",
-      {
-        as: "permissive",
-        for: "select",
-        to: ["authenticated"],
-        using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-      },
-    ),
-    pgPolicy(
-      "Provider notification batches can be updated by a member of the team",
-      {
-        as: "permissive",
-        for: "update",
-        to: ["authenticated"],
-        using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-      },
-    ),
-    pgPolicy(
-      "Provider notification batches can be deleted by a member of the team",
-      {
-        as: "permissive",
-        for: "delete",
-        to: ["authenticated"],
-        using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-      },
-    ),
   ],
-);
+).enableRLS();
 
 export const invoiceTemplates = pgTable(
   "invoice_templates",
@@ -2175,14 +1782,8 @@ export const invoiceTemplates = pgTable(
       name: "invoice_settings_team_id_fkey",
     }).onDelete("cascade"),
     index("idx_invoice_templates_team_id").on(table.teamId),
-    pgPolicy("Invoice templates can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const invoiceProducts = pgTable(
   "invoice_products",
@@ -2249,32 +1850,8 @@ export const invoiceProducts = pgTable(
       table.currency,
       table.price,
     ),
-    pgPolicy("Enable read access for team members", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-      using: sql`team_id = (select auth.jwt() ->> 'team_id')::uuid`,
-    }),
-    pgPolicy("Enable insert access for team members", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`team_id = (select auth.jwt() ->> 'team_id')::uuid`,
-    }),
-    pgPolicy("Enable update access for team members", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-      using: sql`team_id = (select auth.jwt() ->> 'team_id')::uuid`,
-    }),
-    pgPolicy("Enable delete access for team members", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-      using: sql`team_id = (select auth.jwt() ->> 'team_id')::uuid`,
-    }),
   ],
-);
+).enableRLS();
 
 export const transactionEnrichments = pgTable(
   "transaction_enrichments",
@@ -2308,19 +1885,8 @@ export const transactionEnrichments = pgTable(
       name: "transaction_enrichments_team_id_fkey",
     }).onDelete("cascade"),
     unique("unique_team_name").on(table.name, table.teamId),
-    pgPolicy("Enable insert for authenticated users only", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`true`,
-    }),
-    pgPolicy("Enable update for authenticated users only", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-    }),
   ],
-);
+).enableRLS();
 
 export const users = pgTable(
   "users",
@@ -2356,29 +1922,8 @@ export const users = pgTable(
       foreignColumns: [teams.id],
       name: "users_team_id_fkey",
     }).onDelete("set null"),
-    pgPolicy("Users can insert their own profile.", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(auth.uid() = id)`,
-    }),
-    pgPolicy("Users can select their own profile.", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Users can select users if they are in the same team", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-    }),
-    pgPolicy("Users can update own profile.", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const trackerProjects = pgTable(
   "tracker_projects",
@@ -2429,29 +1974,8 @@ export const trackerProjects = pgTable(
       foreignColumns: [teams.id],
       name: "tracker_projects_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Projects can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Projects can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["authenticated"],
-    }),
-    pgPolicy("Projects can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-    }),
-    pgPolicy("Projects can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-    }),
   ],
-);
+).enableRLS();
 
 export const inbox = pgTable(
   "inbox",
@@ -2557,24 +2081,14 @@ export const inbox = pgTable(
     // Note: groupedInboxId self-referential foreign key constraint is defined in migration
     // to avoid TypeScript circular reference error (inbox.id referenced before inbox is fully defined)
     unique("inbox_reference_id_key").on(table.referenceId),
-    pgPolicy("Inbox can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Inbox can be selected by a member of the team", {
+    pgPolicy("Authenticated team members can read inbox", {
       as: "permissive",
       for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Inbox can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
+      to: ["authenticated"],
+      using: sql`private.is_team_member(team_id)`,
     }),
   ],
-);
+).enableRLS();
 
 export const inboxBlocklist = pgTable(
   "inbox_blocklist",
@@ -2598,26 +2112,8 @@ export const inboxBlocklist = pgTable(
       table.type,
       table.value,
     ),
-    pgPolicy("Inbox blocklist can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Inbox blocklist can be inserted by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Inbox blocklist can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const transactionMatchSuggestions = pgTable(
   "transaction_match_suggestions",
@@ -2715,7 +2211,7 @@ export const transactionMatchSuggestions = pgTable(
       table.transactionId,
     ),
   ],
-);
+).enableRLS();
 
 export const documentTagAssignments = pgTable(
   "document_tag_assignments",
@@ -2753,14 +2249,8 @@ export const documentTagAssignments = pgTable(
       name: "document_tag_assignments_pkey",
     }),
     unique("document_tag_assignments_unique").on(table.documentId, table.tagId),
-    pgPolicy("Tags can be handled by a member of the team", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const usersOnTeam = pgTable(
   "users_on_team",
@@ -2768,7 +2258,7 @@ export const usersOnTeam = pgTable(
     userId: uuid("user_id").notNull(),
     teamId: uuid("team_id").notNull(),
     id: uuid().defaultRandom().notNull(),
-    role: teamRolesEnum(),
+    role: teamRolesEnum().notNull(),
     createdAt: timestamp("created_at", {
       withTimezone: true,
       mode: "string",
@@ -2799,29 +2289,9 @@ export const usersOnTeam = pgTable(
       columns: [table.userId, table.teamId, table.id],
       name: "members_pkey",
     }),
-    pgPolicy("Enable insert for authenticated users only", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`true`,
-    }),
-    pgPolicy("Enable updates for users on team", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-    }),
-    pgPolicy("Select for current user teams", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-    }),
-    pgPolicy("Users on team can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["public"],
-    }),
+    unique("users_on_team_user_id_team_id_key").on(table.userId, table.teamId),
   ],
-);
+).enableRLS();
 
 export const transactionCategories = pgTable(
   "transaction_categories",
@@ -2867,14 +2337,8 @@ export const transactionCategories = pgTable(
       name: "transaction_categories_pkey",
     }),
     unique("unique_team_slug").on(table.teamId, table.slug),
-    pgPolicy("Users on team can manage categories", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const usersInAuth = pgTable(
   "auth.users",
@@ -2957,7 +2421,7 @@ export const usersInAuth = pgTable(
       expression: sql`((email_change_confirm_status >= 0) AND (email_change_confirm_status <= 2))`,
     },
   ],
-);
+).enableRLS();
 
 export const shortLinks = pgTable(
   "short_links",
@@ -3000,32 +2464,8 @@ export const shortLinks = pgTable(
       name: "short_links_team_id_fkey",
     }).onDelete("cascade"),
     unique("short_links_short_id_unique").on(table.shortId),
-    pgPolicy("Short links can be created by a member of the team", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Short links can be selected by a member of the team", {
-      as: "permissive",
-      for: "select",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Short links can be updated by a member of the team", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Short links can be deleted by a member of the team", {
-      as: "permissive",
-      for: "delete",
-      to: ["authenticated"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 export const apiKeys = pgTable(
   "api_keys",
@@ -3070,7 +2510,7 @@ export const apiKeys = pgTable(
     }).onDelete("cascade"),
     unique("api_keys_key_unique").on(table.keyHash),
   ],
-);
+).enableRLS();
 
 // Relations
 // OAuth Applications
@@ -3128,14 +2568,8 @@ export const oauthApplications = pgTable(
       foreignColumns: [users.id],
       name: "oauth_applications_created_by_fkey",
     }).onDelete("cascade"),
-    pgPolicy("OAuth applications can be managed by team members", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
   ],
-);
+).enableRLS();
 
 // OAuth Authorization Codes
 export const oauthAuthorizationCodes = pgTable(
@@ -3188,7 +2622,7 @@ export const oauthAuthorizationCodes = pgTable(
       name: "oauth_authorization_codes_team_id_fkey",
     }).onDelete("cascade"),
   ],
-);
+).enableRLS();
 
 // OAuth Access Tokens
 export const oauthAccessTokens = pgTable(
@@ -3252,7 +2686,7 @@ export const oauthAccessTokens = pgTable(
       name: "oauth_access_tokens_team_id_fkey",
     }).onDelete("cascade"),
   ],
-);
+).enableRLS();
 
 export const transactionsRelations = relations(
   transactions,
@@ -3848,8 +3282,14 @@ export const activities = pgTable(
       foreignColumns: [users.id],
       name: "activities_user_id_fkey",
     }).onDelete("set null"),
+    pgPolicy("Authenticated users can read their activities", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`user_id = (select auth.uid()) AND private.is_team_member(team_id)`,
+    }),
   ],
-);
+).enableRLS();
 
 export const notificationSettings = pgTable(
   "notification_settings",
@@ -3889,14 +3329,8 @@ export const notificationSettings = pgTable(
       foreignColumns: [teams.id],
       name: "notification_settings_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Users can manage their own notification settings", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-      using: sql`(user_id = auth.uid())`,
-    }),
   ],
-);
+).enableRLS();
 
 /**
  * Accounting Sync Records
@@ -3955,24 +3389,8 @@ export const accountingSyncRecords = pgTable(
       foreignColumns: [teams.id],
       name: "accounting_sync_records_team_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("Team members can view their sync records", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
-    pgPolicy("Team members can insert sync records", {
-      as: "permissive",
-      for: "insert",
-      to: ["public"],
-      withCheck: sql`(team_id IN ( SELECT private.get_teams_for_authenticated_user() AS get_teams_for_authenticated_user))`,
-    }),
-    pgPolicy("Team members can update sync records", {
-      as: "permissive",
-      for: "update",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const accountingSyncRecordsRelations = relations(
   accountingSyncRecords,
@@ -4153,13 +3571,8 @@ export const insights = pgTable(
       table.periodType,
       table.generatedAt.desc(),
     ),
-    pgPolicy("Team members can view their insights", {
-      as: "permissive",
-      for: "select",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const insightsRelations = relations(insights, ({ one, many }) => ({
   team: one(teams, {
@@ -4192,13 +3605,8 @@ export const insightUserStatus = pgTable(
     primaryKey({ columns: [table.insightId, table.userId] }),
     index("insight_user_status_user_idx").on(table.userId),
     index("insight_user_status_insight_idx").on(table.insightId),
-    pgPolicy("Users can manage their own insight status", {
-      as: "permissive",
-      for: "all",
-      to: ["public"],
-    }),
   ],
-);
+).enableRLS();
 
 export const insightUserStatusRelations = relations(
   insightUserStatus,

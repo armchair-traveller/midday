@@ -73,6 +73,7 @@ export async function deleteInboxAccount(
 
 export type UpdateInboxAccountParams = {
   id: string;
+  teamId?: string;
   refreshToken?: string;
   accessToken?: string;
   expiryDate?: string;
@@ -97,7 +98,14 @@ export async function updateInboxAccount(
       status: params.status as any,
       errorMessage: params.errorMessage,
     })
-    .where(eq(inboxAccounts.id, params.id));
+    .where(
+      params.teamId
+        ? and(
+            eq(inboxAccounts.id, params.id),
+            eq(inboxAccounts.teamId, params.teamId),
+          )
+        : eq(inboxAccounts.id, params.id),
+    );
 }
 
 export type UpsertInboxAccountParams = {
@@ -129,6 +137,7 @@ export async function upsertInboxAccount(
     })
     .onConflictDoUpdate({
       target: inboxAccounts.externalId,
+      setWhere: eq(inboxAccounts.teamId, params.teamId),
       set: {
         accessToken: params.accessToken,
         refreshToken: params.refreshToken,
@@ -144,11 +153,16 @@ export async function upsertInboxAccount(
       external_id: inboxAccounts.externalId,
     });
 
+  if (!result) {
+    throw new Error("Inbox account is already connected to another team");
+  }
+
   return result;
 }
 
 type GetInboxAccountInfoParams = {
   id: string;
+  teamId: string;
 };
 
 export async function getInboxAccountInfo(
@@ -163,7 +177,12 @@ export async function getInboxAccountInfo(
       lastAccessed: inboxAccounts.lastAccessed,
     })
     .from(inboxAccounts)
-    .where(eq(inboxAccounts.id, params.id))
+    .where(
+      and(
+        eq(inboxAccounts.id, params.id),
+        eq(inboxAccounts.teamId, params.teamId),
+      ),
+    )
     .limit(1);
 
   return result;

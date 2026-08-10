@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { getUserInvites } from "@midday/db/queries";
+import { verifyFileKey } from "@midday/encryption";
 import { createCallerFactory } from "../../trpc/init";
 import { userRouter } from "../../trpc/routers/user";
 import { createTestContext } from "../helpers/test-context";
@@ -30,6 +31,22 @@ describe("tRPC: user.me", () => {
         team: null,
       }),
     );
+    mocks.getTeamById.mockReset();
+    mocks.getTeamById.mockImplementation((_db, teamId) =>
+      Promise.resolve({
+        id: teamId,
+        name: "Test Team",
+        logoUrl: null,
+        email: null,
+        plan: "trial",
+        subscriptionStatus: null,
+        inboxId: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        countryCode: "US",
+        canceledAt: null,
+        baseCurrency: "USD",
+      }),
+    );
   });
 
   test("returns current user with team context", async () => {
@@ -53,6 +70,95 @@ describe("tRPC: user.me", () => {
       expect.anything(),
       "test-user-id",
     );
+  });
+
+  test("uses the primary-authorized team when replica user metadata lags", async () => {
+    const liveTeamId = "live-team-id";
+    const staleTeamId = "stale-team-id";
+    const primaryFindFirst = () =>
+      Promise.resolve({
+        id: "test-user-id",
+        teamId: liveTeamId,
+        email: "test@example.com",
+        usersOnTeams: [
+          { id: "membership-1", teamId: liveTeamId, role: "owner" },
+        ],
+      });
+    const primaryDb = {
+      query: { users: { findFirst: primaryFindFirst } },
+    };
+    const replicaDb = {
+      query: {
+        users: {
+          findFirst: () =>
+            Promise.resolve({
+              id: "test-user-id",
+              teamId: staleTeamId,
+              email: "test@example.com",
+              usersOnTeams: [
+                { id: "membership-2", teamId: staleTeamId, role: "owner" },
+              ],
+            }),
+        },
+      },
+      usePrimaryOnly: () => primaryDb,
+    };
+
+    mocks.getUserById.mockImplementation((database) =>
+      Promise.resolve({
+        id: "test-user-id",
+        email: "test@example.com",
+        fullName: "Test User",
+        teamId: database === primaryDb ? staleTeamId : "replica-team-id",
+        avatarUrl: null,
+        locale: null,
+        timeFormat: null,
+        dateFormat: null,
+        weekStartsOnMonday: null,
+        timezone: null,
+        timezoneAutoSync: null,
+        team: {
+          id: staleTeamId,
+          name: "Stale Team",
+        },
+      }),
+    );
+    mocks.getTeamById.mockImplementation((database, teamId) =>
+      Promise.resolve({
+        id: teamId,
+        name: database === primaryDb ? "Live Team" : "Replica Team",
+        logoUrl: null,
+        email: null,
+        plan: "pro",
+        subscriptionStatus: "active",
+        inboxId: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        countryCode: "SE",
+        canceledAt: null,
+        baseCurrency: "SEK",
+      }),
+    );
+
+    const caller = createCaller({
+      ...createTestContext(),
+      db: replicaDb,
+    });
+    const result = await caller.me();
+
+    expect(mocks.getUserById).toHaveBeenCalledWith(primaryDb, "test-user-id");
+    expect(mocks.getTeamById).toHaveBeenCalledWith(primaryDb, liveTeamId);
+    expect(result).toMatchObject({
+      teamId: liveTeamId,
+      team: {
+        id: liveTeamId,
+        name: "Live Team",
+        baseCurrency: "SEK",
+      },
+    });
+    expect(await verifyFileKey(result!.fileKey!)).toEqual({
+      teamId: liveTeamId,
+      userId: "test-user-id",
+    });
   });
 
   test("returns undefined when user is not found", async () => {

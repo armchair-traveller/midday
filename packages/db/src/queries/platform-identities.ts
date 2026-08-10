@@ -1,11 +1,11 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, sql } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
 import type { Database } from "../client";
 import {
   PlatformIdentityAlreadyLinkedToAnotherTeamError,
   PlatformIdentityAlreadyLinkedToAnotherUserError,
 } from "../errors";
-import { platformIdentities, platformLinkTokens } from "../schema";
+import { platformIdentities, platformLinkTokens, usersOnTeam } from "../schema";
 
 export type PlatformProvider = "slack" | "telegram" | "whatsapp" | "sendblue";
 
@@ -281,6 +281,18 @@ export async function consumePlatformLinkToken(
         eq(platformLinkTokens.code, params.code),
         isNull(platformLinkTokens.usedAt),
         gt(platformLinkTokens.expiresAt, sql`now()`),
+        exists(
+          db
+            .select({ id: usersOnTeam.id })
+            .from(usersOnTeam)
+            .where(
+              and(
+                eq(usersOnTeam.teamId, platformLinkTokens.teamId),
+                eq(usersOnTeam.userId, platformLinkTokens.userId),
+                eq(usersOnTeam.role, "owner"),
+              ),
+            ),
+        ),
       ),
     )
     .returning();

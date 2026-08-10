@@ -13,6 +13,7 @@ import {
   transactionCategories,
   transactions,
   users,
+  usersOnTeam,
 } from "../../schema";
 
 // Runway seed dates are relative to SEED_REFERENCE_DATE so they always
@@ -117,20 +118,27 @@ async function seedUsers(db: Database): Promise<void> {
 }
 
 async function seedTeams(db: Database): Promise<void> {
-  await db.insert(teams).values([
-    {
-      id: TEAM_USD_ID,
-      name: "Test Co USD",
-      baseCurrency: "USD",
-      inboxId: "test-usd-inbox",
-    },
-    {
-      id: TEAM_EUR_ID,
-      name: "Test Co EUR",
-      baseCurrency: "EUR",
-      inboxId: "test-eur-inbox",
-    },
-  ]);
+  await db.transaction(async (tx) => {
+    await tx.insert(teams).values([
+      {
+        id: TEAM_USD_ID,
+        name: "Test Co USD",
+        baseCurrency: "USD",
+        inboxId: "test-usd-inbox",
+      },
+      {
+        id: TEAM_EUR_ID,
+        name: "Test Co EUR",
+        baseCurrency: "EUR",
+        inboxId: "test-eur-inbox",
+      },
+    ]);
+
+    await tx.insert(usersOnTeam).values([
+      { userId: TEST_USER_ID, teamId: TEAM_USD_ID, role: "owner" },
+      { userId: TEST_USER_ID, teamId: TEAM_EUR_ID, role: "owner" },
+    ]);
+  });
 }
 
 async function seedCategories(db: Database): Promise<void> {

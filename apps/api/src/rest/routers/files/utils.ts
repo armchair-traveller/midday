@@ -1,6 +1,4 @@
-import { teamCache } from "@midday/cache/team-cache";
-import type { Database } from "@midday/db/client";
-import { hasTeamAccess } from "@midday/db/queries";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { HTTPException } from "hono/http-exception";
 
 /**
@@ -17,7 +15,6 @@ export function normalizeAndValidatePath(filePath: string): {
     ? filePath.substring("vault/".length)
     : filePath;
 
-  // Extract teamId from path and validate
   const pathParts = normalizedPath.split("/");
   const pathTeamId = pathParts[0];
   const uuidRegex =
@@ -30,36 +27,19 @@ export function normalizeAndValidatePath(filePath: string): {
     });
   }
 
+  try {
+    validateStoragePath(pathParts, pathTeamId);
+  } catch {
+    throw new HTTPException(400, {
+      message: "Invalid or unsafe file path.",
+    });
+  }
+
   return {
-    normalizedPath,
+    normalizedPath: pathParts.join("/"),
     pathTeamId,
     pathArray: pathParts,
   };
-}
-
-/**
- * Validate user has access to team using cache
- * Uses team cache for fast lookups, falls back to efficient DB query on cache miss
- */
-export async function validateTeamAccess(
-  db: Database,
-  userId: string,
-  teamId: string,
-): Promise<void> {
-  const cacheKey = `user:${userId}:team:${teamId}`;
-  let hasAccess = await teamCache.get(cacheKey);
-
-  if (hasAccess === undefined) {
-    // Cache miss - use efficient hasTeamAccess query (direct join, no user lookup)
-    hasAccess = await hasTeamAccess(db, teamId, userId);
-    await teamCache.set(cacheKey, hasAccess);
-  }
-
-  if (!hasAccess) {
-    throw new HTTPException(403, {
-      message: "Access denied. File does not belong to your team.",
-    });
-  }
 }
 
 /**
@@ -85,4 +65,19 @@ export function getContentTypeFromFilename(filename: string): string {
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   };
   return contentTypes[ext || ""] || "application/octet-stream";
+}
+
+/**
+ * File-key authorization is revalidated on every request. Protected file
+ * responses therefore cannot be stored in shared or browser caches after a
+ * user's membership is revoked.
+ */
+export function getProtectedFileHeaders(
+  contentType: string,
+): Record<string, string> {
+  return {
+    "Content-Type": contentType,
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Cache-Control": "private, no-store, max-age=0",
+  };
 }

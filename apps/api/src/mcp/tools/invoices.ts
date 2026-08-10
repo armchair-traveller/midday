@@ -818,7 +818,7 @@ export const registerInvoiceTools: RegisterTools = (server, ctx) => {
 
           await triggerJob(
             "send-invoice-reminder",
-            { invoiceId: id },
+            { invoiceId: id, teamId },
             "invoices",
           );
 
@@ -1151,7 +1151,7 @@ export const registerInvoiceTools: RegisterTools = (server, ctx) => {
 
             await triggerJob(
               "generate-invoice",
-              { invoiceId: result.id, deliveryType: delivery },
+              { invoiceId: result.id, teamId, deliveryType: delivery },
               "invoices",
             );
           }
@@ -1613,7 +1613,7 @@ export const registerInvoiceTools: RegisterTools = (server, ctx) => {
 
           await triggerJob(
             "generate-invoice",
-            { invoiceId: id, deliveryType: "create_and_send" },
+            { invoiceId: id, teamId, deliveryType: "create_and_send" },
             "invoices",
           );
 

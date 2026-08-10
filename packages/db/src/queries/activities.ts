@@ -47,11 +47,18 @@ export async function updateActivityStatus(
   activityId: string,
   status: (typeof activityStatusEnum.enumValues)[number],
   teamId: string,
+  userId: string,
 ) {
   const [result] = await db
     .update(activities)
     .set({ status })
-    .where(and(eq(activities.id, activityId), eq(activities.teamId, teamId)))
+    .where(
+      and(
+        eq(activities.id, activityId),
+        eq(activities.teamId, teamId),
+        eq(activities.userId, userId),
+      ),
+    )
     .returning();
 
   return result;

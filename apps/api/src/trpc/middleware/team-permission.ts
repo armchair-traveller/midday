@@ -1,7 +1,5 @@
 import type { Session } from "@api/utils/auth";
-import { withRetryOnPrimary } from "@api/utils/db-retry";
-import { teamCache } from "@midday/cache/team-cache";
-import type { Database } from "@midday/db/client";
+import { type Database, getPrimaryDb } from "@midday/db/client";
 import { createLoggerWithContext } from "@midday/logger";
 import { TRPCError } from "@trpc/server";
 
@@ -11,9 +9,10 @@ const teamPermissionLogger = createLoggerWithContext("trpc:team-permission");
 
 type TeamResolution = {
   teamId: string | null;
+  teamRole: TeamRole | null;
 };
 
-const resolveCache = new WeakMap<object, Promise<TeamResolution>>();
+export type TeamRole = "owner" | "member";
 
 async function resolveTeamPermission(
   session: Session | undefined | null,
@@ -39,23 +38,18 @@ async function resolveTeamPermission(
   }
 
   const dbStart = DEBUG_PERF ? performance.now() : 0;
-  const result = await withRetryOnPrimary(
-    db,
-    async (db) => {
-      return await db.query.users.findFirst({
-        with: {
-          usersOnTeams: {
-            columns: {
-              id: true,
-              teamId: true,
-            },
-          },
+  const result = await getPrimaryDb(db).query.users.findFirst({
+    with: {
+      usersOnTeams: {
+        columns: {
+          id: true,
+          role: true,
+          teamId: true,
         },
-        where: (users, { eq }) => eq(users.id, userId),
-      });
+      },
     },
-    { retryOnNull: true },
-  );
+    where: (users, { eq }) => eq(users.id, userId),
+  });
   const dbMs = DEBUG_PERF ? performance.now() - dbStart : 0;
 
   if (!result) {
@@ -72,31 +66,18 @@ async function resolveTeamPermission(
   }
 
   const teamId = result.teamId;
-
-  let cacheHit: boolean | null = null;
-  const cacheStart = DEBUG_PERF ? performance.now() : 0;
+  let teamRole: TeamRole | null = null;
 
   if (teamId !== null) {
-    const cacheKey = `user:${userId}:team:${teamId}`;
-    let hasAccess = await teamCache.get(cacheKey);
+    const membership = result.usersOnTeams.find(
+      (membership) => membership.teamId === teamId,
+    );
 
-    if (hasAccess === undefined) {
-      cacheHit = false;
-      hasAccess = result.usersOnTeams.some(
-        (membership) => membership.teamId === teamId,
-      );
-
-      await teamCache.set(cacheKey, hasAccess);
-    } else {
-      cacheHit = true;
-    }
-
-    if (!hasAccess) {
+    if (!membership?.role) {
       teamPermissionLogger.warn("permission denied: user has no team access", {
         procedurePath,
         userId,
         teamId,
-        cacheHit,
         requestId,
         cfRay,
       });
@@ -105,60 +86,54 @@ async function resolveTeamPermission(
         message: "No permission to access this team",
       });
     }
-  }
 
-  const cacheMs = DEBUG_PERF ? performance.now() - cacheStart : 0;
+    teamRole = membership.role;
+  }
 
   if (DEBUG_PERF) {
     perfLogger.info("teamPermission", {
       totalMs: +(performance.now() - resolveStart).toFixed(2),
       dbQueryMs: +dbMs.toFixed(2),
-      cacheMs: +cacheMs.toFixed(2),
-      cacheHit,
       teamId,
+      teamRole,
     });
   }
 
-  return { teamId };
+  return { teamId, teamRole };
 }
 
-export const withTeamPermission = async <TReturn>(opts: {
-  ctx: {
+export const withTeamPermission = async <
+  TContext extends {
     session?: Session | null;
     db: Database;
     requestId?: string;
     cfRay?: string;
-  };
+  },
+  TReturn,
+>(opts: {
+  ctx: TContext;
   procedurePath?: string;
   next: (opts: {
-    ctx: {
-      session?: Session | null;
-      db: Database;
+    ctx: TContext & {
       teamId: string | null;
+      teamRole: TeamRole | null;
     };
   }) => Promise<TReturn>;
 }) => {
   const { ctx, next } = opts;
-
-  let resolution = resolveCache.get(ctx);
-  if (!resolution) {
-    resolution = resolveTeamPermission(
-      ctx.session,
-      ctx.db,
-      opts.procedurePath,
-      ctx.requestId,
-      ctx.cfRay,
-    );
-    resolveCache.set(ctx, resolution);
-  }
-
-  const { teamId } = await resolution;
+  const { teamId, teamRole } = await resolveTeamPermission(
+    ctx.session,
+    ctx.db,
+    opts.procedurePath,
+    ctx.requestId,
+    ctx.cfRay,
+  );
 
   return next({
     ctx: {
-      session: ctx.session,
+      ...ctx,
       teamId,
-      db: ctx.db,
+      teamRole,
     },
   });
 };

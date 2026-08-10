@@ -1,5 +1,10 @@
-import { protectedMiddleware, publicMiddleware } from "@api/rest/middleware";
+import {
+  ownerMiddleware,
+  protectedMiddleware,
+  publicMiddleware,
+} from "@api/rest/middleware";
 import type { Context } from "@api/rest/types";
+import { requireTeamOwner } from "@api/rest/utils/team-authorization";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   getInvoiceById,
@@ -24,7 +29,10 @@ interface InvoicePaymentOAuthState {
   teamId: string;
   userId: string;
   source: "invoice-settings";
+  issuedAt: number;
 }
+
+const OAUTH_STATE_MAX_AGE_MS = 15 * 60 * 1000;
 
 function isValidOAuthState(
   parsed: unknown,
@@ -34,7 +42,10 @@ function isValidOAuthState(
     parsed !== null &&
     typeof (parsed as Record<string, unknown>).teamId === "string" &&
     typeof (parsed as Record<string, unknown>).userId === "string" &&
-    (parsed as Record<string, unknown>).source === "invoice-settings"
+    (parsed as Record<string, unknown>).source === "invoice-settings" &&
+    typeof (parsed as Record<string, unknown>).issuedAt === "number" &&
+    Date.now() - ((parsed as Record<string, unknown>).issuedAt as number) <=
+      OAUTH_STATE_MAX_AGE_MS
   );
 }
 
@@ -46,7 +57,7 @@ const connectStripeResponseSchema = z.object({
   url: z.string().url(),
 });
 
-app.use("/connect-stripe", ...protectedMiddleware);
+app.use("/connect-stripe", ...ownerMiddleware);
 
 app.openapi(
   createRoute({
@@ -97,6 +108,7 @@ app.openapi(
       teamId: session.teamId,
       userId: session.user.id,
       source: "invoice-settings",
+      issuedAt: Date.now(),
     });
 
     const _dashboardUrl =
@@ -206,6 +218,8 @@ app.openapi(
       });
     }
 
+    await requireTeamOwner(db, parsedState.teamId, parsedState.userId);
+
     try {
       const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -265,7 +279,7 @@ app.openapi(
 // Disconnect Stripe Endpoint
 // ============================================================================
 
-app.use("/disconnect-stripe", ...protectedMiddleware);
+app.use("/disconnect-stripe", ...ownerMiddleware);
 
 app.openapi(
   createRoute({

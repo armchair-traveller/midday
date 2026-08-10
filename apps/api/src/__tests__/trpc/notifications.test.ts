@@ -72,6 +72,7 @@ describe("tRPC: notifications.updateStatus", () => {
       ACTIVITY_ID,
       "read",
       "test-team-id",
+      "test-user-id",
     );
   });
 

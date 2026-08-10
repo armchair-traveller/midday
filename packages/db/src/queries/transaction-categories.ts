@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import type { Database } from "../client";
+import { type Database, getPrimaryDb } from "../client";
 import { transactionCategories } from "../schema";
 import { generateCategoryEmbedding } from "../utils/embeddings";
 import { createActivity } from "./activities";
@@ -181,8 +181,26 @@ export const createTransactionCategory = async (
     taxReportingCode,
     parentId,
   } = params;
+  const primaryDb = getPrimaryDb(db);
 
-  const [result] = await db
+  if (parentId) {
+    const [parent] = await primaryDb
+      .select({ id: transactionCategories.id })
+      .from(transactionCategories)
+      .where(
+        and(
+          eq(transactionCategories.id, parentId),
+          eq(transactionCategories.teamId, teamId),
+        ),
+      )
+      .limit(1);
+
+    if (!parent) {
+      throw new Error("Parent category does not belong to this team");
+    }
+  }
+
+  const [result] = await primaryDb
     .insert(transactionCategories)
     .values({
       teamId,
@@ -198,7 +216,7 @@ export const createTransactionCategory = async (
 
   // Create activity for transaction category creation
   if (result) {
-    createActivity(db, {
+    await createActivity(primaryDb, {
       teamId,
       userId,
       type: "transaction_category_created",
@@ -217,7 +235,7 @@ export const createTransactionCategory = async (
     });
 
     // Generate embedding for the new category (async, don't block the response)
-    generateCategoryEmbedding(db, {
+    generateCategoryEmbedding(primaryDb, {
       name: result.name,
       system: false, // User-created category
     }).catch((error) => {
@@ -248,10 +266,32 @@ export const updateTransactionCategory = async (
   params: UpdateTransactionCategoryParams,
 ) => {
   const { id, teamId, ...updates } = params;
+  const primaryDb = getPrimaryDb(db);
+
+  if (updates.parentId === id) {
+    throw new Error("A category cannot be its own parent");
+  }
+
+  if (updates.parentId) {
+    const [parent] = await primaryDb
+      .select({ id: transactionCategories.id })
+      .from(transactionCategories)
+      .where(
+        and(
+          eq(transactionCategories.id, updates.parentId),
+          eq(transactionCategories.teamId, teamId),
+        ),
+      )
+      .limit(1);
+
+    if (!parent) {
+      throw new Error("Parent category does not belong to this team");
+    }
+  }
 
   // If parentId is being changed, check if the category has children
   if (updates.parentId !== undefined) {
-    const childrenCount = await db
+    const childrenCount = await primaryDb
       .select({ count: sql<number>`count(*)` })
       .from(transactionCategories)
       .where(
@@ -269,7 +309,7 @@ export const updateTransactionCategory = async (
   // If name is being updated, get the current category first
   let oldName: string | undefined;
   if (updates.name) {
-    const [currentCategory] = await db
+    const [currentCategory] = await primaryDb
       .select({ name: transactionCategories.name })
       .from(transactionCategories)
       .where(
@@ -283,7 +323,7 @@ export const updateTransactionCategory = async (
     oldName = currentCategory?.name;
   }
 
-  const [result] = await db
+  const [result] = await primaryDb
     .update(transactionCategories)
     .set(updates)
     .where(
@@ -296,7 +336,7 @@ export const updateTransactionCategory = async (
 
   // If the name was updated, regenerate the embedding
   if (result && updates.name && oldName && updates.name !== oldName) {
-    generateCategoryEmbedding(db, {
+    generateCategoryEmbedding(primaryDb, {
       name: updates.name,
       system: result.system || false,
     }).catch((error) => {

@@ -500,6 +500,7 @@ app.openapi(
         "generate-invoice",
         {
           invoiceId: result.id,
+          teamId,
           deliveryType: input.deliveryType,
         },
         "invoices",
@@ -530,6 +531,7 @@ app.openapi(
         "schedule-invoice",
         {
           invoiceId: result.id,
+          teamId,
         },
         "invoices",
         {

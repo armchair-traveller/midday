@@ -5,7 +5,7 @@ import {
   getBankConnectionsSchema,
   reconnectBankConnectionSchema,
 } from "@api/schemas/bank-connections";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { createTRPCRouter, ownerProcedure } from "@api/trpc/init";
 
 import {
   addProviderAccounts,
@@ -22,7 +22,7 @@ import { tasks } from "@trigger.dev/sdk";
 import { TRPCError } from "@trpc/server";
 
 export const bankConnectionsRouter = createTRPCRouter({
-  get: protectedProcedure
+  get: ownerProcedure
     .input(getBankConnectionsSchema)
     .query(async ({ ctx: { db, teamId }, input }) => {
       return getBankConnections(db, {
@@ -31,7 +31,7 @@ export const bankConnectionsRouter = createTRPCRouter({
       });
     }),
 
-  create: protectedProcedure
+  create: ownerProcedure
     .input(createBankConnectionSchema)
     .mutation(async ({ input, ctx: { db, teamId, session } }) => {
       const data = await createBankConnection(db, {
@@ -55,7 +55,7 @@ export const bankConnectionsRouter = createTRPCRouter({
       return event;
     }),
 
-  delete: protectedProcedure
+  delete: ownerProcedure
     .input(deleteBankConnectionSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       const data = await deleteBankConnection(db, {
@@ -76,7 +76,7 @@ export const bankConnectionsRouter = createTRPCRouter({
       return data;
     }),
 
-  addAccounts: protectedProcedure
+  addAccounts: ownerProcedure
     .input(addProviderAccountsSchema)
     .mutation(async ({ input, ctx: { db, teamId, session } }) => {
       const result = await addProviderAccounts(db, {
@@ -89,11 +89,12 @@ export const bankConnectionsRouter = createTRPCRouter({
       return result;
     }),
 
-  reconnect: protectedProcedure
+  reconnect: ownerProcedure
     .input(reconnectBankConnectionSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       const result = await reconnectBankConnection(db, {
         referenceId: input.referenceId,
+        connectionId: input.connectionId,
         newReferenceId: input.newReferenceId,
         expiresAt: input.expiresAt,
         teamId: teamId!,

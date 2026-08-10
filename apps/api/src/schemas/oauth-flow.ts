@@ -1,3 +1,4 @@
+import { oauthRedirectUriSchema } from "@api/utils/oauth-redirect-uri";
 import { SCOPES } from "@api/utils/scopes";
 import { z } from "@hono/zod-openapi";
 
@@ -11,7 +12,7 @@ export const oauthAuthorizationRequestSchema = z.object({
     description: "Client ID of the OAuth application",
     example: "mid_client_abcdef123456789",
   }),
-  redirect_uri: z.string().url().openapi({
+  redirect_uri: oauthRedirectUriSchema.openapi({
     description: "Redirect URI for OAuth callback",
     example: "https://myapp.com/callback",
   }),
@@ -61,7 +62,7 @@ export const oauthTokenRequestSchema = z
       description: "Authorization code received from authorization endpoint",
       example: "mid_authorization_code_abcdef123456789",
     }),
-    redirect_uri: z.string().url().openapi({
+    redirect_uri: oauthRedirectUriSchema.openapi({
       description: "Redirect URI used in authorization request",
       example: "https://myapp.com/callback",
     }),
@@ -198,7 +199,7 @@ export const oauthAuthorizationDecisionSchema = z.object({
     description: "Scopes the user has approved",
     example: ["transactions.read", "invoices.read"],
   }),
-  redirect_uri: z.string().url().openapi({
+  redirect_uri: oauthRedirectUriSchema.openapi({
     description: "Redirect URI for OAuth callback",
     example: "https://myapp.com/callback",
   }),
@@ -271,7 +272,7 @@ export const oauthApplicationInfoSchema = z.object({
     description: "Requested scopes",
     example: ["transactions.read", "invoices.read"],
   }),
-  redirectUri: z.string().url().openapi({
+  redirectUri: oauthRedirectUriSchema.openapi({
     description: "Redirect URI",
     example: "https://myapp.com/callback",
   }),
@@ -292,7 +293,7 @@ export const dcrRequestSchema = z.object({
     example: "ChatGPT",
   }),
   redirect_uris: z
-    .array(z.string().url())
+    .array(oauthRedirectUriSchema)
     .min(1)
     .openapi({
       description: "Array of redirect URIs",
@@ -341,7 +342,7 @@ export const dcrResponseSchema = z.object({
     description: "Human-readable name of the client",
     example: "ChatGPT",
   }),
-  redirect_uris: z.array(z.string().url()).openapi({
+  redirect_uris: z.array(oauthRedirectUriSchema).openapi({
     description: "Registered redirect URIs",
     example: ["https://chatgpt.com/connector/oauth/callback"],
   }),

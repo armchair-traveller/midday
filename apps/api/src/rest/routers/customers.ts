@@ -72,7 +72,7 @@ app.openapi(
         required: true,
         content: {
           "application/json": {
-            schema: upsertCustomerSchema,
+            schema: upsertCustomerSchema.omit({ id: true }),
           },
         },
       },

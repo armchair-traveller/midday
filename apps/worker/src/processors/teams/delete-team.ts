@@ -1,6 +1,9 @@
+import { getPrimaryDb } from "@midday/db/client";
+import { getTeamById } from "@midday/db/queries";
 import { trpc } from "@midday/trpc";
 import type { Job } from "bullmq";
 import type { DeleteTeamPayload } from "../../schemas/teams";
+import { getDb } from "../../utils/db";
 import { BaseProcessor } from "../base";
 
 /**
@@ -28,11 +31,41 @@ export class DeleteTeamProcessor extends BaseProcessor<DeleteTeamPayload> {
       connectionsCount: connections.length,
     });
 
+    // This job is deliberately enqueued before the API deletes the team so a
+    // queue outage cannot strand provider credentials after the database rows
+    // have been removed. The queue may start processing concurrently with the
+    // delete transaction, though, so the primary database is the commit
+    // barrier: external cleanup must not begin while the team still exists.
+    // Throwing keeps the job retryable. If the live owner revalidation rejects
+    // the deletion, every attempt stops here without touching a provider.
+    const team = await getTeamById(getPrimaryDb(getDb()), teamId);
+
+    if (team) {
+      this.logger.info("Team deletion is not committed; deferring cleanup", {
+        jobId: job.id,
+        teamId,
+      });
+      throw new Error("Team deletion is not committed; cleanup deferred");
+    }
+
     // Delete bank connections
-    const connectionsDeleted = await this.deleteBankConnections(
-      teamId,
-      connections,
-    );
+    const { connectionsDeleted, failedConnections } =
+      await this.deleteBankConnections(teamId, connections);
+
+    if (failedConnections.length > 0) {
+      // Preserve only failed work in Redis before throwing so BullMQ retries do
+      // not normally repeat provider deletions that already succeeded. The
+      // provider call and Redis update cannot be atomic, so provider deletion
+      // endpoints must still tolerate a repeated delete after a process crash.
+      await job.updateData({
+        ...job.data,
+        connections: failedConnections,
+      });
+
+      throw new Error(
+        `Failed to delete ${failedConnections.length} bank connection(s); cleanup will retry`,
+      );
+    }
 
     this.logger.info("Team deletion cleanup completed", {
       teamId,
@@ -48,10 +81,13 @@ export class DeleteTeamProcessor extends BaseProcessor<DeleteTeamPayload> {
   private async deleteBankConnections(
     teamId: string,
     connections: DeleteTeamPayload["connections"],
-  ): Promise<number> {
+  ): Promise<{
+    connectionsDeleted: number;
+    failedConnections: DeleteTeamPayload["connections"];
+  }> {
     if (connections.length === 0) {
       this.logger.info("No bank connections to delete", { teamId });
-      return 0;
+      return { connectionsDeleted: 0, failedConnections: [] };
     }
 
     this.logger.info("Deleting bank connections", {
@@ -61,7 +97,7 @@ export class DeleteTeamProcessor extends BaseProcessor<DeleteTeamPayload> {
 
     const deletePromises = connections.map(async (connection) => {
       if (!connection.referenceId) {
-        return false;
+        return { connection, deleted: false, failed: false };
       }
 
       try {
@@ -74,7 +110,7 @@ export class DeleteTeamProcessor extends BaseProcessor<DeleteTeamPayload> {
             | "enablebanking",
           accessToken: connection.accessToken ?? undefined,
         });
-        return true;
+        return { connection, deleted: true, failed: false };
       } catch (error) {
         this.logger.warn("Failed to delete connection from provider", {
           teamId,
@@ -82,19 +118,25 @@ export class DeleteTeamProcessor extends BaseProcessor<DeleteTeamPayload> {
           provider: connection.provider,
           error: error instanceof Error ? error.message : "Unknown error",
         });
-        return false;
+        return { connection, deleted: false, failed: true };
       }
     });
 
     const results = await Promise.all(deletePromises);
-    const deletedCount = results.filter(Boolean).length;
+    const connectionsDeleted = results.filter(
+      (result) => result.deleted,
+    ).length;
+    const failedConnections = results
+      .filter((result) => result.failed)
+      .map((result) => result.connection);
 
     this.logger.info("Bank connections deletion completed", {
       teamId,
       attempted: connections.length,
-      deleted: deletedCount,
+      deleted: connectionsDeleted,
+      failed: failedConnections.length,
     });
 
-    return deletedCount;
+    return { connectionsDeleted, failedConnections };
   }
 }

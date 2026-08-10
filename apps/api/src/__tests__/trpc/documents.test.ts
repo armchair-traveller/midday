@@ -157,7 +157,7 @@ describe("tRPC: documents.delete", () => {
     mocks.deleteDocument.mockImplementation(() =>
       Promise.resolve({
         id: DOC_ID,
-        pathTokens: ["team", "vault", "file.pdf"],
+        pathTokens: ["test-team-id", "vault", "file.pdf"],
       }),
     );
   });
@@ -166,7 +166,7 @@ describe("tRPC: documents.delete", () => {
     mocks.deleteDocument.mockImplementation(() =>
       Promise.resolve({
         id: DOC_ID,
-        pathTokens: ["team", "vault", "file.pdf"],
+        pathTokens: ["test-team-id", "vault", "file.pdf"],
       }),
     );
 
@@ -181,7 +181,7 @@ describe("tRPC: documents.delete", () => {
     mocks.deleteDocument.mockImplementation(() =>
       Promise.resolve({
         id: DOC_ID,
-        pathTokens: ["a", "b"],
+        pathTokens: ["test-team-id", "file.pdf"],
       }),
     );
 
@@ -267,7 +267,7 @@ describe("tRPC: documents.signedUrl", () => {
   test("returns signed URL payload for vault path", async () => {
     const caller = createCaller(createTestContext());
     const result = await caller.signedUrl({
-      filePath: "test/doc.pdf",
+      filePath: "test-team-id/doc.pdf",
       expireIn: 3600,
     });
 
@@ -276,10 +276,22 @@ describe("tRPC: documents.signedUrl", () => {
       expect.anything(),
       expect.objectContaining({
         bucket: "vault",
-        path: "test/doc.pdf",
+        path: "test-team-id/doc.pdf",
         expireIn: 3600,
       }),
     );
+  });
+
+  test("rejects a signed URL lifetime longer than one hour", async () => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.signedUrl({
+        filePath: "test-team-id/document.pdf",
+        expireIn: 3601,
+      }),
+    ).rejects.toThrow();
+    expect(mocks.signedUrl).not.toHaveBeenCalled();
   });
 });
 
@@ -296,14 +308,14 @@ describe("tRPC: documents.signedUrls", () => {
 
   test("returns list of signed URL strings for paths", async () => {
     const caller = createCaller(createTestContext());
-    const result = await caller.signedUrls(["test/doc.pdf"]);
+    const result = await caller.signedUrls(["test-team-id/doc.pdf"]);
 
     expect(result).toEqual(["https://example.com/signed-batch"]);
     expect(mocks.signedUrl).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         bucket: "vault",
-        path: "test/doc.pdf",
+        path: "test-team-id/doc.pdf",
         expireIn: 60,
       }),
     );

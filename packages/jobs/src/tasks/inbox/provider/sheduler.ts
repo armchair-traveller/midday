@@ -1,4 +1,5 @@
 import { schedules } from "@trigger.dev/sdk";
+import { decodeInboxSchedulerExternalId } from "./scheduler-payload";
 import { syncInboxAccount } from "./sync-account";
 
 export const inboxSyncScheduler = schedules.task({
@@ -9,8 +10,8 @@ export const inboxSyncScheduler = schedules.task({
       throw new Error("ID is required");
     }
 
-    await syncInboxAccount.trigger({
-      id: payload.externalId,
-    });
+    await syncInboxAccount.trigger(
+      decodeInboxSchedulerExternalId(payload.externalId),
+    );
   },
 });

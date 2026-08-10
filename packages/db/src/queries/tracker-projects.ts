@@ -1,7 +1,7 @@
 import { buildSearchQuery } from "@midday/db/utils/search-query";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm/sql/sql";
-import type { Database } from "../client";
+import { type Database, getPrimaryDb } from "../client";
 import {
   customers,
   tags,
@@ -71,6 +71,7 @@ export async function getTrackerProjects(
       sql`EXISTS (
           SELECT 1 FROM ${trackerProjectTags}
           WHERE ${trackerProjectTags.trackerProjectId} = ${trackerProjects.id}
+          AND ${trackerProjectTags.teamId} = ${trackerProjects.teamId}
           AND ${trackerProjectTags.tagId} IN (${sql.join(tagIds, sql`, `)})
         )`,
     );
@@ -114,7 +115,13 @@ export async function getTrackerProjects(
       },
     })
     .from(trackerProjects)
-    .leftJoin(customers, eq(trackerProjects.customerId, customers.id))
+    .leftJoin(
+      customers,
+      and(
+        eq(trackerProjects.customerId, customers.id),
+        eq(customers.teamId, trackerProjects.teamId),
+      ),
+    )
     .leftJoin(teams, eq(trackerProjects.teamId, teams.id))
     .where(and(...whereConditions));
 
@@ -139,6 +146,7 @@ export async function getTrackerProjects(
           SELECT COUNT(DISTINCT te.assigned_id)
           FROM public.tracker_entries te
           WHERE te.project_id = ${trackerProjects.id}
+            AND te.team_id = ${trackerProjects.teamId}
         )`;
       isAscending
         ? query.orderBy(asc(assignedUsersCountSQL))
@@ -153,6 +161,7 @@ export async function getTrackerProjects(
         SELECT COUNT(*)
         FROM tracker_project_tags
         WHERE tracker_project_id = ${trackerProjects.id}
+          AND team_id = ${trackerProjects.teamId}
       )`;
       isAscending
         ? query.orderBy(asc(tagCountSQL))
@@ -190,8 +199,19 @@ export async function getTrackerProjects(
             tagName: tags.name,
           })
           .from(trackerProjectTags)
-          .leftJoin(tags, eq(trackerProjectTags.tagId, tags.id))
-          .where(inArray(trackerProjectTags.trackerProjectId, projectIds))
+          .leftJoin(
+            tags,
+            and(
+              eq(trackerProjectTags.tagId, tags.id),
+              eq(tags.teamId, trackerProjectTags.teamId),
+            ),
+          )
+          .where(
+            and(
+              inArray(trackerProjectTags.trackerProjectId, projectIds),
+              eq(trackerProjectTags.teamId, teamId),
+            ),
+          )
       : [];
 
   // Get assigned users for each project using PostgreSQL function
@@ -203,7 +223,8 @@ export async function getTrackerProjects(
       ? await db.executeOnReplica(
           sql`SELECT id as project_id, get_assigned_users_for_project(tracker_projects) as users
               FROM tracker_projects
-              WHERE id IN (${sql.join(projectIds, sql`, `)})`,
+              WHERE id IN (${sql.join(projectIds, sql`, `)})
+                AND team_id = ${teamId}`,
         )
       : [];
 
@@ -283,9 +304,48 @@ export async function upsertTrackerProject(
   params: UpsertTrackerProjectParams,
 ) {
   const { tags: projectTags, teamId, userId, ...projectData } = params;
+  const primaryDb = getPrimaryDb(db);
+  const requestedTagIds = [
+    ...new Set((projectTags ?? []).map((tag) => tag.id)),
+  ];
+
+  const [customerRows, tagRows] = await Promise.all([
+    projectData.customerId
+      ? primaryDb
+          .select({ id: customers.id })
+          .from(customers)
+          .where(
+            and(
+              eq(customers.id, projectData.customerId),
+              eq(customers.teamId, teamId),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([{ id: null }]),
+    requestedTagIds.length > 0
+      ? primaryDb
+          .select({ id: tags.id })
+          .from(tags)
+          .where(
+            and(eq(tags.teamId, teamId), inArray(tags.id, requestedTagIds)),
+          )
+      : Promise.resolve([]),
+  ]);
+
+  if (!customerRows[0]) {
+    throw new Error("Customer does not belong to this team");
+  }
+
+  if (tagRows.length !== requestedTagIds.length) {
+    throw new Error("One or more tags do not belong to this team");
+  }
+
+  const uniqueProjectTags = [
+    ...new Map((projectTags ?? []).map((tag) => [tag.id, tag])).values(),
+  ];
 
   // Upsert project using a valid insert type
-  const [result] = await db
+  const [result] = await primaryDb
     .insert(trackerProjects)
     .values({
       ...projectData,
@@ -298,12 +358,11 @@ export async function upsertTrackerProject(
       target: trackerProjects.id,
       set: {
         ...projectData,
-        teamId,
         rate: projectData.rate !== undefined ? projectData.rate : undefined,
         estimate:
           projectData.estimate !== undefined ? projectData.estimate : undefined,
       },
-      where: projectData.id
+      setWhere: projectData.id
         ? and(
             eq(trackerProjects.id, projectData.id),
             eq(trackerProjects.teamId, teamId),
@@ -323,7 +382,7 @@ export async function upsertTrackerProject(
   // Create activity for new tracker projects (not updates)
   // If no id was provided in params, this is a new project
   if (!params.id) {
-    createActivity(db, {
+    await createActivity(primaryDb, {
       teamId,
       userId,
       type: "tracker_project_created",
@@ -345,16 +404,21 @@ export async function upsertTrackerProject(
   // If we have tags to process
   if (projectTags) {
     // Get current tags for the project
-    const currentTags = await db
+    const currentTags = await primaryDb
       .select({ tagId: trackerProjectTags.tagId })
       .from(trackerProjectTags)
-      .where(eq(trackerProjectTags.trackerProjectId, projectId));
+      .where(
+        and(
+          eq(trackerProjectTags.trackerProjectId, projectId),
+          eq(trackerProjectTags.teamId, teamId),
+        ),
+      );
 
     const currentTagIds = new Set(currentTags.map((t) => t.tagId));
-    const inputTagIds = new Set(projectTags.map((t) => t.id));
+    const inputTagIds = new Set(uniqueProjectTags.map((tag) => tag.id));
 
     // Tags to insert (in input but not current)
-    const tagsToInsert = projectTags.filter(
+    const tagsToInsert = uniqueProjectTags.filter(
       (tag) => !currentTagIds.has(tag.id),
     );
 
@@ -365,7 +429,7 @@ export async function upsertTrackerProject(
 
     // Perform inserts
     if (tagsToInsert.length > 0) {
-      await db.insert(trackerProjectTags).values(
+      await primaryDb.insert(trackerProjectTags).values(
         tagsToInsert.map((tag) => ({
           tagId: tag.id,
           trackerProjectId: projectId,
@@ -376,18 +440,19 @@ export async function upsertTrackerProject(
 
     // Perform deletes
     if (tagIdsToDelete.length > 0) {
-      await db
+      await primaryDb
         .delete(trackerProjectTags)
         .where(
           and(
             eq(trackerProjectTags.trackerProjectId, projectId),
+            eq(trackerProjectTags.teamId, teamId),
             inArray(trackerProjectTags.tagId, tagIdsToDelete),
           ),
         );
     }
   }
 
-  return getTrackerProjectById(db, {
+  return getTrackerProjectById(primaryDb, {
     teamId,
     id: projectId,
   });
@@ -435,7 +500,13 @@ export async function getTrackerProjectById(
       },
     })
     .from(trackerProjects)
-    .leftJoin(customers, eq(trackerProjects.customerId, customers.id))
+    .leftJoin(
+      customers,
+      and(
+        eq(trackerProjects.customerId, customers.id),
+        eq(customers.teamId, trackerProjects.teamId),
+      ),
+    )
     .leftJoin(teams, eq(trackerProjects.teamId, teams.id))
     .where(and(eq(trackerProjects.id, id), eq(trackerProjects.teamId, teamId)))
     .limit(1);
@@ -454,8 +525,19 @@ export async function getTrackerProjectById(
         tagName: tags.name,
       })
       .from(trackerProjectTags)
-      .leftJoin(tags, eq(trackerProjectTags.tagId, tags.id))
-      .where(eq(trackerProjectTags.trackerProjectId, id)),
+      .leftJoin(
+        tags,
+        and(
+          eq(trackerProjectTags.tagId, tags.id),
+          eq(tags.teamId, trackerProjectTags.teamId),
+        ),
+      )
+      .where(
+        and(
+          eq(trackerProjectTags.trackerProjectId, id),
+          eq(trackerProjectTags.teamId, teamId),
+        ),
+      ),
     db.executeOnReplica(
       sql`SELECT get_assigned_users_for_project(tracker_projects) as users
           FROM tracker_projects

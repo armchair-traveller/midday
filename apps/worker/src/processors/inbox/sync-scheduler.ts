@@ -14,8 +14,12 @@ import {
 import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
 import { ensureFileExtension } from "@midday/utils";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
-import type { InboxProviderSyncAccountPayload } from "../../schemas/inbox";
+import {
+  type InboxProviderSyncAccountPayload,
+  inboxProviderSyncAccountSchema,
+} from "../../schemas/inbox";
 import { getDb } from "../../utils/db";
 import { processBatch } from "../../utils/process-batch";
 import { BaseProcessor } from "../base";
@@ -28,12 +32,16 @@ const BATCH_SIZE = 5;
  * Receives inbox account ID and syncs attachments from the provider
  */
 export class SyncSchedulerProcessor extends BaseProcessor<InboxProviderSyncAccountPayload> {
+  protected override getPayloadSchema() {
+    return inboxProviderSyncAccountSchema;
+  }
+
   async process(job: Job<InboxProviderSyncAccountPayload>): Promise<{
     accountId: string;
     attachmentsProcessed: number;
     syncedAt: string;
   }> {
-    const { id: inboxAccountId, manualSync = false } = job.data;
+    const { id: inboxAccountId, teamId, manualSync = false } = job.data;
     const supabase = createClient();
     const db = getDb();
 
@@ -42,10 +50,13 @@ export class SyncSchedulerProcessor extends BaseProcessor<InboxProviderSyncAccou
     }
 
     // Get the account info to access provider and teamId
-    const accountRow = await getInboxAccountInfo(db, { id: inboxAccountId });
+    const accountRow = await getInboxAccountInfo(db, {
+      id: inboxAccountId,
+      teamId,
+    });
 
     if (!accountRow) {
-      throw new Error("Account not found");
+      throw new Error("Inbox account not found for team");
     }
 
     const connector = new InboxConnector(accountRow.provider, db);
@@ -203,10 +214,14 @@ export class SyncSchedulerProcessor extends BaseProcessor<InboxProviderSyncAccou
               item.filename,
               item.mimeType,
             );
+            const filePath = validateStoragePath(
+              [accountRow.teamId, "inbox", safeFilename],
+              accountRow.teamId,
+            );
 
             const { data: uploadData } = await supabase.storage
               .from("vault")
-              .upload(`${accountRow.teamId}/inbox/${safeFilename}`, item.data, {
+              .upload(filePath.join("/"), item.data, {
                 contentType: item.mimeType,
                 upsert: true,
               });
@@ -282,6 +297,7 @@ export class SyncSchedulerProcessor extends BaseProcessor<InboxProviderSyncAccou
       // Update account with successful sync - mark as connected and clear errors
       await updateInboxAccount(db, {
         id: inboxAccountId,
+        teamId,
         lastAccessed: new Date().toISOString(),
         status: "connected",
         errorMessage: null,
@@ -314,6 +330,7 @@ export class SyncSchedulerProcessor extends BaseProcessor<InboxProviderSyncAccou
           // Mark as disconnected - user needs to re-authenticate
           await updateInboxAccount(db, {
             id: inboxAccountId,
+            teamId,
             status: "disconnected",
             errorMessage: `Authentication failed (${error.code}): ${error.message}`,
           });

@@ -18,6 +18,7 @@
     "./envs": "./src/envs.ts",
     "./format": "./src/format.ts",
     "./sanitize-redirect": "./src/sanitize-redirect.ts",
+    "./storage-path": "./src/storage-path.ts",
     "./tax": "./src/tax.ts"
   }
 }

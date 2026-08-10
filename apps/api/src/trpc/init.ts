@@ -12,7 +12,10 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import type { Context } from "hono";
 import superjson from "superjson";
 import { withPrimaryReadAfterWrite } from "./middleware/primary-read-after-write";
-import { withTeamPermission } from "./middleware/team-permission";
+import {
+  type TeamRole,
+  withTeamPermission,
+} from "./middleware/team-permission";
 
 const DEBUG_PERF = process.env.DEBUG_PERF === "true";
 const perfLogger = createLoggerWithContext("perf:trpc");
@@ -22,7 +25,8 @@ type TRPCContext = {
   supabase: SupabaseClient;
   db: Database;
   geo: ReturnType<typeof getGeoContext>;
-  teamId?: string;
+  teamId?: string | null;
+  teamRole?: TeamRole | null;
   forcePrimary?: boolean;
   isInternalRequest?: boolean;
   requestId: string;
@@ -126,7 +130,7 @@ export const protectedProcedure = t.procedure
   .use(withTeamPermissionMiddleware)
   .use(withPrimaryDbMiddleware)
   .use(async (opts) => {
-    const { teamId, session } = opts.ctx;
+    const { teamId, teamRole, session } = opts.ctx;
 
     if (!session) {
       throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -135,10 +139,57 @@ export const protectedProcedure = t.procedure
     return opts.next({
       ctx: {
         teamId,
+        teamRole,
         session,
       },
     });
   });
+
+export const ownerProcedure = protectedProcedure.use(async (opts) => {
+  if (opts.ctx.teamRole !== "owner") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Team owner access required",
+    });
+  }
+
+  return opts.next({ ctx: opts.ctx });
+});
+
+const withOwnerOrInternalMiddleware = t.middleware(async (opts) => {
+  if (opts.ctx.isInternalRequest) {
+    return opts.next({ ctx: opts.ctx });
+  }
+
+  return withTeamPermission({
+    ctx: opts.ctx,
+    procedurePath: opts.path,
+    next: async ({ ctx }) => {
+      if (!ctx.session) {
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+
+      if (ctx.teamRole !== "owner") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Team owner access required",
+        });
+      }
+
+      return opts.next({
+        ctx: {
+          ...ctx,
+          session: ctx.session,
+        },
+      });
+    },
+  });
+});
+
+export const ownerOrInternalProcedure = t.procedure
+  .use(withTimingMiddleware)
+  .use(withOwnerOrInternalMiddleware)
+  .use(withPrimaryDbMiddleware);
 
 /**
  * Internal procedure for service-to-service calls ONLY.

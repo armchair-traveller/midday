@@ -56,7 +56,7 @@ bun start
 
 The API uses Upstash multi-region Redis for distributed caching across all server regions:
 
-- **apiKeyCache**: Caches API key lookups (30 min TTL)
+- **apiKeyCache**: Maintains a non-authoritative API key copy (30 min TTL); REST authentication always validates the live primary-database row
 - **userCache**: Caches user data (30 min TTL)
 - **teamCache**: Caches team access permissions (30 min TTL)
 - **teamPermissionsCache**: Caches team permission lookups (30 min TTL)

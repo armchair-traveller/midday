@@ -45,37 +45,43 @@ process.env.STRIPE_SECRET_KEY =
   process.env.STRIPE_SECRET_KEY || "sk_test_mock_secret";
 
 // Create a mock db object for tRPC tests that simulates Drizzle's query interface
-const createMockDb = () => ({
-  query: {
-    users: {
-      findFirst: mock(() =>
-        Promise.resolve({
-          id: "test-user-id",
-          teamId: "test-team-id" as string | null,
-          email: "test@example.com",
-          usersOnTeams: [{ id: "membership-1", teamId: "test-team-id" }],
-        }),
-      ),
-    },
-    invoices: {
-      findMany: mock(() => Promise.resolve([])),
-      findFirst: mock(() => Promise.resolve(null)),
-    },
-  },
-  // Used by invoice-recurring delete/pause (transaction + invoices.findMany)
-  transaction: mock(async (fn: (tx: any) => Promise<unknown>) =>
-    fn({
-      query: {
-        invoices: {
-          findMany: mock(() => Promise.resolve([])),
-        },
+const createMockDb = () => {
+  const database = {
+    query: {
+      users: {
+        findFirst: mock(() =>
+          Promise.resolve({
+            id: "test-user-id",
+            teamId: "test-team-id" as string | null,
+            email: "test@example.com",
+            usersOnTeams: [
+              { id: "membership-1", teamId: "test-team-id", role: "owner" },
+            ],
+          }),
+        ),
       },
-    }),
-  ),
-  // Add usePrimaryOnly for the withReplicas pattern
-  usePrimaryOnly: () => createMockDb(),
-  $primary: undefined,
-});
+      invoices: {
+        findMany: mock(() => Promise.resolve([])),
+        findFirst: mock(() => Promise.resolve(null)),
+      },
+    },
+    // Used by invoice-recurring delete/pause (transaction + invoices.findMany)
+    transaction: mock(async (fn: (tx: any) => Promise<unknown>) =>
+      fn({
+        query: {
+          invoices: {
+            findMany: mock(() => Promise.resolve([])),
+          },
+        },
+      }),
+    ),
+    usePrimaryOnly: () => database,
+    $primary: undefined as unknown,
+  };
+
+  database.$primary = database;
+  return database;
+};
 
 export const mockDb = createMockDb();
 
@@ -273,6 +279,7 @@ export const mocks = {
     }),
   ) as MockFn,
   getInboxByStatus: mock(() => []) as MockFn,
+  getInboxAccountById: mock(() => null) as MockFn,
 
   // API Keys
   getApiKeyByToken: mock(() => null) as MockFn,
@@ -406,6 +413,9 @@ export const mocks = {
   // OAuth applications (team apps list / CRUD used by router)
   getOAuthApplicationsByTeam: mock(() => []) as MockFn,
   getOAuthApplicationById: mock(() => null) as MockFn,
+  getOAuthApplicationByClientId: mock(() => null) as MockFn,
+  claimDCRApplication: mock(() => null) as MockFn,
+  createAuthorizationCode: mock(() => null) as MockFn,
   createOAuthApplication: mock(() =>
     Promise.resolve({
       id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
@@ -423,6 +433,7 @@ export const mocks = {
   regenerateClientSecret: mock(() =>
     Promise.resolve({ clientSecret: "new-secret" }),
   ) as MockFn,
+  updateOAuthApplicationStatus: mock(() => Promise.resolve(null)) as MockFn,
   getUserAuthorizedApplications: mock(() => Promise.resolve([])) as MockFn,
   revokeUserApplicationTokens: mock(() => Promise.resolve()) as MockFn,
   deleteOAuthApplication: mock(() => ({})) as MockFn,
@@ -703,6 +714,11 @@ export const mocks = {
 
   // Apps
   getApps: mock(() => Promise.resolve([])) as MockFn,
+  deleteApp: mock(() => Promise.resolve(null)) as MockFn,
+  disconnectApp: mock(() => Promise.resolve(null)) as MockFn,
+  updateAppSettings: mock(() => Promise.resolve(null)) as MockFn,
+  updateAppSettingsBulk: mock(() => Promise.resolve(null)) as MockFn,
+  removeWhatsAppConnection: mock(() => Promise.resolve(null)) as MockFn,
   createApp: mock(() =>
     Promise.resolve({
       config: {},
@@ -746,7 +762,10 @@ export const mocks = {
 
   // Bank connections
   getBankConnections: mock(() => Promise.resolve([])) as MockFn,
+  createBankConnection: mock(() => Promise.resolve(null)) as MockFn,
   deleteBankConnection: mock(() => Promise.resolve(null)) as MockFn,
+  addProviderAccounts: mock(() => Promise.resolve(null)) as MockFn,
+  reconnectBankConnection: mock(() => Promise.resolve(null)) as MockFn,
 
   // Inbox accounts (tRPC inbox-accounts router)
   getInboxAccounts: mock(() => Promise.resolve([])) as MockFn,
@@ -754,8 +773,29 @@ export const mocks = {
     Promise.resolve({ id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890" }),
   ) as MockFn,
 
-  // Banking (exchange rates — internalProcedure.rates)
+  // Inbox provider calls
+  inboxConnectorConnect: mock(() =>
+    Promise.resolve("https://example.com"),
+  ) as MockFn,
+  inboxConnectorExchangeCodeForAccount: mock(() =>
+    Promise.resolve(null),
+  ) as MockFn,
+
+  // Banking provider calls
   getRates: mock(() => Promise.resolve([])) as MockFn,
+  plaidLinkTokenCreate: mock(() => Promise.resolve({ data: {} })) as MockFn,
+  plaidItemPublicTokenExchange: mock(() =>
+    Promise.resolve({ data: {} }),
+  ) as MockFn,
+  gocardlessBuildLink: mock(() => Promise.resolve({})) as MockFn,
+  gocardlessCreateEndUserAgreement: mock(() => Promise.resolve({})) as MockFn,
+  enableBankingAuthenticate: mock(() =>
+    Promise.resolve({ url: "https://example.com" }),
+  ) as MockFn,
+  enableBankingExchangeCode: mock(() =>
+    Promise.resolve({ session_id: "session", expires_at: "", accounts: [] }),
+  ) as MockFn,
+  providerGetAccounts: mock(() => Promise.resolve([])) as MockFn,
 
   // Transaction attachments / tags
   deleteAttachment: mock(() =>
@@ -776,6 +816,10 @@ export const mocks = {
   // Other commonly used queries
   validateAccessToken: mock(() => null) as MockFn,
   triggerJob: mock(() => ({ id: "job-123" })) as MockFn,
+  triggerTask: mock(() =>
+    Promise.resolve({ id: "evt_trigger_test" }),
+  ) as MockFn,
+  deleteSchedule: mock(() => Promise.resolve()) as MockFn,
   signedUrl: mock(() => ({
     data: { signedUrl: "https://example.com/signed" },
     error: null,
@@ -910,7 +954,7 @@ const dbQueriesMock = new Proxy(
     getInboxByStatus: mocks.getInboxByStatus,
     getInboxSearch: mocks.getInboxSearch,
     getInboxAccounts: mocks.getInboxAccounts,
-    getInboxAccountById: createDefaultMock(),
+    getInboxAccountById: mocks.getInboxAccountById,
     upsertInboxAccount: createDefaultMock(),
     updateInboxAccount: createDefaultMock(),
     deleteInboxAccount: mocks.deleteInboxAccount,
@@ -1077,6 +1121,7 @@ const dbQueriesMock = new Proxy(
     addWhatsAppConnection: mocks.addWhatsAppConnection,
     consumePlatformLinkToken: mocks.consumePlatformLinkToken,
     getApps: mocks.getApps,
+    deleteApp: mocks.deleteApp,
     createApp: mocks.createApp,
     createOrUpdatePlatformIdentity: mocks.createOrUpdatePlatformIdentity,
     createPlatformLinkToken: mocks.createPlatformLinkToken,
@@ -1084,7 +1129,6 @@ const dbQueriesMock = new Proxy(
     getPlatformIdentity: mocks.getPlatformIdentity,
     updatePlatformIdentityMetadata: mocks.updatePlatformIdentityMetadata,
     getAppByAppId: createDefaultMock(),
-    deleteApp: createDefaultMock(),
 
     // Accounting sync
     getAccountingSyncStatus: createDefaultMock(),
@@ -1099,22 +1143,22 @@ const dbQueriesMock = new Proxy(
     deleteTransactionTag: mocks.deleteTransactionTag,
 
     // Apps (mutations on router)
-    disconnectApp: createDefaultMock(),
-    updateAppSettings: createDefaultMock(),
-    updateAppSettingsBulk: createDefaultMock(),
-    removeWhatsAppConnection: createDefaultMock(),
+    disconnectApp: mocks.disconnectApp,
+    updateAppSettings: mocks.updateAppSettings,
+    updateAppSettingsBulk: mocks.updateAppSettingsBulk,
+    removeWhatsAppConnection: mocks.removeWhatsAppConnection,
 
     // Bank connections (mutations on router)
-    addProviderAccounts: createDefaultMock(),
-    createBankConnection: createDefaultMock(),
-    reconnectBankConnection: createDefaultMock(),
+    addProviderAccounts: mocks.addProviderAccounts,
+    createBankConnection: mocks.createBankConnection,
+    reconnectBankConnection: mocks.reconnectBankConnection,
 
     // OAuth applications router (additional @midday/db/queries named imports)
-    claimDCRApplication: createDefaultMock(),
-    createAuthorizationCode: createDefaultMock(),
-    getOAuthApplicationByClientId: createDefaultMock(),
+    claimDCRApplication: mocks.claimDCRApplication,
+    createAuthorizationCode: mocks.createAuthorizationCode,
+    getOAuthApplicationByClientId: mocks.getOAuthApplicationByClientId,
     hasUserEverAuthorizedApp: createDefaultMock(),
-    updateOAuthApplicationstatus: createDefaultMock(),
+    updateOAuthApplicationstatus: mocks.updateOAuthApplicationStatus,
 
     getBillableHours: mocks.getBillableHours,
     getCashBalance: mocks.getCashBalance,
@@ -1215,10 +1259,10 @@ mock.module("@midday/documents/embed", () => ({
 
 mock.module("@trigger.dev/sdk", () => ({
   tasks: {
-    trigger: mock(() => Promise.resolve({ id: "evt_trigger_test" })),
+    trigger: mocks.triggerTask,
   },
   schedules: {
-    del: mock(() => Promise.resolve()),
+    del: mocks.deleteSchedule,
   },
 }));
 
@@ -1359,6 +1403,7 @@ mock.module("@midday/db/client", () => ({
   db: mockDb,
   primaryDb: mockDb,
   connectDb: mock(async () => mockDb),
+  getPrimaryDb: (database: typeof mockDb) => database.usePrimaryOnly(),
 }));
 
 // Mock @midday/cache/team-cache
@@ -1382,6 +1427,13 @@ mock.module("@midday/accounting", () => ({
   parseProviderConfig: mock((v: any) => v),
 }));
 
+mock.module("@midday/inbox/connector", () => ({
+  InboxConnector: class InboxConnector {
+    connect = mocks.inboxConnectorConnect;
+    exchangeCodeForAccount = mocks.inboxConnectorExchangeCodeForAccount;
+  },
+}));
+
 mock.module("@midday/banking", () => ({
   getRates: mocks.getRates,
   getProviderErrorDetails: mock((error: unknown) => ({
@@ -1396,31 +1448,19 @@ mock.module("@midday/banking", () => ({
     }
   },
   PlaidApi: class PlaidApi {
-    linkTokenCreate = mock(() =>
-      Promise.reject(new Error("PlaidApi not mocked")),
-    );
-    itemPublicTokenExchange = mock(() =>
-      Promise.reject(new Error("PlaidApi not mocked")),
-    );
+    linkTokenCreate = mocks.plaidLinkTokenCreate;
+    itemPublicTokenExchange = mocks.plaidItemPublicTokenExchange;
   },
   GoCardLessApi: class GoCardLessApi {
-    buildLink = mock(() =>
-      Promise.reject(new Error("GoCardLessApi not mocked")),
-    );
-    createEndUserAgreement = mock(() =>
-      Promise.reject(new Error("GoCardLessApi not mocked")),
-    );
+    buildLink = mocks.gocardlessBuildLink;
+    createEndUserAgreement = mocks.gocardlessCreateEndUserAgreement;
     getRequisitionByReference = mock(() =>
       Promise.reject(new Error("GoCardLessApi not mocked")),
     );
   },
   EnableBankingApi: class EnableBankingApi {
-    authenticate = mock(() =>
-      Promise.reject(new Error("EnableBankingApi not mocked")),
-    );
-    exchangeCode = mock(() =>
-      Promise.reject(new Error("EnableBankingApi not mocked")),
-    );
+    authenticate = mocks.enableBankingAuthenticate;
+    exchangeCode = mocks.enableBankingExchangeCode;
   },
   Provider: class Provider {
     getConnectionStatus = mock(() =>
@@ -1429,7 +1469,7 @@ mock.module("@midday/banking", () => ({
     deleteConnection = mock(() =>
       Promise.reject(new Error("Provider not mocked")),
     );
-    getAccounts = mock(() => Promise.reject(new Error("Provider not mocked")));
+    getAccounts = mocks.providerGetAccounts;
     getAccountBalance = mock(() =>
       Promise.reject(new Error("Provider not mocked")),
     );

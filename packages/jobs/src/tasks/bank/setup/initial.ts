@@ -32,6 +32,7 @@ export const initialBankSetup = schemaTask({
     // ensuring this parent task also fails and the UI shows the error state
     await syncConnection
       .triggerAndWait({
+        teamId,
         connectionId,
         manualSync: true,
       })
@@ -42,6 +43,7 @@ export const initialBankSetup = schemaTask({
     // For Teller and Plaid we also listen on the webhook to fetch any new transactions
     await syncConnection.trigger(
       {
+        teamId,
         connectionId,
         manualSync: true,
       },

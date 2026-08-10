@@ -311,6 +311,51 @@ describe("tRPC: invoice.create", () => {
   });
 });
 
+describe("tRPC: invoice.remind", () => {
+  beforeEach(() => {
+    mocks.getInvoiceById.mockReset();
+    mocks.triggerJob.mockClear();
+    mocks.updateInvoice.mockClear();
+  });
+
+  test("rejects a foreign invoice before enqueueing a reminder", async () => {
+    mocks.getInvoiceById.mockImplementation(() => Promise.resolve(null));
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.remind({ id: INVOICE_ID, date: "2026-08-09T00:00:00.000Z" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(mocks.getInvoiceById).toHaveBeenCalledWith(expect.anything(), {
+      id: INVOICE_ID,
+      teamId: "test-team-id",
+    });
+    expect(mocks.triggerJob).not.toHaveBeenCalled();
+    expect(mocks.updateInvoice).not.toHaveBeenCalled();
+  });
+
+  test("carries the authorized team into the reminder job", async () => {
+    mocks.getInvoiceById.mockImplementation(() =>
+      Promise.resolve({ id: INVOICE_ID }),
+    );
+    mocks.updateInvoice.mockImplementation(() =>
+      Promise.resolve({ id: INVOICE_ID }),
+    );
+    const caller = createCaller(createTestContext());
+
+    await caller.remind({
+      id: INVOICE_ID,
+      date: "2026-08-09T00:00:00.000Z",
+    });
+
+    expect(mocks.triggerJob).toHaveBeenCalledWith(
+      "send-invoice-reminder",
+      { invoiceId: INVOICE_ID, teamId: "test-team-id" },
+      "invoices",
+    );
+  });
+});
+
 describe("tRPC: invoice.duplicate", () => {
   beforeEach(() => {
     mocks.getNextInvoiceNumber.mockReset();

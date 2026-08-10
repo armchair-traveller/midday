@@ -21,7 +21,19 @@ import {
 import { isMimeTypeSupportedForProcessing } from "@midday/documents/utils";
 import { triggerJob } from "@midday/job-client";
 import { remove, signedUrl } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { TRPCError } from "@trpc/server";
+
+function requireTeamStoragePath(path: readonly string[], teamId: string) {
+  try {
+    return validateStoragePath(path, teamId);
+  } catch {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Document path does not belong to this team",
+    });
+  }
+}
 
 export const documentsRouter = createTRPCRouter({
   get: protectedProcedure
@@ -79,10 +91,12 @@ export const documentsRouter = createTRPCRouter({
         });
       }
 
+      const path = requireTeamStoragePath(document.pathTokens, teamId!);
+
       // Delete from storage
       await remove(supabase, {
         bucket: "vault",
-        path: document.pathTokens,
+        path,
       });
 
       return document;
@@ -91,6 +105,10 @@ export const documentsRouter = createTRPCRouter({
   processDocument: protectedProcedure
     .input(processDocumentSchema)
     .mutation(async ({ ctx: { teamId, db }, input }) => {
+      input.forEach((item) => {
+        requireTeamStoragePath(item.filePath, teamId!);
+      });
+
       const supportedDocuments = input.filter((item) =>
         isMimeTypeSupportedForProcessing(item.mimetype),
       );
@@ -166,6 +184,8 @@ export const documentsRouter = createTRPCRouter({
         });
       }
 
+      requireTeamStoragePath(document.pathTokens, teamId!);
+
       // Check if it's a supported file type
       if (!isMimeTypeSupportedForProcessing(mimetype)) {
         // Mark unsupported files as completed
@@ -213,10 +233,15 @@ export const documentsRouter = createTRPCRouter({
 
   signedUrl: protectedProcedure
     .input(signedUrlSchema)
-    .mutation(async ({ input, ctx: { supabase } }) => {
+    .mutation(async ({ input, ctx: { supabase, teamId } }) => {
+      const filePath = requireTeamStoragePath(
+        input.filePath.split("/"),
+        teamId!,
+      ).join("/");
+
       const { data } = await signedUrl(supabase, {
         bucket: "vault",
-        path: input.filePath,
+        path: filePath,
         expireIn: input.expireIn,
       });
 
@@ -225,9 +250,13 @@ export const documentsRouter = createTRPCRouter({
 
   signedUrls: protectedProcedure
     .input(signedUrlsSchema)
-    .mutation(async ({ input, ctx: { supabase } }) => {
+    .mutation(async ({ input, ctx: { supabase, teamId } }) => {
+      const filePaths = input.map((filePath) =>
+        requireTeamStoragePath(filePath.split("/"), teamId!).join("/"),
+      );
+
       const results = await Promise.all(
-        input.map((filePath) =>
+        filePaths.map((filePath) =>
           signedUrl(supabase, {
             bucket: "vault",
             path: filePath,

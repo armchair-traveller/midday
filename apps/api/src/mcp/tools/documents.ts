@@ -115,13 +115,11 @@ export const registerDocumentTools: RegisterTools = (server, ctx) => {
           };
         }
 
-        const hasFile = result.pathTokens && result.name;
-        const storagePath = hasFile
-          ? [teamId, ...result.pathTokens!, result.name!].join("/")
-          : null;
+        const hasFile = result.pathTokens?.length && result.name;
+        const storagePath = hasFile ? result.pathTokens!.join("/") : null;
 
         const fileUrl = storagePath
-          ? await getVaultSignedUrl(storagePath)
+          ? await getVaultSignedUrl(storagePath, teamId)
           : null;
 
         const clean = sanitize(mcpDocumentSchema, { ...result, fileUrl });
@@ -137,6 +135,7 @@ export const registerDocumentTools: RegisterTools = (server, ctx) => {
           try {
             const resource = await downloadVaultFile(
               storagePath,
+              teamId,
               fileUrl,
               getMimeType(result.name!),
             );

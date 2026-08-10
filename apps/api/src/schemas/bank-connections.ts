@@ -75,8 +75,13 @@ export const addProviderAccountsSchema = z.object({
   ),
 });
 
-export const reconnectBankConnectionSchema = z.object({
-  referenceId: z.string(),
-  newReferenceId: z.string(),
-  expiresAt: z.string(),
-});
+export const reconnectBankConnectionSchema = z
+  .object({
+    referenceId: z.string().optional(),
+    connectionId: z.string().uuid().optional(),
+    newReferenceId: z.string(),
+    expiresAt: z.string(),
+  })
+  .refine((value) => value.referenceId || value.connectionId, {
+    message: "referenceId or connectionId is required",
+  });

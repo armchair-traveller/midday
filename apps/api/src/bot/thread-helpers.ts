@@ -1,7 +1,7 @@
 import type { ConnectedResolvedConversation } from "@api/bot/conversation-identity";
 import type { BotThreadState } from "@api/bot/thread-state";
-import { db } from "@midday/db/client";
-import { hasTeamAccess } from "@midday/db/queries";
+import { db, getPrimaryDb } from "@midday/db/client";
+import { getTeamMemberRole, hasTeamAccess } from "@midday/db/queries";
 import type { Thread } from "chat";
 
 export function consumeResolvedConversation(
@@ -11,7 +11,16 @@ export function consumeResolvedConversation(
 }
 
 export async function hasCurrentTeamAccess(teamId: string, userId: string) {
-  return hasTeamAccess(db, teamId, userId);
+  return hasTeamAccess(getPrimaryDb(db), teamId, userId);
+}
+
+export async function hasCurrentTeamOwnerAccess(
+  teamId: string,
+  userId: string,
+) {
+  return (
+    (await getTeamMemberRole(getPrimaryDb(db), teamId, userId)) === "owner"
+  );
 }
 
 export async function rememberThreadState(

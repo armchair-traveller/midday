@@ -32,8 +32,9 @@ export const inboxDynamicSchedulerTemplates: DynamicSchedulerTemplate[] = [
     cronGenerator: (accountId: string) =>
       generateQuarterDailyCronTag(accountId),
     jobName: "sync-scheduler",
-    payloadGenerator: (accountId: string) => ({
+    payloadGenerator: (accountId: string, teamId: string) => ({
       id: accountId,
+      teamId,
       manualSync: false,
     }),
     jobKey: (accountId: string) => `inbox-sync-${accountId}`,

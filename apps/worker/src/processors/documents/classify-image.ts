@@ -2,6 +2,7 @@ import { limitWords, mapLanguageCodeToPostgresConfig } from "@midday/documents";
 import { DocumentClassifier } from "@midday/documents/classifier";
 import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
 import type { ClassifyImagePayload } from "../../schemas/documents";
 import { getDb } from "../../utils/db";
@@ -36,7 +37,8 @@ export class ClassifyImageProcessor extends BaseProcessor<ClassifyImagePayload> 
 
     // fileName is the full path (e.g., "teamId/filename.jpg")
     // We need to split it into pathTokens for updateDocumentByPath
-    const pathTokens = fileName.split("/");
+    const pathTokens = validateStoragePath(fileName.split("/"), teamId);
+    const validatedFileName = pathTokens.join("/");
 
     this.logger.info("Classifying image", {
       fileName,
@@ -45,7 +47,7 @@ export class ClassifyImageProcessor extends BaseProcessor<ClassifyImagePayload> 
 
     // Download file - this is a hard failure if it fails (file doesn't exist)
     const { data: fileData } = await withTimeout(
-      supabase.storage.from("vault").download(fileName),
+      supabase.storage.from("vault").download(validatedFileName),
       TIMEOUTS.FILE_DOWNLOAD,
       `File download timed out after ${TIMEOUTS.FILE_DOWNLOAD}ms`,
     );

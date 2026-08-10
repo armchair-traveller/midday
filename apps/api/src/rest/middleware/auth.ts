@@ -1,8 +1,10 @@
+import { getActiveTeamRole } from "@api/rest/utils/team-authorization";
 import { verifyAccessToken } from "@api/utils/auth";
 import { expandScopes } from "@api/utils/scopes";
 import { isValidApiKeyFormat } from "@db/utils/api-keys";
 import { apiKeyCache } from "@midday/cache/api-key-cache";
 import { userCache } from "@midday/cache/user-cache";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   getApiKeyByToken,
   getUserById,
@@ -31,16 +33,19 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
   }
 
   const db = c.get("db");
+  const primaryDb = getPrimaryDb(db);
 
   // Handle Supabase JWT tokens (try to verify as JWT first)
   const supabaseSession = await verifyAccessToken(token);
   if (supabaseSession) {
     // Get user from database to get team info
-    const user = await getUserById(db, supabaseSession.user.id);
+    const user = await getUserById(primaryDb, supabaseSession.user.id);
 
     if (!user) {
       throw new HTTPException(401, { message: "User not found" });
     }
+
+    const teamRole = await getActiveTeamRole(db, user.teamId, user.id);
 
     const session = {
       teamId: user.teamId,
@@ -53,6 +58,8 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
 
     c.set("session", session);
     c.set("teamId", session.teamId);
+    c.set("teamRole", teamRole);
+    c.set("authType", "jwt");
     c.set("user", user);
     c.set("scopes", expandScopes(["apis.all"]));
 
@@ -62,7 +69,7 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
 
   // Handle OAuth access tokens (start with mid_access_token_)
   if (token.startsWith("mid_access_token_")) {
-    const tokenData = await validateAccessToken(db, token);
+    const tokenData = await validateAccessToken(primaryDb, token);
 
     if (!tokenData?.user) {
       throw new HTTPException(401, {
@@ -73,7 +80,7 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
     let user = await userCache.get(tokenData.user.id);
 
     if (!user) {
-      user = await getUserById(db, tokenData.user.id);
+      user = await getUserById(primaryDb, tokenData.user.id);
       if (user) {
         await userCache.set(tokenData.user.id, user);
       }
@@ -82,6 +89,12 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
     if (!user) {
       throw new HTTPException(401, { message: "User not found" });
     }
+
+    const teamRole = await getActiveTeamRole(
+      db,
+      tokenData.teamId,
+      tokenData.user.id,
+    );
 
     const session = {
       teamId: tokenData.teamId,
@@ -99,6 +112,8 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
 
     c.set("session", session);
     c.set("teamId", session.teamId);
+    c.set("teamRole", teamRole);
+    c.set("authType", "oauth");
     c.set("user", user);
     c.set("scopes", expandScopes(tokenData.scopes ?? []));
 
@@ -113,28 +128,24 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
 
   const keyHash = hash(token);
 
-  // Check cache first for API key
-  let apiKey = await apiKeyCache.get(keyHash);
+  // API-key existence, team, user, and scopes must always come from the
+  // primary database so revocation is immediate. The cache is maintained only
+  // as a non-authoritative copy and is never read to authorize a request.
+  const apiKey = await getApiKeyByToken(primaryDb, keyHash);
 
   if (!apiKey) {
-    // If not in cache, query database
-    apiKey = await getApiKeyByToken(db, keyHash);
-    if (apiKey) {
-      // Store in cache for future requests
-      await apiKeyCache.set(keyHash, apiKey);
-    }
-  }
-
-  if (!apiKey) {
+    void apiKeyCache.delete(keyHash).catch(() => undefined);
     throw new HTTPException(401, { message: "Invalid API key" });
   }
+
+  void apiKeyCache.set(keyHash, apiKey).catch(() => undefined);
 
   // Check cache first for user
   let user = await userCache.get(apiKey.userId);
 
   if (!user) {
     // If not in cache, query database
-    user = await getUserById(db, apiKey.userId);
+    user = await getUserById(primaryDb, apiKey.userId);
     if (user) {
       // Store in cache for future requests
       await userCache.set(apiKey.userId, user);
@@ -144,6 +155,8 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
   if (!user) {
     throw new HTTPException(401, { message: "User not found" });
   }
+
+  const teamRole = await getActiveTeamRole(db, apiKey.teamId, apiKey.userId);
 
   const session = {
     teamId: apiKey.teamId,
@@ -156,11 +169,13 @@ export const withAuth: MiddlewareHandler = async (c, next) => {
 
   c.set("session", session);
   c.set("teamId", session.teamId);
+  c.set("teamRole", teamRole);
+  c.set("authType", "apiKey");
   c.set("user", user);
   c.set("scopes", expandScopes(apiKey.scopes ?? []));
 
   // Update last used at
-  updateApiKeyLastUsedAt(db, apiKey.id);
+  void updateApiKeyLastUsedAt(primaryDb, apiKey.id).catch(() => undefined);
 
   await next();
 };

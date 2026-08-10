@@ -14,6 +14,8 @@ import {
   getShortLinkByShortId,
 } from "@midday/db/queries";
 import { signedUrl } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
+import { TRPCError } from "@trpc/server";
 
 export const shortLinksRouter = createTRPCRouter({
   createForUrl: protectedProcedure
@@ -49,10 +51,22 @@ export const shortLinksRouter = createTRPCRouter({
         throw new Error("Document not found");
       }
 
+      let filePath: string;
+      try {
+        filePath = validateStoragePath(document.pathTokens ?? [], teamId!).join(
+          "/",
+        );
+      } catch {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Document path does not belong to this team",
+        });
+      }
+
       // First create the signed URL for the file
       const response = await signedUrl(supabase, {
         bucket: "vault",
-        path: document.pathTokens?.join("/") ?? "",
+        path: filePath,
         expireIn: input.expireIn,
         options: {
           download: true,

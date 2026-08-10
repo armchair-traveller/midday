@@ -995,7 +995,7 @@ export const exportTransactionsSchema = z.object({
 });
 
 export const importTransactionsSchema = z.object({
-  filePath: z.array(z.string()).optional(),
+  filePath: z.array(z.string().min(1)).min(2),
   bankAccountId: z.string().uuid(),
   currency: z.string(),
   currentBalance: z.string().optional(),

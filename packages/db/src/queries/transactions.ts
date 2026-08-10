@@ -22,7 +22,7 @@ import {
 } from "drizzle-orm";
 import type { SQL } from "drizzle-orm/sql/sql";
 import { nanoid } from "nanoid";
-import type { Database } from "../client";
+import { type Database, getPrimaryDb } from "../client";
 import {
   accountingSyncRecords,
   bankAccounts,
@@ -36,6 +36,7 @@ import {
   transactions,
   transactionTags,
   users,
+  usersOnTeam,
 } from "../schema";
 import {
   calculateAmountScore,
@@ -48,6 +49,70 @@ import { createActivity } from "./activities";
 import { type Attachment, createAttachments } from "./transaction-attachments";
 
 const logger = createLoggerWithContext("transactions");
+
+async function validateTransactionReferences(
+  db: Database,
+  params: {
+    teamId: string;
+    bankAccountId?: string | null;
+    assignedId?: string | null;
+    categorySlug?: string | null;
+    tagId?: string | null;
+  },
+) {
+  const primaryDb = getPrimaryDb(db);
+
+  if (params.bankAccountId) {
+    const [account] = await primaryDb
+      .select({ id: bankAccounts.id })
+      .from(bankAccounts)
+      .where(
+        and(
+          eq(bankAccounts.id, params.bankAccountId),
+          eq(bankAccounts.teamId, params.teamId),
+        ),
+      )
+      .limit(1);
+    if (!account) throw new Error("Bank account not found");
+  }
+
+  if (params.assignedId) {
+    const [assignee] = await primaryDb
+      .select({ id: usersOnTeam.id })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, params.assignedId),
+          eq(usersOnTeam.teamId, params.teamId),
+        ),
+      )
+      .limit(1);
+    if (!assignee) throw new Error("Assigned user is not a team member");
+  }
+
+  if (params.categorySlug) {
+    const [category] = await primaryDb
+      .select({ id: transactionCategories.id })
+      .from(transactionCategories)
+      .where(
+        and(
+          eq(transactionCategories.slug, params.categorySlug),
+          eq(transactionCategories.teamId, params.teamId),
+        ),
+      )
+      .limit(1);
+    if (!category) throw new Error("Transaction category not found");
+  }
+
+  if (params.tagId) {
+    const [tag] = await primaryDb
+      .select({ id: tags.id })
+      .from(tags)
+      .where(and(eq(tags.id, params.tagId), eq(tags.teamId, params.teamId)))
+      .limit(1);
+    if (!tag) throw new Error("Transaction tag not found");
+  }
+}
 
 export type GetTransactionsParams = {
   teamId: string;
@@ -1541,6 +1606,13 @@ export async function updateTransaction(
 ) {
   const { id, teamId, userId, ...dataToUpdate } = params;
 
+  await validateTransactionReferences(db, {
+    teamId,
+    bankAccountId: dataToUpdate.bankAccountId,
+    assignedId: dataToUpdate.assignedId,
+    categorySlug: dataToUpdate.categorySlug,
+  });
+
   // If category is being changed, clear tax fields so category's tax rate is used
   if (dataToUpdate.categorySlug !== undefined) {
     dataToUpdate.taxRate = null;
@@ -1726,6 +1798,25 @@ export async function updateTransactions(
   data: UpdateTransactionsData,
 ) {
   const { ids, tagId, teamId, userId, ...input } = data;
+  const uniqueIds = [...new Set(ids)];
+  const primaryDb = getPrimaryDb(db);
+  const teamTransactions = await primaryDb
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(
+      and(eq(transactions.teamId, teamId), inArray(transactions.id, uniqueIds)),
+    );
+
+  if (teamTransactions.length !== uniqueIds.length) {
+    throw new Error("One or more transactions do not belong to this team");
+  }
+
+  await validateTransactionReferences(db, {
+    teamId,
+    assignedId: input.assignedId,
+    categorySlug: input.categorySlug,
+    tagId,
+  });
 
   // If category is being changed, clear tax fields so category's tax rate is used
   if (input.categorySlug !== undefined) {
@@ -1738,7 +1829,7 @@ export async function updateTransactions(
     await db
       .insert(transactionTags)
       .values(
-        ids.map((id) => ({
+        uniqueIds.map((id) => ({
           transactionId: id,
           tagId,
           teamId,
@@ -1762,7 +1853,7 @@ export async function updateTransactions(
       });
   } else {
     // If no fields to update, just return the transaction IDs
-    results = ids.map((id) => ({ id }));
+    results = uniqueIds.map((id) => ({ id }));
   }
 
   // If status is being changed from "exported" to something else, delete accounting sync records
@@ -1849,6 +1940,13 @@ export async function createTransaction(
     ...rest
   } = params;
 
+  await validateTransactionReferences(db, {
+    teamId,
+    bankAccountId,
+    assignedId,
+    categorySlug,
+  });
+
   const [result] = await db
     .insert(transactions)
     .values({
@@ -1888,6 +1986,17 @@ export async function createTransactions(
   db: Database,
   params: CreateTransactionParams[],
 ) {
+  await Promise.all(
+    params.map((transaction) =>
+      validateTransactionReferences(db, {
+        teamId: transaction.teamId,
+        bankAccountId: transaction.bankAccountId,
+        assignedId: transaction.assignedId,
+        categorySlug: transaction.categorySlug,
+      }),
+    ),
+  );
+
   const transactionsToInsert = params.map(
     ({ attachments, teamId, ...rest }) => {
       return {

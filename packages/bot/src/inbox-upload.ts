@@ -10,6 +10,7 @@ import { triggerJob } from "@midday/job-client";
 import { logger } from "@midday/logger";
 import { createClient } from "@midday/supabase/job";
 import { getExtensionFromMimeType } from "@midday/utils";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { nanoid } from "nanoid";
 
 export type InboxUploadPlatform =
@@ -140,6 +141,7 @@ export async function processInboxUpload(
   const supabase = createClient();
   const resolvedFileName = resolveFileName(fileName, mimeType);
   const filePath = [teamId, "inbox", resolvedFileName];
+  validateStoragePath(filePath, teamId);
   const filePathStr = filePath.join("/");
 
   const { data: uploadData, error: uploadError } = await supabase.storage

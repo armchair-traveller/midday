@@ -14,7 +14,7 @@ import { BaseProcessor } from "../base";
  */
 export class ScheduleInvoiceProcessor extends BaseProcessor<ScheduleInvoicePayload> {
   async process(job: Job<ScheduleInvoicePayload>): Promise<void> {
-    const { invoiceId } = job.data;
+    const { invoiceId, teamId } = job.data;
     const db = getDb();
 
     this.logger.info("Processing scheduled invoice", {
@@ -22,12 +22,13 @@ export class ScheduleInvoiceProcessor extends BaseProcessor<ScheduleInvoicePaylo
       invoiceId,
     });
 
-    // Get the invoice to verify it's still scheduled (teamId optional)
-    const invoice = await getInvoiceById(db, { id: invoiceId });
+    const invoice = await getInvoiceById(db, { id: invoiceId, teamId });
 
     if (!invoice) {
       this.logger.error("Invoice not found", { invoiceId });
-      // Don't throw - invoice may have been deleted
+      // A scoped miss is fail-closed and has no side effects. It is also the
+      // expected terminal state for a stale delayed job after invoice or team
+      // deletion, so retrying cannot make progress.
       return;
     }
 
@@ -85,7 +86,7 @@ export class ScheduleInvoiceProcessor extends BaseProcessor<ScheduleInvoicePaylo
     // Update invoice status to unpaid before generating
     const updated = await updateInvoice(db, {
       id: invoiceId,
-      teamId: invoice.teamId,
+      teamId,
       status: "unpaid",
       // Clear the scheduled job id since it has now executed
       scheduledJobId: null,
@@ -101,6 +102,7 @@ export class ScheduleInvoiceProcessor extends BaseProcessor<ScheduleInvoicePaylo
       "generate-invoice",
       {
         invoiceId,
+        teamId,
         deliveryType: "create_and_send",
       },
       DEFAULT_JOB_OPTIONS,

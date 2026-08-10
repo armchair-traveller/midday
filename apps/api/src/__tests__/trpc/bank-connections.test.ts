@@ -76,3 +76,33 @@ describe("tRPC: bankConnections.delete", () => {
     );
   });
 });
+
+describe("tRPC: bankConnections.reconnect", () => {
+  beforeEach(() => {
+    mocks.reconnectBankConnection.mockReset();
+    mocks.reconnectBankConnection.mockImplementation(() =>
+      Promise.resolve({ id: CONN_ID }),
+    );
+  });
+
+  test("binds a callback connection ID to the active team", async () => {
+    const caller = createCaller(createTestContext());
+
+    await caller.reconnect({
+      connectionId: CONN_ID,
+      newReferenceId: "new-reference",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+    });
+
+    expect(mocks.reconnectBankConnection).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        connectionId: CONN_ID,
+        referenceId: undefined,
+        newReferenceId: "new-reference",
+        expiresAt: "2027-01-01T00:00:00.000Z",
+        teamId: "test-team-id",
+      },
+    );
+  });
+});

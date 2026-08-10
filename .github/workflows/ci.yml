@@ -45,14 +45,5 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
-      - name: Test self-hosted UI safeguards
-        working-directory: apps/dashboard
+      - name: Test all packages
         run: bun run test
-
-      - name: Test API self-hosted safeguards
-        working-directory: apps/api
-        run: >-
-          bun test --exit --timeout 30000
-          --preload ./src/__tests__/setup.ts
-          src/__tests__/trpc/billing.test.ts
-          src/__tests__/trpc/team.test.ts

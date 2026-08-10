@@ -17,10 +17,16 @@ export const createShortLinkForDocumentSchema = z
       description: "The path to the file in storage",
       example: "team_123/documents/document.pdf",
     }),
-    expireIn: z.number().default(3600).openapi({
-      description: "Expiration time in seconds for the signed URL",
-      example: 3600,
-    }),
+    expireIn: z
+      .number()
+      .int()
+      .min(60)
+      .max(60 * 60 * 24 * 365)
+      .default(3600)
+      .openapi({
+        description: "Expiration time in seconds for the signed URL",
+        example: 3600,
+      }),
   })
   .refine((data) => data.documentId || data.filePath, {
     message: "At least one of documentId or filePath must be provided",

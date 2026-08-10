@@ -8,8 +8,29 @@ CREATE EXTENSION IF NOT EXISTS vector;
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS private;
 
+DO $$
+BEGIN
+  CREATE ROLE authenticated NOLOGIN;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END
+$$;
+
+DO $$
+BEGIN
+  CREATE ROLE anon NOLOGIN;
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
-  LANGUAGE sql AS $$ SELECT '00000000-0000-0000-0000-000000000000'::uuid $$;
+  LANGUAGE sql AS $$
+    SELECT COALESCE(
+      NULLIF(current_setting('request.jwt.claim.sub', true), ''),
+      '00000000-0000-0000-0000-000000000000'
+    )::uuid
+  $$;
 
 CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb
   LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;
@@ -17,6 +38,14 @@ CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb
 CREATE OR REPLACE FUNCTION private.get_teams_for_authenticated_user()
   RETURNS SETOF uuid LANGUAGE sql
   AS $$ SELECT '00000000-0000-0000-0000-000000000000'::uuid LIMIT 0 $$;
+
+CREATE OR REPLACE FUNCTION private.is_team_member(requested_team_id uuid)
+  RETURNS boolean LANGUAGE sql
+  AS $$ SELECT false $$;
+
+CREATE OR REPLACE FUNCTION private.is_team_owner(requested_team_id uuid)
+  RETURNS boolean LANGUAGE sql
+  AS $$ SELECT false $$;
 
 CREATE OR REPLACE FUNCTION extract_product_names(data json)
   RETURNS text LANGUAGE sql AS $$ SELECT '' $$;

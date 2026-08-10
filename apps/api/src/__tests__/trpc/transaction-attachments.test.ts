@@ -74,4 +74,21 @@ describe("tRPC: transactionAttachments.createMany", () => {
       }),
     );
   });
+
+  test("rejects encoded traversal before creating an attachment", async () => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.createMany([
+        {
+          type: "image/png",
+          size: 1024,
+          path: ["test-team-id", "%2e%2e", "other-team", "file.png"],
+          name: "file.png",
+          transactionId: TX_ID,
+        },
+      ]),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.createAttachments).not.toHaveBeenCalled();
+  });
 });

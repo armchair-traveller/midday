@@ -49,7 +49,7 @@ export type ProcessExportPayload = z.infer<typeof processExportSchema>;
 export const processTransactionAttachmentSchema = z.object({
   transactionId: z.string().uuid(),
   mimetype: z.string(),
-  filePath: z.array(z.string()),
+  filePath: z.array(z.string().min(1)).min(2),
   teamId: z.string().uuid(),
 });
 
@@ -68,7 +68,7 @@ export type EnrichTransactionsPayload = z.infer<
 
 export const importTransactionsSchema = z.object({
   inverted: z.boolean(),
-  filePath: z.array(z.string()).optional(),
+  filePath: z.array(z.string().min(1)).min(2),
   bankAccountId: z.string(),
   currency: z.string(),
   teamId: z.string(),
@@ -102,6 +102,7 @@ export type UpdateBaseCurrencyPayload = z.infer<
 
 export const updateAccountBaseCurrencySchema = z.object({
   accountId: z.string().uuid(),
+  teamId: z.string().uuid(),
   currency: z.string(),
   balance: z.number(),
   baseCurrency: z.string(),

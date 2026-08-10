@@ -5,7 +5,11 @@ import {
   // initialSetupInboxAccountSchema,
   syncInboxAccountSchema,
 } from "@api/schemas/inbox-accounts";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import {
+  createTRPCRouter,
+  ownerProcedure,
+  protectedProcedure,
+} from "@api/trpc/init";
 import {
   deleteInboxAccount,
   getInboxAccountById,
@@ -24,9 +28,9 @@ export const inboxAccountsRouter = createTRPCRouter({
     return getInboxAccounts(db, teamId!);
   }),
 
-  connect: protectedProcedure
+  connect: ownerProcedure
     .input(connectInboxAccountSchema)
-    .mutation(async ({ ctx: { db, teamId }, input }) => {
+    .mutation(async ({ ctx: { db, teamId, session }, input }) => {
       if (!teamId) {
         throw new TRPCError({
           code: "UNAUTHORIZED",
@@ -38,6 +42,7 @@ export const inboxAccountsRouter = createTRPCRouter({
         // Encrypt state to prevent tampering with teamId
         const state = encryptOAuthState({
           teamId,
+          userId: session.user.id,
           provider: input.provider,
           source: "inbox",
           redirectPath: input.redirectPath,
@@ -56,7 +61,7 @@ export const inboxAccountsRouter = createTRPCRouter({
       }
     }),
 
-  exchangeCodeForAccount: protectedProcedure
+  exchangeCodeForAccount: ownerProcedure
     .input(exchangeCodeForAccountSchema)
     .query(async ({ ctx: { db, teamId }, input }) => {
       try {
@@ -79,7 +84,7 @@ export const inboxAccountsRouter = createTRPCRouter({
       }
     }),
 
-  delete: protectedProcedure
+  delete: ownerProcedure
     .input(deleteInboxAccountSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       const data = await deleteInboxAccount(db, {
@@ -112,6 +117,7 @@ export const inboxAccountsRouter = createTRPCRouter({
 
       const event = await tasks.trigger("sync-inbox-account", {
         id: input.id,
+        teamId: teamId!,
         manualSync: input.manualSync || false,
       });
 
@@ -120,11 +126,12 @@ export const inboxAccountsRouter = createTRPCRouter({
 
   // initialSetup: protectedProcedure
   //   .input(initialSetupInboxAccountSchema)
-  //   .mutation(async ({ input }) => {
+  //   .mutation(async ({ input, ctx: { teamId } }) => {
   //     const job = await triggerJob(
   //       "initial-setup",
   //       {
   //         inboxAccountId: input.inboxAccountId,
+  //         teamId: teamId!,
   //       },
   //       "inbox-provider",
   //     );

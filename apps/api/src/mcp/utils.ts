@@ -1,6 +1,7 @@
 import { createAdminClient } from "@api/services/supabase";
 import { TZDate } from "@date-fns/tz";
 import { download, signedUrl } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import {
   format,
   getQuarter,
@@ -173,11 +174,16 @@ export function getMimeType(filename: string): string {
  */
 export async function getVaultSignedUrl(
   storagePath: string,
+  expectedTeamId: string,
 ): Promise<string | null> {
+  const validatedPath = validateStoragePath(
+    storagePath.split("/"),
+    expectedTeamId,
+  ).join("/");
   const supabase = await createAdminClient();
   const { data, error } = await signedUrl(supabase, {
     bucket: "vault",
-    path: storagePath,
+    path: validatedPath,
     expireIn: SIGNED_URL_EXPIRY,
   });
 
@@ -191,13 +197,18 @@ export async function getVaultSignedUrl(
  */
 export async function downloadVaultFile(
   storagePath: string,
+  expectedTeamId: string,
   uri: string,
   mimeType: string,
 ): Promise<ResourceContent | null> {
+  const validatedPath = validateStoragePath(
+    storagePath.split("/"),
+    expectedTeamId,
+  ).join("/");
   const supabase = await createAdminClient();
   const { data } = await download(supabase, {
     bucket: "vault",
-    path: storagePath,
+    path: validatedPath,
   });
 
   if (!data) return null;

@@ -79,7 +79,7 @@ describe("tRPC: invoicePayments.getConnectUrl", () => {
     const caller = createCaller(createTestContext());
 
     await expect(caller.getConnectUrl()).rejects.toMatchObject({
-      code: "UNAUTHORIZED",
+      code: "FORBIDDEN",
     });
   });
 });

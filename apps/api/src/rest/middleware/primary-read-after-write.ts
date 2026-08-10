@@ -1,8 +1,5 @@
 import { replicationCache } from "@midday/cache/replication-cache";
-import { teamPermissionsCache } from "@midday/cache/team-permissions-cache";
-import type { DatabaseWithPrimary } from "@midday/db/client";
-import { getUserTeamId } from "@midday/db/queries";
-import { logger } from "@midday/logger";
+import { type DatabaseWithPrimary, getPrimaryDb } from "@midday/db/client";
 import type { MiddlewareHandler } from "hono";
 
 /**
@@ -21,30 +18,10 @@ export const withPrimaryReadAfterWrite: MiddlewareHandler = async (c, next) => {
     ? "mutation"
     : "query";
 
-  // Use the teamId already set by withAuth (from API key, OAuth token, or JWT).
-  // Only fall back to the user's active team if auth didn't set one.
-  let teamId: string | null = c.get("teamId") || null;
-
-  if (!teamId && session?.user?.id) {
-    const cacheKey = `user:${session.user.id}:team`;
-    teamId = (await teamPermissionsCache.get(cacheKey)) || null;
-
-    if (!teamId) {
-      try {
-        const userTeamId = await getUserTeamId(db, session.user.id);
-
-        if (userTeamId) {
-          teamId = userTeamId;
-          await teamPermissionsCache.set(cacheKey, userTeamId);
-        }
-      } catch (error) {
-        logger.warn("Failed to fetch user team", {
-          userId: session.user.id,
-          error: error instanceof Error ? error.message : "Unknown error",
-        });
-      }
-    }
-  }
+  // withAuth already resolved this value against live primary-database
+  // membership. Replication caches are routing hints only and must never
+  // populate or change the authorization context.
+  const teamId: string | null = c.get("teamId") ?? null;
 
   let finalDb = db;
 
@@ -76,6 +53,10 @@ export const withPrimaryReadAfterWrite: MiddlewareHandler = async (c, next) => {
         }
       }
     }
+  } else {
+    // Teamless authenticated requests cannot use a team cache key, so keep
+    // their reads on primary without manufacturing an authorization scope.
+    finalDb = getPrimaryDb(db);
   }
 
   // Set database and context in Hono context

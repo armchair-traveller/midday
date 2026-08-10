@@ -3,6 +3,7 @@ import { updateDocumentByFileName } from "@midday/db/queries";
 import { limitWords, mapLanguageCodeToPostgresConfig } from "@midday/documents";
 import { DocumentClassifier } from "@midday/documents/classifier";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { schemaTask } from "@trigger.dev/sdk";
 import { z } from "zod";
 import { embedDocumentTags } from "./embed-document-tags";
@@ -14,13 +15,18 @@ export const classifyImage = schemaTask({
     fileName: z.string(),
   }),
   run: async ({ teamId, fileName }) => {
+    const validatedFileName = validateStoragePath(
+      fileName.split("/"),
+      teamId,
+    ).join("/");
+
     try {
       const supabase = createClient();
       const classifier = new DocumentClassifier();
 
       const { data: fileData } = await supabase.storage
         .from("vault")
-        .download(fileName);
+        .download(validatedFileName);
 
       if (!fileData) {
         throw new Error("File not found");
@@ -31,7 +37,7 @@ export const classifyImage = schemaTask({
       const result = await classifier.classifyImage({ content });
 
       const data = await updateDocumentByFileName(getDb(), {
-        fileName,
+        fileName: validatedFileName,
         teamId,
         title: result.title ?? undefined,
         summary: result.summary ?? undefined,
@@ -60,7 +66,7 @@ export const classifyImage = schemaTask({
       // Update document status to failed on error
       try {
         await updateDocumentByFileName(getDb(), {
-          fileName,
+          fileName: validatedFileName,
           teamId,
           processingStatus: "failed",
         });

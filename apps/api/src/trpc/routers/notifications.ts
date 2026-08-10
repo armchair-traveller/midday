@@ -23,8 +23,14 @@ export const notificationsRouter = createTRPCRouter({
 
   updateStatus: protectedProcedure
     .input(updateNotificationStatusSchema)
-    .mutation(async ({ ctx: { db, teamId }, input }) => {
-      return updateActivityStatus(db, input.activityId, input.status, teamId!);
+    .mutation(async ({ ctx: { db, teamId, session }, input }) => {
+      return updateActivityStatus(
+        db,
+        input.activityId,
+        input.status,
+        teamId!,
+        session.user.id,
+      );
     }),
 
   updateAllStatus: protectedProcedure

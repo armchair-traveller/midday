@@ -18,6 +18,7 @@ import {
   updateInboxSchema,
 } from "@api/schemas/inbox";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   checkInboxAttachments,
   confirmSuggestedMatch,
@@ -28,6 +29,7 @@ import {
   deleteInboxBlocklist,
   deleteInboxMany,
   getInbox,
+  getInboxAccountById,
   getInboxBlocklist,
   getInboxById,
   getInboxByStatus,
@@ -39,6 +41,19 @@ import {
 import { triggerJob } from "@midday/job-client";
 import { logger } from "@midday/logger";
 import { remove } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
+import { TRPCError } from "@trpc/server";
+
+function requireTeamStoragePath(path: readonly string[], teamId: string) {
+  try {
+    validateStoragePath(path, teamId);
+  } catch {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Inbox file path does not belong to this team",
+    });
+  }
+}
 
 export const inboxRouter = createTRPCRouter({
   get: protectedProcedure
@@ -80,9 +95,10 @@ export const inboxRouter = createTRPCRouter({
       // Delete file from storage if filePath exists
       if (result?.filePath && result.filePath.length > 0) {
         try {
+          const path = validateStoragePath(result.filePath, teamId!);
           await remove(supabase, {
             bucket: "vault",
-            path: result.filePath,
+            path,
           });
         } catch (error) {
           // Log error but don't fail the deletion if file doesn't exist in storage
@@ -108,9 +124,10 @@ export const inboxRouter = createTRPCRouter({
           .filter((result) => result?.filePath && result.filePath.length > 0)
           .map(async (result) => {
             try {
+              const path = validateStoragePath(result.filePath!, teamId!);
               await remove(supabase, {
                 bucket: "vault",
-                path: result.filePath!,
+                path,
               });
             } catch (error) {
               logger.error("Failed to delete file from storage", {
@@ -127,6 +144,8 @@ export const inboxRouter = createTRPCRouter({
   create: protectedProcedure
     .input(createInboxItemSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
+      requireTeamStoragePath(input.filePath, teamId!);
+
       return createInbox(db, {
         displayName: input.filename,
         teamId: teamId!,
@@ -140,7 +159,33 @@ export const inboxRouter = createTRPCRouter({
 
   processAttachments: protectedProcedure
     .input(processAttachmentsSchema)
-    .mutation(async ({ ctx: { teamId }, input }) => {
+    .mutation(async ({ ctx: { db, teamId }, input }) => {
+      input.forEach((item) => {
+        requireTeamStoragePath(item.filePath, teamId!);
+      });
+
+      const inboxAccountIds = [
+        ...new Set(
+          input
+            .map((item) => item.inboxAccountId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+
+      const primaryDb = getPrimaryDb(db);
+      const accounts = await Promise.all(
+        inboxAccountIds.map((id) =>
+          getInboxAccountById(primaryDb, { id, teamId: teamId! }),
+        ),
+      );
+
+      if (accounts.some((account) => !account)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Inbox account does not belong to this team",
+        });
+      }
+
       const jobResults = await Promise.all(
         input.map((item) =>
           triggerJob(

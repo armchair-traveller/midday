@@ -95,7 +95,17 @@ export async function getBankAccounts(
 
   return db.query.bankAccounts.findMany({
     with: {
-      bankConnection: true,
+      bankConnection: {
+        columns: {
+          id: true,
+          name: true,
+          logoUrl: true,
+          provider: true,
+          status: true,
+          expiresAt: true,
+          lastAccessed: true,
+        },
+      },
     },
     where: and(
       eq(bankAccounts.teamId, teamId),
@@ -117,34 +127,23 @@ export async function getBankAccountById(
 ) {
   return db.query.bankAccounts.findFirst({
     with: {
-      bankConnection: true,
+      bankConnection: {
+        columns: {
+          id: true,
+          name: true,
+          logoUrl: true,
+          provider: true,
+          status: true,
+          expiresAt: true,
+          lastAccessed: true,
+        },
+      },
     },
     where: and(
       eq(bankAccounts.id, params.id),
       eq(bankAccounts.teamId, params.teamId),
     ),
   });
-}
-
-export type GetBankAccountTeamIdParams = {
-  id: string;
-};
-
-/**
- * Get teamId for a bank account by ID
- * Used by worker processors that don't have teamId in payload
- */
-export async function getBankAccountTeamId(
-  db: Database,
-  params: GetBankAccountTeamIdParams,
-): Promise<string | null> {
-  const [result] = await db
-    .select({ teamId: bankAccounts.teamId })
-    .from(bankAccounts)
-    .where(eq(bankAccounts.id, params.id))
-    .limit(1);
-
-  return result?.teamId ?? null;
 }
 
 type GetBankAccountBalanceResponse = {

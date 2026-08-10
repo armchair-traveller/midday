@@ -5,6 +5,7 @@ import {
   buildSuccessRedirect,
   mapOAuthError,
 } from "@api/rest/utils/oauth";
+import { requireTeamOwner } from "@api/rest/utils/team-authorization";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   decryptAccountingOAuthState,
@@ -109,6 +110,8 @@ app.openapi(
         message: "Invalid or expired state. Please try connecting again.",
       });
     }
+
+    await requireTeamOwner(db, parsedState.teamId, parsedState.userId);
 
     try {
       const provider = getAccountingProvider("xero");

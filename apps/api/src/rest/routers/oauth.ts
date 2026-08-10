@@ -1,5 +1,6 @@
 import { publicMiddleware } from "@api/rest/middleware";
 import type { Context } from "@api/rest/types";
+import { requireTeamOwner } from "@api/rest/utils/team-authorization";
 import {
   dcrRequestSchema,
   dcrResponseSchema,
@@ -14,9 +15,10 @@ import {
 import { resend } from "@api/services/resend";
 import { verifyAccessToken } from "@api/utils/auth";
 import { validateClientCredentials } from "@api/utils/oauth";
+import { isRegisteredOAuthRedirectUri } from "@api/utils/oauth-redirect-uri";
 import { validateResponse } from "@api/utils/validate-response";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
-import type { Database } from "@midday/db/client";
+import { type Database, getPrimaryDb } from "@midday/db/client";
 import {
   claimDCRApplication,
   createAuthorizationCode,
@@ -108,25 +110,6 @@ app.openapi(
     const db = c.get("db") as Database;
     const body = c.req.valid("json");
 
-    if (!body.redirect_uris || body.redirect_uris.length === 0) {
-      throw new HTTPException(400, {
-        message: "At least one redirect_uri is required",
-      });
-    }
-
-    for (const uri of body.redirect_uris) {
-      const isHttps = uri.startsWith("https://");
-      const isLocalhost = uri.startsWith("http://localhost");
-      const isNativeScheme =
-        /^[a-z][a-z0-9+.-]*:\/\//i.test(uri) && !uri.startsWith("http://");
-
-      if (!isHttps && !isLocalhost && !isNativeScheme) {
-        throw new HTTPException(400, {
-          message: `redirect_uri must use HTTPS or a native app scheme: ${uri}`,
-        });
-      }
-    }
-
     const result = await createDCRApplication(db, {
       clientName: body.client_name,
       redirectUris: body.redirect_uris,
@@ -200,17 +183,16 @@ app.openapi(
       });
     }
 
+    if (!isRegisteredOAuthRedirectUri(application.redirectUris, redirect_uri)) {
+      throw new HTTPException(400, {
+        message: "Invalid redirect_uri",
+      });
+    }
+
     // Enforce PKCE for public clients
     if (application.isPublic && !code_challenge) {
       throw new HTTPException(400, {
         message: "PKCE is required for public clients",
-      });
-    }
-
-    // Validate redirect_uri
-    if (!application.redirectUris.includes(redirect_uri)) {
-      throw new HTTPException(400, {
-        message: "Invalid redirect_uri",
       });
     }
 
@@ -302,6 +284,7 @@ app.openapi(
   }),
   async (c) => {
     const db = c.get("db");
+    const primaryDb = getPrimaryDb(db);
     const authHeader = c.req.header("Authorization");
     const body = c.req.valid("json");
 
@@ -326,7 +309,10 @@ app.openapi(
     }
 
     // Validate client_id
-    const application = await getOAuthApplicationByClientId(db, client_id);
+    const application = await getOAuthApplicationByClientId(
+      primaryDb,
+      client_id,
+    );
     if (!application?.active) {
       throw new HTTPException(400, {
         message: "Invalid client_id",
@@ -340,14 +326,22 @@ app.openapi(
       });
     }
 
-    // Validate user is a member of the selected team
-    const userTeams = await getTeamsByUserId(db, session.user.id);
-    const isMemberOfTeam = userTeams.some((team) => team.id === teamId);
-
-    if (!isMemberOfTeam) {
-      throw new HTTPException(403, {
-        message: "User is not a member of the selected team",
+    if (!isRegisteredOAuthRedirectUri(application.redirectUris, redirect_uri)) {
+      throw new HTTPException(400, {
+        message: "Invalid redirect_uri",
       });
+    }
+
+    if (application.scopes.length > 0) {
+      const invalidScopes = scopes.filter(
+        (scope) => !application.scopes.includes(scope),
+      );
+
+      if (invalidScopes.length > 0) {
+        throw new HTTPException(400, {
+          message: `Invalid scopes: ${invalidScopes.join(", ")}`,
+        });
+      }
     }
 
     const redirectUrl = new URL(redirect_uri);
@@ -362,13 +356,21 @@ app.openapi(
       return c.json({ redirect_url: redirectUrl.toString() });
     }
 
+    await requireTeamOwner(primaryDb, teamId, session.user.id);
+    const userTeams = await getTeamsByUserId(primaryDb, session.user.id);
+
     // Claim unclaimed DCR app for this team before issuing any auth codes
     if (!application.teamId) {
-      await claimDCRApplication(db, application.id, teamId, session.user.id);
+      await claimDCRApplication(
+        primaryDb,
+        application.id,
+        teamId,
+        session.user.id,
+      );
     }
 
     // Create authorization code
-    const authCode = await createAuthorizationCode(db, {
+    const authCode = await createAuthorizationCode(primaryDb, {
       applicationId: application.id,
       userId: session.user.id,
       teamId: teamId,
@@ -387,7 +389,7 @@ app.openapi(
     try {
       // Check if user has ever authorized this application for this team (including expired tokens)
       const hasAuthorizedBefore = await hasUserEverAuthorizedApp(
-        db,
+        primaryDb,
         session.user.id,
         teamId,
         application.id,
@@ -462,6 +464,7 @@ app.openapi(
   }),
   async (c) => {
     const db = c.get("db");
+    const primaryDb = getPrimaryDb(db);
     const contentType = c.req.header("content-type") || "";
 
     let body: any;
@@ -484,7 +487,10 @@ app.openapi(
     const { client_id, client_secret } = data;
 
     // Validate client credentials
-    const application = await getOAuthApplicationByClientId(db, client_id);
+    const application = await getOAuthApplicationByClientId(
+      primaryDb,
+      client_id,
+    );
     if (!application?.active) {
       throw new HTTPException(400, {
         message: "Invalid client credentials",
@@ -516,7 +522,7 @@ app.openapi(
       try {
         // Exchange authorization code for access token
         const tokenResponse = await exchangeAuthorizationCode(
-          db,
+          primaryDb,
           code,
           redirect_uri,
           application.id,
@@ -584,7 +590,7 @@ app.openapi(
           : undefined;
 
         // Refresh access token
-        const tokenResponse = await refreshAccessToken(db, {
+        const tokenResponse = await refreshAccessToken(primaryDb, {
           refreshToken: refresh_token,
           applicationId: application.id,
           scopes: requestedScopes,
@@ -661,6 +667,7 @@ app.openapi(
   }),
   async (c) => {
     const db = c.get("db");
+    const primaryDb = getPrimaryDb(db);
     const contentType = c.req.header("content-type") || "";
 
     let body: any;
@@ -682,7 +689,10 @@ app.openapi(
     const { token, client_id, client_secret } = parsed.data;
 
     // Validate client credentials
-    const application = await getOAuthApplicationByClientId(db, client_id);
+    const application = await getOAuthApplicationByClientId(
+      primaryDb,
+      client_id,
+    );
     if (!application?.active) {
       throw new HTTPException(400, {
         message: "Invalid client credentials",
@@ -709,7 +719,7 @@ app.openapi(
     }
 
     // Revoke token
-    await revokeAccessToken(db, {
+    await revokeAccessToken(primaryDb, {
       token,
       applicationId: application.id,
     });

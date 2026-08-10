@@ -14,7 +14,10 @@ export interface AccountingOAuthStatePayload {
   userId: string;
   provider: AccountingProviderId;
   source: "apps" | "settings";
+  issuedAt: number;
 }
+
+const OAUTH_STATE_MAX_AGE_MS = 15 * 60 * 1000;
 
 /**
  * Type guard to validate accounting OAuth state payload
@@ -27,6 +30,9 @@ function isValidAccountingOAuthState(
     parsed !== null &&
     typeof (parsed as Record<string, unknown>).teamId === "string" &&
     typeof (parsed as Record<string, unknown>).userId === "string" &&
+    typeof (parsed as Record<string, unknown>).issuedAt === "number" &&
+    Date.now() - ((parsed as Record<string, unknown>).issuedAt as number) <=
+      OAUTH_STATE_MAX_AGE_MS &&
     ["xero", "quickbooks", "fortnox"].includes(
       (parsed as Record<string, unknown>).provider as string,
     ) &&
@@ -45,9 +51,9 @@ function isValidAccountingOAuthState(
  * @returns Encrypted state string safe for URL parameters
  */
 export function encryptAccountingOAuthState(
-  payload: AccountingOAuthStatePayload,
+  payload: Omit<AccountingOAuthStatePayload, "issuedAt">,
 ): string {
-  return encryptOAuthState(payload);
+  return encryptOAuthState({ ...payload, issuedAt: Date.now() });
 }
 
 /**

@@ -1,4 +1,4 @@
-import { protectedMiddleware } from "@api/rest/middleware";
+import { ownerMiddleware } from "@api/rest/middleware";
 import type { Context } from "@api/rest/types";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { InboxConnector } from "@midday/inbox/connector";
@@ -11,7 +11,7 @@ const installUrlResponseSchema = z.object({
   url: z.string().url(),
 });
 
-app.use("*", ...protectedMiddleware);
+app.use("*", ...ownerMiddleware);
 
 app.openapi(
   createRoute({
@@ -55,6 +55,7 @@ app.openapi(
     // Encrypt state to prevent tampering with teamId
     const state = encryptOAuthState({
       teamId: session.teamId,
+      userId: session.user.id,
       provider: "outlook",
       source: "apps",
     });

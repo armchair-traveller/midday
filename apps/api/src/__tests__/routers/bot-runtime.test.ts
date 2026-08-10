@@ -126,9 +126,16 @@ function createThread(
 function primeCommonLinkingMocks() {
   mocks.hasTeamAccess.mockReset();
   mocks.hasTeamAccess.mockImplementation(() => Promise.resolve(true));
+  mocks.getTeamMemberRole.mockReset();
+  mocks.getTeamMemberRole.mockImplementation(() => Promise.resolve("owner"));
   mocks.getTeamById.mockReset();
   mocks.getTeamById.mockImplementation(() =>
-    Promise.resolve({ name: "Midday Test Team" }),
+    Promise.resolve({
+      id: "team_123",
+      name: "Midday Test Team",
+      baseCurrency: "USD",
+      countryCode: "US",
+    }),
   );
   mocks.getUserById.mockReset();
   mocks.getUserById.mockImplementation(() =>
@@ -285,6 +292,62 @@ describe("bot runtime link-code consumption", () => {
     expect(toAiMessagesMock).not.toHaveBeenCalled();
     expect(mocks.getUserById).not.toHaveBeenCalled();
     expect(thread.startTyping).not.toHaveBeenCalled();
+  });
+
+  test("rejects a non-owner before applying a WhatsApp link token", async () => {
+    const { posts, thread } = createThread("whatsapp");
+    const message = {
+      id: "message_123",
+      text: "Connect to Midday: abc12345",
+      author: {
+        userId: "+15551234567",
+        fullName: "WhatsApp User",
+        userName: "whatsapp_user",
+      },
+      attachments: [],
+    };
+
+    mocks.getTeamMemberRole.mockImplementation(() => Promise.resolve("member"));
+
+    await subscribedMessageHandler?.(thread, message);
+
+    expect(posts).toEqual([
+      "This chat is linked, but that Midday user no longer has access to this workspace. Reconnect it from Midday and try again.",
+    ]);
+    expect(mocks.addWhatsAppConnection).not.toHaveBeenCalled();
+    expect(mocks.createOrUpdatePlatformIdentity).not.toHaveBeenCalled();
+  });
+
+  test("rejects a non-owner before applying a Slack link token", async () => {
+    const { posts, thread } = createThread("slack");
+    const message = {
+      id: "message_123",
+      text: "Connect to Midday: abc12345",
+      raw: { team: "T123" },
+      author: {
+        userId: "U123",
+        fullName: "Slack User",
+        userName: "slack_user",
+      },
+      attachments: [],
+    };
+
+    mocks.consumePlatformLinkToken.mockImplementation(() =>
+      Promise.resolve({
+        code: "abc12345",
+        provider: "slack",
+        teamId: "team_123",
+        userId: "user_123",
+      }),
+    );
+    mocks.getTeamMemberRole.mockImplementation(() => Promise.resolve("member"));
+
+    await slackDmMessageHandler?.(thread, message);
+
+    expect(posts).toEqual([
+      "This chat is linked, but that Midday user no longer has access to this workspace. Reconnect it from Midday and try again.",
+    ]);
+    expect(mocks.createOrUpdatePlatformIdentity).not.toHaveBeenCalled();
   });
 
   test("consumes a first-time Sendblue link code and sends vCard", async () => {
@@ -544,6 +607,75 @@ describe("bot runtime link-code consumption", () => {
     );
     expect(streamMiddayAssistantMock).toHaveBeenCalled();
     expect(thread.startTyping).toHaveBeenCalled();
+  });
+
+  test("uses the connected identity team metadata when the user's active team differs", async () => {
+    const { thread } = createThread("slack");
+    const message = {
+      id: "message_123",
+      text: "show me this month's cash flow",
+      raw: {
+        team: "T123",
+      },
+      author: {
+        userId: "U123",
+        fullName: "Slack User",
+        userName: "slack_user",
+      },
+      attachments: [],
+    };
+
+    mocks.getPlatformIdentity.mockReset();
+    mocks.getPlatformIdentity.mockImplementation(() =>
+      Promise.resolve({
+        id: "identity_123",
+        teamId: "team_123",
+        userId: "user_123",
+        metadata: null,
+      }),
+    );
+    mocks.getUserById.mockImplementation(() =>
+      Promise.resolve({
+        ...createLinkedUser(),
+        teamId: "active_team_456",
+        team: {
+          id: "active_team_456",
+          name: "Wrong Active Team",
+          baseCurrency: "EUR",
+          countryCode: "DE",
+        },
+      }),
+    );
+    mocks.getTeamById.mockImplementation((_db, teamId) =>
+      Promise.resolve({
+        id: teamId,
+        name: "Connected Team",
+        baseCurrency: "SEK",
+        countryCode: "SE",
+      }),
+    );
+
+    await slackDmMessageHandler?.(thread, message);
+
+    expect(mocks.getTeamById).toHaveBeenCalledWith(
+      expect.anything(),
+      "team_123",
+    );
+    expect(buildSystemPromptMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        teamName: "Connected Team",
+        baseCurrency: "SEK",
+        countryCode: "SE",
+      }),
+    );
+    expect(streamMiddayAssistantMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mcpCtx: expect.objectContaining({
+          teamId: "team_123",
+          countryCode: "SE",
+        }),
+      }),
+    );
   });
 
   test("afterConnect failure does not leave an orphaned identity (WhatsApp)", async () => {

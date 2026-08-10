@@ -1,4 +1,4 @@
-import { protectedMiddleware } from "@api/rest/middleware";
+import { ownerMiddleware } from "@api/rest/middleware";
 import type { Context } from "@api/rest/types";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getInstallUrl } from "@midday/app-store/slack/server";
@@ -10,7 +10,7 @@ const installUrlResponseSchema = z.object({
   url: z.string().url(),
 });
 
-app.use("*", ...protectedMiddleware);
+app.use("*", ...ownerMiddleware);
 
 app.openapi(
   createRoute({

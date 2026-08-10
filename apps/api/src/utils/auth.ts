@@ -1,21 +1,7 @@
-import { createRemoteJWKSet, type JWTPayload, jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { extractSession, type Session } from "./session-claims";
 
-export type Session = {
-  user: {
-    id: string;
-    email?: string;
-    full_name?: string;
-  };
-  teamId?: string;
-};
-
-type SupabaseJWTPayload = JWTPayload & {
-  user_metadata?: {
-    email?: string;
-    full_name?: string;
-    [key: string]: string | undefined;
-  };
-};
+export { extractSession, type Session } from "./session-claims";
 
 // Primary: verify via JWKS (asymmetric ES256/RS256). jose caches the
 // keyset in memory so only the first call hits the network.
@@ -28,17 +14,6 @@ const JWKS = createRemoteJWKSet(
 const HS256_SECRET = process.env.SUPABASE_JWT_SECRET
   ? new TextEncoder().encode(process.env.SUPABASE_JWT_SECRET)
   : null;
-
-function extractSession(payload: JWTPayload): Session {
-  const p = payload as SupabaseJWTPayload;
-  return {
-    user: {
-      id: p.sub!,
-      email: p.user_metadata?.email,
-      full_name: p.user_metadata?.full_name,
-    },
-  };
-}
 
 export async function verifyAccessToken(
   accessToken?: string,

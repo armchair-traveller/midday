@@ -19,7 +19,7 @@ export const proxyFileSchema = z.object({
     .min(1)
     .openapi({
       description:
-        "Team file key for proxy/download access to team files. This key is returned in the user data response (GET /users/me) as the `fileKey` field. It is team-scoped and deterministic - all members of the same team share the same file key. Use this key to authenticate file access requests.",
+        "User-bound team file key returned by GET /users/me. The API revalidates live team membership when the key is used.",
       example: "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
       param: {
         in: "query",
@@ -59,7 +59,7 @@ export const downloadFileSchema = z.object({
     .min(1)
     .openapi({
       description:
-        "Team file key for proxy/download access to team files. This key is returned in the user data response (GET /users/me) as the `fileKey` field. It is team-scoped and deterministic - all members of the same team share the same file key. Use this key to authenticate file access requests.",
+        "User-bound team file key returned by GET /users/me. The API revalidates live team membership when the key is used.",
       example: "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
       param: {
         in: "query",

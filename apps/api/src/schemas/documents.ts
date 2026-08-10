@@ -124,13 +124,17 @@ export const processDocumentSchema = z.array(
   z.object({
     mimetype: z.string(),
     size: z.number(),
-    filePath: z.array(z.string()),
+    filePath: z.array(z.string().min(1)).min(2),
   }),
 );
 
 export const signedUrlSchema = z.object({
-  filePath: z.string(),
-  expireIn: z.number(),
+  filePath: z.string().min(1),
+  expireIn: z
+    .number()
+    .int()
+    .min(1)
+    .max(60 * 60),
 });
 
 export const signedUrlsSchema = z.array(z.string());

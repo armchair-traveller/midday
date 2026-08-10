@@ -193,6 +193,21 @@ export type DatabaseWithPrimary = Database & {
   usePrimaryOnly?: () => Database;
 };
 
+export function getPrimaryDb(database: Database): Database {
+  const databaseWithPrimary = database as DatabaseWithPrimary;
+
+  // Biome interprets the database method name as a React hook. It is a routing
+  // method that returns the same Drizzle interface pinned to the primary pool.
+  if (typeof databaseWithPrimary.usePrimaryOnly === "function") {
+    // biome-ignore lint/correctness/useHookAtTopLevel: Not a React hook.
+    return databaseWithPrimary.usePrimaryOnly();
+  }
+
+  // Worker and Trigger.dev clients are already primary-only plain Drizzle
+  // adapters, so they intentionally have no replica-routing method.
+  return databaseWithPrimary.$primary ?? database;
+}
+
 export function getPoolStats() {
   return {
     primary: {

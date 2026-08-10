@@ -1,4 +1,5 @@
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { schemaTask } from "@trigger.dev/sdk";
 import convert from "heic-convert";
 import sharp from "sharp";
@@ -12,9 +13,11 @@ export const convertHeic = schemaTask({
     preset: "large-1x",
   },
   schema: z.object({
-    filePath: z.array(z.string()),
+    filePath: z.array(z.string().min(1)).min(2),
+    teamId: z.string().uuid(),
   }),
-  run: async ({ filePath }) => {
+  run: async ({ filePath, teamId }) => {
+    validateStoragePath(filePath, teamId);
     const supabase = createClient();
 
     console.log("Converting HEIC to JPG");

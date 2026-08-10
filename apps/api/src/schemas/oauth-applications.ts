@@ -1,3 +1,5 @@
+import { oauthRedirectUriSchema } from "@api/utils/oauth-redirect-uri";
+import { SCOPES } from "@api/utils/scopes";
 import { z } from "@hono/zod-openapi";
 
 // Create OAuth Application Schema
@@ -44,14 +46,14 @@ export const createOAuthApplicationSchema = z.object({
       ],
     }),
   redirectUris: z
-    .array(z.string().url())
+    .array(oauthRedirectUriSchema)
     .min(1)
     .openapi({
       description: "Array of redirect URIs for OAuth callbacks",
       example: ["https://myapp.com/callback"],
     }),
   scopes: z
-    .array(z.string())
+    .array(z.enum(SCOPES))
     .default([])
     .openapi({
       description: "Array of scopes requested by the application",
@@ -111,7 +113,7 @@ export const updateOAuthApplicationSchema = z.object({
       ],
     }),
   redirectUris: z
-    .array(z.string().url())
+    .array(oauthRedirectUriSchema)
     .min(1)
     .optional()
     .openapi({
@@ -119,7 +121,7 @@ export const updateOAuthApplicationSchema = z.object({
       example: ["https://myapp.com/callback"],
     }),
   scopes: z
-    .array(z.string())
+    .array(z.enum(SCOPES))
     .optional()
     .openapi({
       description: "Array of scopes requested by the application",
@@ -257,8 +259,8 @@ export const clientSecretResponseSchema = z.object({
 export const authorizeOAuthApplicationSchema = z.object({
   clientId: z.string(),
   decision: z.enum(["allow", "deny"]),
-  scopes: z.array(z.string()),
-  redirectUri: z.string().url(),
+  scopes: z.array(z.enum(SCOPES)),
+  redirectUri: oauthRedirectUriSchema,
   state: z.string().optional(),
   codeChallenge: z.string().optional(),
   teamId: z.string().uuid(),
@@ -266,7 +268,7 @@ export const authorizeOAuthApplicationSchema = z.object({
 
 export const getApplicationInfoSchema = z.object({
   clientId: z.string(),
-  redirectUri: z.string().url(),
+  redirectUri: oauthRedirectUriSchema,
   scope: z.string(),
   state: z.string().optional(),
 });

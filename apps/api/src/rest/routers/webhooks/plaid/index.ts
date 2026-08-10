@@ -2,6 +2,7 @@ import type { Context } from "@api/rest/types";
 import { isTeamEligibleForSync } from "@api/utils/check-team-eligibility";
 import { validatePlaidWebhook } from "@api/utils/plaid";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   deleteTransactionsByInternalIds,
   getBankConnectionByReferenceId,
@@ -107,7 +108,7 @@ app.openapi(
     }
 
     const { webhook_type, webhook_code } = result.data;
-    const db = c.get("db");
+    const db = getPrimaryDb(c.get("db"));
 
     const connectionData = await getBankConnectionByReferenceId(db, {
       referenceId: result.data.item_id,
@@ -208,6 +209,7 @@ app.openapi(
           });
 
           await tasks.trigger("sync-connection", {
+            teamId: connectionData.team.id,
             connectionId: connectionData.id,
             manualSync,
           } satisfies SyncConnectionPayload);

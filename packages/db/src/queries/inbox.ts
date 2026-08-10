@@ -1,4 +1,5 @@
 import { createLoggerWithContext } from "@midday/logger";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Database, DatabaseOrTransaction } from "../client";
 import {
   inbox,
@@ -533,7 +534,12 @@ export async function deleteInbox(db: Database, params: DeleteInboxParams) {
           taxRate: null,
           taxType: null,
         })
-        .where(eq(transactions.id, result.transactionId));
+        .where(
+          and(
+            eq(transactions.id, result.transactionId),
+            eq(transactions.teamId, teamId),
+          ),
+        );
     }
   }
 
@@ -639,7 +645,12 @@ export async function deleteInboxMany(
               taxRate: null,
               taxType: null,
             })
-            .where(eq(transactions.id, item.transactionId));
+            .where(
+              and(
+                eq(transactions.id, item.transactionId),
+                eq(transactions.teamId, teamId),
+              ),
+            );
         }
       }
 
@@ -1125,7 +1136,12 @@ export async function updateInbox(
             taxRate: null,
             taxType: null,
           })
-          .where(eq(transactions.id, result.transactionId));
+          .where(
+            and(
+              eq(transactions.id, result.transactionId),
+              eq(transactions.teamId, teamId),
+            ),
+          );
       }
     }
 
@@ -1540,7 +1556,12 @@ export async function unmatchTransaction(
           taxRate: null,
           taxType: null,
         })
-        .where(eq(transactions.id, transactionId));
+        .where(
+          and(
+            eq(transactions.id, transactionId),
+            eq(transactions.teamId, teamId),
+          ),
+        );
     }
   }
 
@@ -1780,6 +1801,25 @@ export async function createInbox(db: Database, params: CreateInboxParams) {
     meta,
     status = "new",
   } = params;
+
+  validateStoragePath(filePath, teamId);
+
+  if (inboxAccountId) {
+    const [account] = await db
+      .select({ id: inboxAccounts.id })
+      .from(inboxAccounts)
+      .where(
+        and(
+          eq(inboxAccounts.id, inboxAccountId),
+          eq(inboxAccounts.teamId, teamId),
+        ),
+      )
+      .limit(1);
+
+    if (!account) {
+      throw new Error("Inbox account does not belong to this team");
+    }
+  }
 
   // If we have a referenceId, use ON CONFLICT to handle race conditions
   // where multiple jobs try to create the same inbox item simultaneously

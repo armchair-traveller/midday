@@ -354,6 +354,18 @@ export const upsertCustomer = async (
   const token = id ? await generateToken(id) : undefined;
 
   const isNewCustomer = !id;
+  const inputTagIds = [...new Set(inputTags?.map((tag) => tag.id) ?? [])];
+
+  if (inputTagIds.length > 0) {
+    const validTags = await db
+      .select({ id: tags.id })
+      .from(tags)
+      .where(and(eq(tags.teamId, teamId), inArray(tags.id, inputTagIds)));
+
+    if (validTags.length !== inputTagIds.length) {
+      throw new Error("One or more tags do not belong to this team");
+    }
+  }
 
   // Upsert customer
   const [customer] = await db
@@ -365,6 +377,7 @@ export const upsertCustomer = async (
     })
     .onConflictDoUpdate({
       target: customers.id,
+      setWhere: eq(customers.teamId, teamId),
       set: {
         name: rest.name,
         email: rest.email,
@@ -422,11 +435,16 @@ export const upsertCustomer = async (
       },
     })
     .from(customerTags)
-    .where(eq(customerTags.customerId, customerId))
+    .where(
+      and(
+        eq(customerTags.customerId, customerId),
+        eq(customerTags.teamId, teamId),
+      ),
+    )
     .leftJoin(tags, eq(tags.id, customerTags.tagId));
 
   const currentTagIds = new Set(currentCustomerTags.map((ct) => ct.tagId));
-  const inputTagIds = new Set(inputTags?.map((t) => t.id) || []);
+  const inputTagIdSet = new Set(inputTagIds);
 
   // Tags to insert (in input but not current)
   const tagsToInsert =
@@ -434,7 +452,7 @@ export const upsertCustomer = async (
 
   // Tags to delete (in current but not input)
   const tagIdsToDelete = Array.from(currentTagIds).filter(
-    (tagId) => !inputTagIds.has(tagId),
+    (tagId) => !inputTagIdSet.has(tagId),
   );
 
   // Insert new tag associations
@@ -455,6 +473,7 @@ export const upsertCustomer = async (
       .where(
         and(
           eq(customerTags.customerId, customerId),
+          eq(customerTags.teamId, teamId),
           inArray(customerTags.tagId, tagIdsToDelete),
         ),
       );

@@ -5,6 +5,7 @@ import {
   buildSuccessRedirect,
   mapOAuthError,
 } from "@api/rest/utils/oauth";
+import { requireTeamOwner } from "@api/rest/utils/team-authorization";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { InboxConnector } from "@midday/inbox/connector";
 import { decryptOAuthState } from "@midday/inbox/utils";
@@ -120,6 +121,8 @@ app.openapi(
       });
     }
 
+    await requireTeamOwner(db, parsedState.teamId, parsedState.userId);
+
     try {
       const connector = new InboxConnector("gmail", db);
 
@@ -145,6 +148,7 @@ app.openapi(
       // Trigger initial inbox setup job
       await tasks.trigger("initial-inbox-setup", {
         id: account.id,
+        teamId: parsedState.teamId,
       });
 
       // Redirect based on source

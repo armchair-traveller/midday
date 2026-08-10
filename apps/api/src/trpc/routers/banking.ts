@@ -15,8 +15,8 @@ import {
 import {
   createTRPCRouter,
   internalProcedure,
-  protectedOrInternalProcedure,
-  protectedProcedure,
+  ownerOrInternalProcedure,
+  ownerProcedure,
 } from "@api/trpc/init";
 import {
   EnableBankingApi,
@@ -34,7 +34,7 @@ import { TRPCError } from "@trpc/server";
 const logger = createLoggerWithContext("trpc:banking");
 
 export const bankingRouter = createTRPCRouter({
-  plaidLink: protectedProcedure
+  plaidLink: ownerProcedure
     .input(plaidLinkSchema)
     .mutation(async ({ input, ctx }) => {
       const api = new PlaidApi();
@@ -61,7 +61,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  plaidExchange: protectedProcedure
+  plaidExchange: ownerProcedure
     .input(plaidExchangeSchema)
     .mutation(async ({ input }) => {
       const api = new PlaidApi();
@@ -86,7 +86,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  gocardlessLink: protectedProcedure
+  gocardlessLink: ownerProcedure
     .input(gocardlessLinkSchema)
     .mutation(async ({ input }) => {
       const api = new GoCardLessApi();
@@ -106,7 +106,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  gocardlessAgreement: protectedProcedure
+  gocardlessAgreement: ownerProcedure
     .input(gocardlessAgreementSchema)
     .mutation(async ({ input }) => {
       const api = new GoCardLessApi();
@@ -126,7 +126,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  enablebankingLink: protectedProcedure
+  enablebankingLink: ownerProcedure
     .input(enablebankingLinkSchema)
     .mutation(async ({ input, ctx: { teamId, db } }) => {
       const institution = await getInstitutionById(db, {
@@ -185,7 +185,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  enablebankingExchange: protectedProcedure
+  enablebankingExchange: ownerProcedure
     .input(enablebankingExchangeSchema)
     .mutation(async ({ input }) => {
       const api = new EnableBankingApi();
@@ -288,7 +288,7 @@ export const bankingRouter = createTRPCRouter({
       }
     }),
 
-  getProviderAccounts: protectedOrInternalProcedure
+  getProviderAccounts: ownerOrInternalProcedure
     .input(getProviderAccountsSchema)
     .query(async ({ input }) => {
       const api = new Provider({ provider: input.provider });

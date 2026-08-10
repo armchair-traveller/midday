@@ -9,11 +9,13 @@ import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
 import { signedUrl } from "@midday/supabase/storage";
 import { getAppUrl } from "@midday/utils/envs";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import archiver from "archiver";
 import type { Job } from "bullmq";
 import { format } from "date-fns";
 import xlsx from "node-xlsx";
 import type { ExportTransactionsPayload } from "../../schemas/transactions";
+import { createArchiveEntryPath } from "../../utils/archive-entry";
 import { getDb } from "../../utils/db";
 import { TIMEOUTS, withTimeout } from "../../utils/timeout";
 import { BaseProcessor } from "../base";
@@ -66,8 +68,7 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
     } = job.data;
     const supabase = createClient();
 
-    const filePath = `export-${format(new Date(), `${dateFormat ?? "yyyy-MM-dd"}-HHmm`)}`;
-    const path = `${teamId}/exports`;
+    const filePath = `export-${format(new Date(), "yyyy-MM-dd-HHmm")}`;
     const fileName = `${filePath}.zip`;
 
     // Use export settings with defaults
@@ -170,7 +171,11 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
           const arrayBuffer = await attachment.blob.arrayBuffer();
           const transactionType =
             transactionTypeMap.get(attachment.id) ?? "expense";
-          const attachmentPath = `attachments/${transactionType}/${attachment.name}`;
+          const attachmentPath = createArchiveEntryPath(
+            ["attachments", transactionType],
+            attachment.name,
+            "attachment",
+          );
           files.push({
             name: attachmentPath,
             data: Buffer.from(arrayBuffer),
@@ -207,7 +212,10 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
 
     await this.updateProgress(job, 90);
 
-    const fullPath = `${path}/${fileName}`;
+    const fullPath = validateStoragePath(
+      [teamId, "exports", fileName],
+      teamId,
+    ).join("/");
 
     // Upload to Supabase storage with timeout
     const { error: uploadError } = await withTimeout(
@@ -290,7 +298,7 @@ export class ExportTransactionsProcessor extends BaseProcessor<ExportTransaction
 
     return {
       filePath,
-      fullPath: `${path}/${fileName}`,
+      fullPath,
       fileName,
       totalItems: rows.length,
     };

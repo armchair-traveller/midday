@@ -2,6 +2,7 @@ import type { Context } from "@api/rest/types";
 import { isTeamEligibleForSync } from "@api/utils/check-team-eligibility";
 import { validateTellerSignature } from "@api/utils/teller";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   getBankConnectionByEnrollmentId,
   updateBankConnectionStatus,
@@ -97,7 +98,7 @@ app.openapi(
       });
     }
 
-    const db = c.get("db");
+    const db = getPrimaryDb(c.get("db"));
 
     const connectionData = await getBankConnectionByEnrollmentId(db, {
       enrollmentId: payload.enrollment_id,
@@ -144,6 +145,7 @@ app.openapi(
         );
 
         await tasks.trigger("sync-connection", {
+          teamId: connectionData.team.id,
           connectionId: connectionData.id,
           manualSync,
         } satisfies SyncConnectionPayload);

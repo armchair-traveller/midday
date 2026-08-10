@@ -1,5 +1,6 @@
 import type { Context } from "@api/rest/types";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   getInvoiceById,
   getInvoiceByPaymentIntentId,
@@ -42,7 +43,7 @@ app.openapi(
     },
   }),
   async (c) => {
-    const db = c.get("db");
+    const db = getPrimaryDb(c.get("db"));
     const signature = c.req.header("stripe-signature");
 
     if (!signature) {
@@ -88,10 +89,38 @@ app.openapi(
           const paymentIntent = event.data.object as Stripe.PaymentIntent;
           const invoiceId = paymentIntent.metadata?.invoice_id;
           const teamId = paymentIntent.metadata?.team_id;
+          const stripeAccountId =
+            typeof event.account === "string" ? event.account : null;
 
-          if (!invoiceId || !teamId) {
-            logger.warn("Payment intent missing invoice metadata", {
+          if (!invoiceId || !teamId || !stripeAccountId) {
+            logger.warn("Payment intent missing required webhook binding", {
               paymentIntentId: paymentIntent.id,
+              hasInvoiceId: !!invoiceId,
+              hasTeamId: !!teamId,
+              hasStripeAccountId: !!stripeAccountId,
+            });
+            break;
+          }
+
+          const [team, invoice] = await Promise.all([
+            getTeamByStripeAccountId(db, stripeAccountId),
+            getInvoiceById(db, { id: invoiceId, teamId }),
+          ]);
+
+          if (
+            !team ||
+            team.id !== teamId ||
+            !invoice ||
+            invoice.paymentIntentId !== paymentIntent.id
+          ) {
+            logger.warn("Payment intent webhook binding mismatch", {
+              paymentIntentId: paymentIntent.id,
+              invoiceId,
+              metadataTeamId: teamId,
+              stripeAccountId,
+              resolvedTeamId: team?.id,
+              invoiceTeamId: invoice?.teamId,
+              storedPaymentIntentId: invoice?.paymentIntentId,
             });
             break;
           }
@@ -100,11 +129,10 @@ app.openapi(
 
           // Update invoice to paid status
           const updatedInvoice = await updateInvoice(db, {
-            id: invoiceId,
-            teamId,
+            id: invoice.id,
+            teamId: team.id,
             status: "paid",
             paidAt,
-            paymentIntentId: paymentIntent.id,
           });
 
           if (updatedInvoice) {
@@ -114,29 +142,24 @@ app.openapi(
               amount: paymentIntent.amount,
             });
 
-            // Fetch full invoice details for notification
-            const invoice = await getInvoiceById(db, { id: invoiceId });
+            // Trigger notification job from the already-bound invoice record.
+            await triggerJob(
+              "notification",
+              {
+                type: "invoice_paid",
+                invoiceId: invoice.id,
+                invoiceNumber: invoice.invoiceNumber || "",
+                teamId: team.id,
+                customerName: invoice.customerName || "",
+                paidAt,
+              },
+              "notifications",
+            );
 
-            if (invoice) {
-              // Trigger notification job
-              await triggerJob(
-                "notification",
-                {
-                  type: "invoice_paid",
-                  invoiceId,
-                  invoiceNumber: invoice.invoiceNumber || "",
-                  teamId,
-                  customerName: invoice.customerName || "",
-                  paidAt,
-                },
-                "notifications",
-              );
-
-              logger.info("Invoice paid notification triggered", {
-                invoiceId,
-                invoiceNumber: invoice.invoiceNumber,
-              });
-            }
+            logger.info("Invoice paid notification triggered", {
+              invoiceId: invoice.id,
+              invoiceNumber: invoice.invoiceNumber,
+            });
           } else {
             logger.warn(
               "Failed to update invoice - not found or unauthorized",
@@ -168,25 +191,40 @@ app.openapi(
 
         case "charge.refunded": {
           const charge = event.data.object as Stripe.Charge;
-          const paymentIntentId = charge.payment_intent as string;
+          const paymentIntentId =
+            typeof charge.payment_intent === "string"
+              ? charge.payment_intent
+              : charge.payment_intent?.id;
+          const stripeAccountId =
+            typeof event.account === "string" ? event.account : null;
 
-          if (!paymentIntentId) {
-            logger.warn("Refunded charge missing payment_intent", {
+          if (!paymentIntentId || !stripeAccountId) {
+            logger.warn("Refunded charge missing required webhook binding", {
               chargeId: charge.id,
+              hasPaymentIntentId: !!paymentIntentId,
+              hasStripeAccountId: !!stripeAccountId,
             });
             break;
           }
 
-          // Find the invoice by payment intent ID
-          const invoice = await getInvoiceByPaymentIntentId(
-            db,
-            paymentIntentId,
-          );
+          const [team, invoice] = await Promise.all([
+            getTeamByStripeAccountId(db, stripeAccountId),
+            getInvoiceByPaymentIntentId(db, paymentIntentId),
+          ]);
 
-          if (!invoice) {
-            logger.warn("No invoice found for refunded payment intent", {
+          if (
+            !team ||
+            !invoice ||
+            invoice.teamId !== team.id ||
+            invoice.paymentIntentId !== paymentIntentId
+          ) {
+            logger.warn("Refund webhook binding mismatch", {
               paymentIntentId,
               chargeId: charge.id,
+              stripeAccountId,
+              resolvedTeamId: team?.id,
+              invoiceTeamId: invoice?.teamId,
+              storedPaymentIntentId: invoice?.paymentIntentId,
             });
             break;
           }

@@ -2,6 +2,7 @@ import { UTCDate } from "@date-fns/utc";
 import { buildSearchQuery } from "@midday/db/utils/search-query";
 import { generateToken } from "@midday/invoice/token";
 import type { EditorDoc, LineItem } from "@midday/invoice/types";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import camelcaseKeys from "camelcase-keys";
 import {
   addMonths,
@@ -238,11 +239,20 @@ export async function getInvoices(db: Database, params: GetInvoicesParams) {
       },
     })
     .from(invoices)
-    .leftJoin(customers, eq(invoices.customerId, customers.id))
+    .leftJoin(
+      customers,
+      and(
+        eq(invoices.customerId, customers.id),
+        eq(customers.teamId, invoices.teamId),
+      ),
+    )
     .leftJoin(teams, eq(invoices.teamId, teams.id))
     .leftJoin(
       invoiceRecurring,
-      eq(invoices.invoiceRecurringId, invoiceRecurring.id),
+      and(
+        eq(invoices.invoiceRecurringId, invoiceRecurring.id),
+        eq(invoiceRecurring.teamId, invoices.teamId),
+      ),
     )
     .where(and(...whereConditions));
 
@@ -403,13 +413,28 @@ export async function getInvoiceById(
       },
     })
     .from(invoices)
-    .leftJoin(customers, eq(invoices.customerId, customers.id))
+    .leftJoin(
+      customers,
+      and(
+        eq(invoices.customerId, customers.id),
+        eq(customers.teamId, invoices.teamId),
+      ),
+    )
     .leftJoin(teams, eq(invoices.teamId, teams.id))
     .leftJoin(users, eq(invoices.userId, users.id))
-    .leftJoin(invoiceTemplates, eq(invoices.templateId, invoiceTemplates.id))
+    .leftJoin(
+      invoiceTemplates,
+      and(
+        eq(invoices.templateId, invoiceTemplates.id),
+        eq(invoiceTemplates.teamId, invoices.teamId),
+      ),
+    )
     .leftJoin(
       invoiceRecurring,
-      eq(invoices.invoiceRecurringId, invoiceRecurring.id),
+      and(
+        eq(invoices.invoiceRecurringId, invoiceRecurring.id),
+        eq(invoiceRecurring.teamId, invoices.teamId),
+      ),
     )
     .where(
       and(
@@ -809,6 +834,41 @@ export async function draftInvoice(
     ...restInput
   } = params;
 
+  const [customer, invoiceTemplate] = await Promise.all([
+    params.customerId
+      ? db
+          .select({ id: customers.id })
+          .from(customers)
+          .where(
+            and(
+              eq(customers.id, params.customerId),
+              eq(customers.teamId, teamId),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([{ id: null }]),
+    templateId
+      ? db
+          .select({ id: invoiceTemplates.id })
+          .from(invoiceTemplates)
+          .where(
+            and(
+              eq(invoiceTemplates.id, templateId),
+              eq(invoiceTemplates.teamId, teamId),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([{ id: null }]),
+  ]);
+
+  if (!customer[0]) {
+    throw new Error("Customer not found");
+  }
+
+  if (!invoiceTemplate[0]) {
+    throw new Error("Invoice template not found");
+  }
+
   const useToken = token ?? (await generateToken(id));
 
   const { paymentDetails: _, fromDetails: __, ...restTemplate } = template;
@@ -831,8 +891,8 @@ export async function draftInvoice(
     })
     .onConflictDoUpdate({
       target: invoices.id,
+      setWhere: eq(invoices.teamId, teamId),
       set: {
-        teamId,
         userId,
         token: useToken,
         templateId,
@@ -852,6 +912,10 @@ export async function draftInvoice(
       },
     })
     .returning();
+
+  if (!result) {
+    throw new Error("Invoice not found");
+  }
 
   return result;
 }
@@ -1114,6 +1178,27 @@ export async function updateInvoice(
   params: UpdateInvoiceParams,
 ) {
   const { id, teamId, userId, ...rest } = params;
+
+  if (rest.filePath) {
+    validateStoragePath(rest.filePath, teamId);
+  }
+
+  if (rest.invoiceRecurringId) {
+    const [recurring] = await db
+      .select({ id: invoiceRecurring.id })
+      .from(invoiceRecurring)
+      .where(
+        and(
+          eq(invoiceRecurring.id, rest.invoiceRecurringId),
+          eq(invoiceRecurring.teamId, teamId),
+        ),
+      )
+      .limit(1);
+
+    if (!recurring) {
+      throw new Error("Recurring invoice does not belong to this team");
+    }
+  }
 
   const [result] = await db
     .update(invoices)

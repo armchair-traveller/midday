@@ -36,6 +36,7 @@ export const manualSyncTransactionsAction = authActionClient
     }
 
     const event = await tasks.trigger("sync-connection", {
+      teamId: teamId!,
       connectionId,
       manualSync: true,
     } satisfies SyncConnectionPayload);

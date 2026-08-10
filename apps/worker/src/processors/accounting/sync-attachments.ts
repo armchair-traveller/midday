@@ -15,6 +15,7 @@ import {
   updateSyncedAttachmentMapping,
 } from "@midday/db/queries";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
 import type { AccountingAttachmentSyncPayload } from "../../schemas/accounting";
 import { AccountingProcessorBase, type AccountingProviderId } from "./base";
@@ -205,6 +206,7 @@ export class SyncAttachmentsProcessor extends AccountingProcessorBase<Accounting
             orgId,
             providerTransactionId,
             providerId as keyof typeof PROVIDER_ATTACHMENT_CONFIG,
+            teamId,
             providerEntityType,
           );
         },
@@ -373,6 +375,7 @@ export class SyncAttachmentsProcessor extends AccountingProcessorBase<Accounting
     orgId: string,
     providerTransactionId: string,
     providerId: keyof typeof PROVIDER_ATTACHMENT_CONFIG,
+    teamId: string,
     providerEntityType?: ProviderEntityType,
   ): Promise<{
     success: boolean;
@@ -395,9 +398,7 @@ export class SyncAttachmentsProcessor extends AccountingProcessorBase<Accounting
     }
 
     // Download file from storage
-    const filePath = Array.isArray(attachment.path)
-      ? attachment.path.join("/")
-      : attachment.path;
+    const filePath = validateStoragePath(attachment.path, teamId).join("/");
 
     const { data: fileData, error: downloadError } = await supabase.storage
       .from("vault")

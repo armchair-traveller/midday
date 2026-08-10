@@ -30,6 +30,7 @@ import {
   updateTransactions,
 } from "@midday/db/queries";
 import { signedUrl } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { withRequiredScope } from "../middleware";
 
 const app = new OpenAPIHono<Context>();
@@ -195,7 +196,7 @@ app.openapi(
     const supabase = await createAdminClient();
 
     // Generate the pre-signed URL with 60-second expiration
-    const filePath = attachment.path.join("/");
+    const filePath = validateStoragePath(attachment.path, teamId).join("/");
     const expireIn = 60; // 60 seconds
 
     const { data, error } = await signedUrl(supabase, {

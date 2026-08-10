@@ -1,6 +1,7 @@
 import { getInvoiceById, updateInvoice } from "@midday/db/queries";
 import { Notifications } from "@midday/notifications";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
 import type { SendInvoiceEmailPayload } from "../../schemas/invoices";
 import { getDb } from "../../utils/db";
@@ -12,7 +13,7 @@ import { BaseProcessor } from "../base";
  */
 export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPayload> {
   async process(job: Job<SendInvoiceEmailPayload>): Promise<void> {
-    const { invoiceId, filename, fullPath } = job.data;
+    const { invoiceId, teamId } = job.data;
     const db = getDb();
     // Supabase client is needed for storage operations only
     const supabase = createClient();
@@ -21,11 +22,10 @@ export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPay
     this.logger.info("Starting send invoice email", {
       jobId: job.id,
       invoiceId,
-      filename,
     });
 
     // Fetch invoice with related data
-    const invoice = await getInvoiceById(db, { id: invoiceId });
+    const invoice = await getInvoiceById(db, { id: invoiceId, teamId });
 
     if (!invoice) {
       this.logger.error("Invoice not found", { invoiceId });
@@ -37,9 +37,14 @@ export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPay
     // Download PDF attachment if template includes PDF
     const template = invoice.template as Record<string, unknown> | null;
     if (template?.includePdf) {
+      if (!invoice.filePath) {
+        throw new Error(`Invoice PDF path not found: ${invoiceId}`);
+      }
+
+      const attachmentPath = validateStoragePath(invoice.filePath, teamId);
       const { data: attachmentData } = await supabase.storage
         .from("vault")
-        .download(fullPath);
+        .download(attachmentPath.join("/"));
 
       if (attachmentData) {
         attachments = [
@@ -47,7 +52,7 @@ export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPay
             content: Buffer.from(await attachmentData.arrayBuffer()).toString(
               "base64",
             ),
-            filename,
+            filename: attachmentPath.at(-1)!,
           },
         ];
         this.logger.debug("PDF attachment prepared", { invoiceId });
@@ -90,7 +95,7 @@ export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPay
     try {
       await notifications.create(
         "invoice_sent",
-        invoice.teamId,
+        teamId,
         {
           invoiceId,
           invoiceNumber: invoice.invoiceNumber,
@@ -134,7 +139,7 @@ export class SendInvoiceEmailProcessor extends BaseProcessor<SendInvoiceEmailPay
     // Update invoice status using Drizzle
     const updated = await updateInvoice(db, {
       id: invoiceId,
-      teamId: invoice.teamId,
+      teamId,
       status: "unpaid",
       sentTo: customerEmail,
       sentAt: new Date().toISOString(),

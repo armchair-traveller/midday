@@ -33,8 +33,8 @@ export interface DynamicSchedulerTemplate {
   cronGenerator: (accountId: string) => string;
   /** Job name to trigger */
   jobName: string;
-  /** Function to generate payload based on account ID */
-  payloadGenerator: (accountId: string) => unknown;
+  /** Function to generate a team-bound payload for the account */
+  payloadGenerator: (accountId: string, teamId: string) => unknown;
   /** Function to generate unique job key based on account ID */
   jobKey: (accountId: string) => string;
   /** Optional BullMQ repeat options */
@@ -54,6 +54,8 @@ export interface RegisterDynamicSchedulerParams {
   template: string;
   /** Account ID */
   accountId: string;
+  /** Team that owns the account */
+  teamId: string;
   /** Cron pattern */
   cronPattern: string;
 }

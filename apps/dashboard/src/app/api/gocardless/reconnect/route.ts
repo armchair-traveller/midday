@@ -1,7 +1,7 @@
 import { getSession } from "@midday/supabase/cached-queries";
-import { updateBankConnection } from "@midday/supabase/mutations";
-import { createClient } from "@midday/supabase/server";
+import { addDays } from "date-fns";
 import { type NextRequest, NextResponse } from "next/server";
+import { getTRPCClient } from "@/trpc/server";
 import { getUrl } from "@/utils/environment";
 
 export async function GET(req: NextRequest) {
@@ -14,7 +14,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL("/", origin));
   }
 
-  const supabase = await createClient();
   const requestUrl = new URL(req.url);
   const id = requestUrl.searchParams.get("id");
   const referenceId = requestUrl.searchParams.get("reference_id") ?? undefined;
@@ -23,12 +22,19 @@ export async function GET(req: NextRequest) {
   );
   const isDesktop = requestUrl.searchParams.get("desktop");
 
-  if (id) {
-    await updateBankConnection(supabase, {
-      id,
-      referenceId,
-      accessValidForDays: accessValidForDays || 180,
+  if (!id || !referenceId) {
+    return NextResponse.redirect(new URL("/?error=reconnect_failed", origin));
+  }
+
+  try {
+    const trpc = await getTRPCClient();
+    await trpc.bankConnections.reconnect.mutate({
+      connectionId: id,
+      newReferenceId: referenceId,
+      expiresAt: addDays(new Date(), accessValidForDays || 180).toISOString(),
     });
+  } catch {
+    return NextResponse.redirect(new URL("/?error=reconnect_failed", origin));
   }
 
   if (isDesktop === "true") {

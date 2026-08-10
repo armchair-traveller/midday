@@ -62,3 +62,42 @@ describe("tRPC: inboxAccounts.delete", () => {
     expect(await caller.delete({ id: ACCOUNT_ID })).toBeNull();
   });
 });
+
+describe("tRPC: inboxAccounts.sync", () => {
+  beforeEach(() => {
+    mocks.getInboxAccountById.mockReset();
+    mocks.getInboxAccountById.mockImplementation(() =>
+      Promise.resolve({ id: ACCOUNT_ID }),
+    );
+    mocks.triggerTask.mockReset();
+    mocks.triggerTask.mockImplementation(() =>
+      Promise.resolve({ id: "evt_sync_test" }),
+    );
+  });
+
+  test("binds the validated inbox account to the caller's team", async () => {
+    const caller = createCaller(createTestContext());
+
+    const result = await caller.sync({ id: ACCOUNT_ID });
+    expect(result.id).toBe("evt_sync_test");
+    expect(mocks.getInboxAccountById).toHaveBeenCalledWith(expect.anything(), {
+      id: ACCOUNT_ID,
+      teamId: "test-team-id",
+    });
+    expect(mocks.triggerTask).toHaveBeenCalledWith("sync-inbox-account", {
+      id: ACCOUNT_ID,
+      teamId: "test-team-id",
+      manualSync: false,
+    });
+  });
+
+  test("rejects a foreign inbox account before enqueueing", async () => {
+    mocks.getInboxAccountById.mockImplementation(() => Promise.resolve(null));
+    const caller = createCaller(createTestContext());
+
+    await expect(caller.sync({ id: ACCOUNT_ID })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(mocks.triggerTask).not.toHaveBeenCalled();
+  });
+});

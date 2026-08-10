@@ -1,12 +1,15 @@
 import {
   bulkUpdateTransactionsBaseCurrency,
-  getBankAccountTeamId,
+  getBankAccountById,
   getExchangeRate,
   getTransactionsByAccountId,
   updateBankAccount,
 } from "@midday/db/queries";
 import type { Job } from "bullmq";
-import type { UpdateAccountBaseCurrencyPayload } from "../../schemas/transactions";
+import {
+  type UpdateAccountBaseCurrencyPayload,
+  updateAccountBaseCurrencySchema,
+} from "../../schemas/transactions";
 import {
   getAccountBalance,
   getTransactionAmount,
@@ -19,18 +22,29 @@ import { BaseProcessor } from "../base";
  * Updates account balance and all transactions for the account
  */
 export class UpdateAccountBaseCurrencyProcessor extends BaseProcessor<UpdateAccountBaseCurrencyPayload> {
+  protected override getPayloadSchema() {
+    return updateAccountBaseCurrencySchema;
+  }
+
   async process(job: Job<UpdateAccountBaseCurrencyPayload>): Promise<void> {
-    const { accountId, currency, balance, baseCurrency } = job.data;
+    const { accountId, teamId, currency, balance, baseCurrency } = job.data;
     const db = getDb();
 
     this.logger.info("Starting update-account-base-currency job", {
       jobId: job.id,
       accountId,
+      teamId,
       currency,
       baseCurrency,
     });
 
-    // Get exchange rate
+    const account = await getBankAccountById(db, { id: accountId, teamId });
+
+    if (!account) {
+      throw new Error(`Bank account not found for team: ${accountId}`);
+    }
+
+    // Get exchange rate only after binding the account to the payload team.
     const exchangeRate = await getExchangeRate(db, {
       base: currency,
       target: baseCurrency,
@@ -48,13 +62,6 @@ export class UpdateAccountBaseCurrencyProcessor extends BaseProcessor<UpdateAcco
     const rate = Number(exchangeRate.rate);
 
     // Update account base balance and base currency
-    // Get teamId from account - we need to find it first
-    const teamId = await getBankAccountTeamId(db, { id: accountId });
-
-    if (!teamId) {
-      throw new Error(`Account not found: ${accountId}`);
-    }
-
     await updateBankAccount(db, {
       id: accountId,
       teamId,

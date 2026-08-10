@@ -10,6 +10,8 @@ export type Context = {
     db: Database;
     session: Session;
     teamId: string;
+    teamRole: "owner" | "member" | null;
+    authType: "jwt" | "oauth" | "apiKey";
     clientIp?: string;
     scopes?: Scope[];
     user?: User;

@@ -2,6 +2,7 @@ import { getDb } from "@jobs/init";
 import { updateDocumentByFileName } from "@midday/db/queries";
 import { limitWords, mapLanguageCodeToPostgresConfig } from "@midday/documents";
 import { DocumentClassifier } from "@midday/documents/classifier";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { schemaTask } from "@trigger.dev/sdk";
 import { z } from "zod";
 import { embedDocumentTags } from "./embed-document-tags";
@@ -14,6 +15,11 @@ export const classifyDocument = schemaTask({
     teamId: z.string(),
   }),
   run: async ({ content, fileName, teamId }) => {
+    const validatedFileName = validateStoragePath(
+      fileName.split("/"),
+      teamId,
+    ).join("/");
+
     try {
       const classifier = new DocumentClassifier();
       const result = await classifier.classifyDocument({ content });
@@ -61,7 +67,7 @@ export const classifyDocument = schemaTask({
       }
 
       const data = await updateDocumentByFileName(getDb(), {
-        fileName,
+        fileName: validatedFileName,
         teamId,
         title: finalTitle ?? undefined,
         summary: result.summary ?? undefined,
@@ -90,7 +96,7 @@ export const classifyDocument = schemaTask({
       // Update document status to failed on error
       try {
         await updateDocumentByFileName(getDb(), {
-          fileName,
+          fileName: validatedFileName,
           teamId,
           processingStatus: "failed",
         });

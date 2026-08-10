@@ -117,7 +117,7 @@ export async function registerStaticSchedulers(): Promise<void> {
 export async function registerDynamicScheduler(
   params: RegisterDynamicSchedulerParams,
 ): Promise<void> {
-  const { template, accountId, cronPattern } = params;
+  const { template, accountId, teamId, cronPattern } = params;
 
   // Find the template
   const templateConfig = dynamicSchedulerTemplates.find(
@@ -129,7 +129,7 @@ export async function registerDynamicScheduler(
   }
 
   const jobKey = templateConfig.jobKey(accountId);
-  const payload = templateConfig.payloadGenerator(accountId);
+  const payload = templateConfig.payloadGenerator(accountId, teamId);
 
   // Check if already registered
   if (registeredDynamicSchedulers.has(jobKey)) {

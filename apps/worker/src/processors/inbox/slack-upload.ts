@@ -14,6 +14,7 @@ import { DocumentClient } from "@midday/documents";
 import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
 import { getExtensionFromMimeType } from "@midday/utils";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { generateText } from "ai";
 import type { Job } from "bullmq";
 import { format, parseISO } from "date-fns";
@@ -137,6 +138,7 @@ export class SlackUploadProcessor extends BaseProcessor<SlackUploadPayload> {
         : `${file.name}${getExtensionFromMimeType(file.mimetype)}`;
 
       const filePath = [teamId, "inbox", fileName];
+      validateStoragePath(filePath, teamId);
       const filePathStr = filePath.join("/");
 
       // Upload file to vault

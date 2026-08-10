@@ -49,7 +49,7 @@ export type InitialBankSetupPayload = z.infer<typeof initialBankSetupSchema>;
 
 export const processDocumentSchema = z.object({
   mimetype: z.string(),
-  filePath: z.array(z.string()),
+  filePath: z.array(z.string().min(1)).min(2),
   teamId: z.string(),
 });
 
@@ -59,7 +59,7 @@ export const processAttachmentSchema = z.object({
   teamId: z.string().uuid(),
   mimetype: z.string(),
   size: z.number(),
-  filePath: z.array(z.string()),
+  filePath: z.array(z.string().min(1)).min(2),
   referenceId: z.string().optional(),
   website: z.string().optional(),
   // Use string instead of email() because Microsoft Graph can return
@@ -133,7 +133,7 @@ export type ExportTransactionsPayload = z.infer<
 
 export const importTransactionsSchema = z.object({
   inverted: z.boolean(),
-  filePath: z.array(z.string()).optional(),
+  filePath: z.array(z.string().min(1)).min(2),
   bankAccountId: z.string(),
   currency: z.string(),
   teamId: z.string(),
@@ -151,6 +151,7 @@ export type ImportTransactionsPayload = z.infer<
 >;
 
 export const syncConnectionSchema = z.object({
+  teamId: z.string().uuid(),
   connectionId: z.string().uuid(),
   manualSync: z.boolean().optional(),
 });
@@ -160,7 +161,7 @@ export type SyncConnectionPayload = z.infer<typeof syncConnectionSchema>;
 export const reconnectConnectionSchema = z.object({
   teamId: z.string().uuid(),
   connectionId: z.string().uuid(),
-  provider: z.string(),
+  provider: z.enum(["plaid", "teller", "gocardless", "enablebanking"]),
 });
 
 export type ReconnectConnectionPayload = z.infer<
@@ -169,9 +170,18 @@ export type ReconnectConnectionPayload = z.infer<
 
 export const initialInboxSetupSchema = z.object({
   id: z.string().uuid(), // This is the inbox_account row id
+  teamId: z.string().uuid(),
 });
 
 export type InitialInboxSetupPayload = z.infer<typeof initialInboxSetupSchema>;
+
+export const syncInboxAccountSchema = z.object({
+  id: z.string().uuid(),
+  teamId: z.string().uuid(),
+  manualSync: z.boolean().optional(),
+});
+
+export type SyncInboxAccountPayload = z.infer<typeof syncInboxAccountSchema>;
 
 export const onboardTeamSchema = z.object({
   userId: z.string().uuid(),

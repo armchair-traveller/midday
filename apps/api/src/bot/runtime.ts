@@ -18,6 +18,7 @@ import {
   consumeResolvedConversation,
   forgetThreadState,
   hasCurrentTeamAccess,
+  hasCurrentTeamOwnerAccess,
   notifyTeamAccessRevoked,
   rememberThreadState,
 } from "@api/bot/thread-helpers";
@@ -42,7 +43,7 @@ import {
   type NotificationContext,
   processInboxUpload,
 } from "@midday/bot";
-import { db } from "@midday/db/client";
+import { db, getPrimaryDb } from "@midday/db/client";
 import {
   TelegramAlreadyConnectedToAnotherTeamError,
   WhatsAppAlreadyConnectedToAnotherTeamError,
@@ -65,6 +66,7 @@ import { toAiMessages } from "chat";
 import type { SendblueAdapter } from "chat-adapter-sendblue";
 
 const logger = createLoggerWithContext("bot-runtime");
+const authorizationDb = getPrimaryDb(db);
 
 const ALLOWED_ATTACHMENT_HOSTS = new Set([
   "files.slack.com",
@@ -199,11 +201,14 @@ async function handleIncomingMessage(
     }).catch(() => {});
   }
 
-  const user = await getUserById(db, connectedConversation.actingUserId);
+  const [user, authorizedTeam] = await Promise.all([
+    getUserById(authorizationDb, connectedConversation.actingUserId),
+    getTeamById(authorizationDb, connectedConversation.teamId),
+  ]);
 
-  if (!user) {
+  if (!user || !authorizedTeam) {
     await thread.post(
-      "I couldn't resolve the Midday user for this connection. Reconnect it from the dashboard and try again.",
+      "I couldn't resolve the Midday user or workspace for this connection. Reconnect it from the dashboard and try again.",
     );
     return;
   }
@@ -241,7 +246,7 @@ async function handleIncomingMessage(
     apiUrl: process.env.MIDDAY_API_URL || "https://api.midday.ai",
     timezone: user.timezone ?? "UTC",
     locale: user.locale ?? "en",
-    countryCode: user.team?.countryCode ?? null,
+    countryCode: authorizedTeam.countryCode ?? null,
     dateFormat: user.dateFormat ?? null,
     timeFormat: user.timeFormat ?? null,
   };
@@ -253,9 +258,9 @@ async function handleIncomingMessage(
       timezone: user.timezone ?? "UTC",
       dateFormat: user.dateFormat ?? null,
       timeFormat: user.timeFormat ?? 24,
-      baseCurrency: user.team?.baseCurrency ?? "USD",
-      teamName: user.team?.name ?? null,
-      countryCode: user.team?.countryCode ?? null,
+      baseCurrency: authorizedTeam.baseCurrency ?? "USD",
+      teamName: authorizedTeam.name ?? null,
+      countryCode: authorizedTeam.countryCode ?? null,
       localTime: null,
       recentUploadSummaries,
     }) +
@@ -365,7 +370,7 @@ async function hydrateResolvedConversationIdentity(params: {
     return null;
   }
 
-  const identity = await getPlatformIdentity(db, {
+  const identity = await getPlatformIdentity(authorizationDb, {
     provider: platform,
     externalUserId,
     externalTeamId: platform === "slack" ? getSlackTeamId(message) : undefined,
@@ -396,7 +401,7 @@ async function hydrateResolvedConversationIdentity(params: {
       return null;
     }
 
-    const app = await getAppBySlackTeamId(db, {
+    const app = await getAppBySlackTeamId(authorizationDb, {
       slackTeamId,
       channelId: thread.channelId,
     });
@@ -543,7 +548,7 @@ async function resolveSlackConversation(
     return { connected: false as const };
   }
 
-  const existingIdentity = await getPlatformIdentity(db, {
+  const existingIdentity = await getPlatformIdentity(authorizationDb, {
     provider: "slack",
     externalUserId: slackUserId,
     externalTeamId: slackTeamId,
@@ -585,7 +590,7 @@ async function resolveSlackConversation(
     };
   }
 
-  const app = await getAppBySlackTeamId(db, {
+  const app = await getAppBySlackTeamId(authorizationDb, {
     slackTeamId,
     channelId: thread.isDM ? undefined : thread.channelId,
   });
@@ -604,7 +609,7 @@ async function resolveSlackConversation(
         return { connected: false as const };
       }
 
-      if (!(await hasCurrentTeamAccess(token.teamId, token.userId))) {
+      if (!(await hasCurrentTeamOwnerAccess(token.teamId, token.userId))) {
         await notifyTeamAccessRevoked(thread);
         return { connected: false as const };
       }

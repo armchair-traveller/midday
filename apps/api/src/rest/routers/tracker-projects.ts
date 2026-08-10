@@ -139,7 +139,7 @@ app.openapi(
         },
       },
     },
-    middleware: [withRequiredScope("tracker-projects.read")],
+    middleware: [withRequiredScope("tracker-projects.write")],
   }),
   async (c) => {
     const db = c.get("db");

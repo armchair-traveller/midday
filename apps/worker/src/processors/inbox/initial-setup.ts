@@ -1,8 +1,11 @@
-import { updateInboxAccount } from "@midday/db/queries";
+import { getInboxAccountInfo, updateInboxAccount } from "@midday/db/queries";
 import { triggerJob } from "@midday/job-client";
 import type { Job } from "bullmq";
 import { registerDynamicScheduler } from "../../schedulers/registry";
-import type { InboxProviderInitialSetupPayload } from "../../schemas/inbox";
+import {
+  type InboxProviderInitialSetupPayload,
+  inboxProviderInitialSetupSchema,
+} from "../../schemas/inbox";
 import { getDb } from "../../utils/db";
 import { generateQuarterDailyCronTag } from "../../utils/generate-cron-tag";
 import { BaseProcessor } from "../base";
@@ -12,14 +15,30 @@ import { BaseProcessor } from "../base";
  * Registers a dynamic scheduler for the inbox account and triggers initial sync
  */
 export class InitialSetupProcessor extends BaseProcessor<InboxProviderInitialSetupPayload> {
+  protected override getPayloadSchema() {
+    return inboxProviderInitialSetupSchema;
+  }
+
   async process(job: Job<InboxProviderInitialSetupPayload>): Promise<{
     inboxAccountId: string;
     schedulerRegistered: boolean;
   }> {
-    const { inboxAccountId } = job.data;
+    const { inboxAccountId, teamId } = job.data;
     const db = getDb();
 
-    this.logger.info("Starting initial inbox setup", { inboxAccountId });
+    this.logger.info("Starting initial inbox setup", {
+      inboxAccountId,
+      teamId,
+    });
+
+    const account = await getInboxAccountInfo(db, {
+      id: inboxAccountId,
+      teamId,
+    });
+
+    if (!account) {
+      throw new Error("Inbox account not found for team");
+    }
 
     // Register dynamic scheduler for this inbox account
     // The scheduler will run every 6 hours with a random minute based on account ID
@@ -29,6 +48,7 @@ export class InitialSetupProcessor extends BaseProcessor<InboxProviderInitialSet
       await registerDynamicScheduler({
         template: "inbox-sync-scheduler",
         accountId: inboxAccountId,
+        teamId,
         cronPattern,
       });
 
@@ -43,6 +63,7 @@ export class InitialSetupProcessor extends BaseProcessor<InboxProviderInitialSet
 
       await updateInboxAccount(db, {
         id: inboxAccountId,
+        teamId,
         scheduleId: schedulerJobKey, // Store the BullMQ repeatable job key
       });
 
@@ -51,6 +72,7 @@ export class InitialSetupProcessor extends BaseProcessor<InboxProviderInitialSet
         "sync-scheduler",
         {
           id: inboxAccountId,
+          teamId,
           manualSync: true,
         },
         "inbox-provider",

@@ -1,6 +1,7 @@
 import { triggerJob } from "@midday/job-client";
 import { logger } from "@midday/logger";
 import { getExtensionFromMimeType } from "@midday/utils";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { nanoid } from "nanoid";
 
@@ -86,17 +87,17 @@ export async function uploadAttachment(
       attachment.Name,
       attachment.ContentType,
     );
+    const filePath = validateStoragePath(
+      [teamId, "inbox", uniqueFileName],
+      teamId,
+    );
 
     const { data, error } = await supabase.storage
       .from("vault")
-      .upload(
-        `${teamId}/inbox/${uniqueFileName}`,
-        Buffer.from(attachment.Content, "base64"),
-        {
-          contentType: attachment.ContentType,
-          upsert: true,
-        },
-      );
+      .upload(filePath.join("/"), Buffer.from(attachment.Content, "base64"), {
+        contentType: attachment.ContentType,
+        upsert: true,
+      });
 
     if (error || !data?.path) {
       logger.error("Failed to upload attachment", {

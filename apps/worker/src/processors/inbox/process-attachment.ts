@@ -1,5 +1,6 @@
 import {
   createInbox,
+  getInboxAccountById,
   getInboxByFilePath,
   getTeamById,
   groupRelatedInboxItems,
@@ -9,8 +10,12 @@ import {
 import { DocumentClient } from "@midday/documents";
 import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
-import type { ProcessAttachmentPayload } from "../../schemas/inbox";
+import {
+  type ProcessAttachmentPayload,
+  processAttachmentSchema,
+} from "../../schemas/inbox";
 import { getDb } from "../../utils/db";
 import { NonRetryableError } from "../../utils/error-classification";
 import { convertHeicToJpeg } from "../../utils/image-processing";
@@ -18,6 +23,10 @@ import { TIMEOUTS, withTimeout } from "../../utils/timeout";
 import { BaseProcessor } from "../base";
 
 export class ProcessAttachmentProcessor extends BaseProcessor<ProcessAttachmentPayload> {
+  protected override getPayloadSchema() {
+    return processAttachmentSchema;
+  }
+
   async process(job: Job<ProcessAttachmentPayload>): Promise<void> {
     const processStartTime = Date.now();
     const {
@@ -32,6 +41,27 @@ export class ProcessAttachmentProcessor extends BaseProcessor<ProcessAttachmentP
     } = job.data;
     const supabase = createClient();
     const db = getDb();
+
+    try {
+      validateStoragePath(filePath, teamId);
+    } catch (error) {
+      throw new NonRetryableError(
+        "Inbox file path does not belong to this team",
+        error,
+        "unauthorized",
+      );
+    }
+
+    if (
+      inboxAccountId &&
+      !(await getInboxAccountById(db, { id: inboxAccountId, teamId }))
+    ) {
+      throw new NonRetryableError(
+        "Inbox account does not belong to this team",
+        undefined,
+        "unauthorized",
+      );
+    }
 
     const fileName = filePath.join("/");
     const filename = filePath.at(-1);

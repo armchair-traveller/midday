@@ -29,6 +29,7 @@ export const bankSyncScheduler = schedules.task({
       const formattedConnections = bankConnections?.map((connection) => ({
         payload: {
           connectionId: connection.id,
+          teamId,
         },
         tags: ["team_id", teamId],
       }));

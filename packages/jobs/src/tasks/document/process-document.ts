@@ -4,6 +4,7 @@ import { updateDocumentByPath } from "@midday/db/queries";
 import { loadDocument } from "@midday/documents/loader";
 import { getContentSample } from "@midday/documents/utils";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { schemaTask, tasks } from "@trigger.dev/sdk";
 import { classifyDocument } from "./classify-document";
 import { classifyImage } from "./classify-image";
@@ -18,6 +19,7 @@ export const processDocument = schemaTask({
     concurrencyLimit: 50,
   },
   run: async ({ mimetype, filePath, teamId }) => {
+    validateStoragePath(filePath, teamId);
     const supabase = createClient();
 
     // Create activity for document upload
@@ -34,6 +36,7 @@ export const processDocument = schemaTask({
       if (mimetype === "image/heic") {
         await convertHeic.triggerAndWait({
           filePath,
+          teamId,
         });
       }
 

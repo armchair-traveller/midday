@@ -10,7 +10,6 @@ import {
 import { Icons } from "@midday/ui/icons";
 import { useToast } from "@midday/ui/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addDays, addYears } from "date-fns";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCopyToClipboard } from "usehooks-ts";
 import { useFileUrl } from "@/hooks/use-file-url";
@@ -23,15 +22,15 @@ import { useTRPC } from "@/trpc/client";
 const options = [
   {
     label: "Expire in 1 week",
-    expireIn: Math.floor(addDays(new Date(), 7).getTime() / 1000),
+    expireIn: 60 * 60 * 24 * 7,
   },
   {
     label: "Expire in 1 month",
-    expireIn: Math.floor(addDays(new Date(), 30).getTime() / 1000),
+    expireIn: 60 * 60 * 24 * 30,
   },
   {
     label: "Expire in 1 year",
-    expireIn: Math.floor(addYears(new Date(), 1).getTime() / 1000),
+    expireIn: 60 * 60 * 24 * 365,
   },
 ] as const;
 

@@ -2,6 +2,7 @@ import { getDb } from "@jobs/init";
 import { processAttachmentSchema } from "@jobs/schema";
 import {
   createInbox,
+  getInboxAccountById,
   getInboxByFilePath,
   getTeamById,
   groupRelatedInboxItems,
@@ -10,6 +11,7 @@ import {
 } from "@midday/db/queries";
 import { DocumentClient } from "@midday/documents";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { logger, schemaTask, tasks } from "@trigger.dev/sdk";
 import { convertHeic } from "../document/convert-heic";
 import { processDocument } from "../document/process-document";
@@ -38,6 +40,15 @@ export const processAttachment = schemaTask({
     senderEmail,
     inboxAccountId,
   }) => {
+    validateStoragePath(filePath, teamId);
+
+    if (
+      inboxAccountId &&
+      !(await getInboxAccountById(getDb(), { id: inboxAccountId, teamId }))
+    ) {
+      throw new Error("Inbox account does not belong to this team");
+    }
+
     const supabase = createClient();
     const filename = filePath.at(-1);
 
@@ -59,7 +70,7 @@ export const processAttachment = schemaTask({
     let effectiveMimetype = mimetype;
     if (mimetype === "image/heic") {
       logger.info("Converting HEIC to JPEG", { filePath: filePath.join("/") });
-      await convertHeic.triggerAndWait({ filePath });
+      await convertHeic.triggerAndWait({ filePath, teamId });
       effectiveMimetype = "image/jpeg";
 
       // Update contentType immediately if item exists (so frontend can show image sooner)

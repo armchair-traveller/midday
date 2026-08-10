@@ -1,6 +1,7 @@
 import { getInvoiceById, updateInvoice } from "@midday/db/queries";
 import { PdfTemplate, renderToBuffer } from "@midday/invoice";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
 import { DEFAULT_JOB_OPTIONS } from "../../config/job-options";
 import { documentsQueue } from "../../queues/documents";
@@ -16,7 +17,7 @@ import { BaseProcessor } from "../base";
  */
 export class GenerateInvoiceProcessor extends BaseProcessor<GenerateInvoicePayload> {
   async process(job: Job<GenerateInvoicePayload>): Promise<void> {
-    const { invoiceId, deliveryType } = job.data;
+    const { invoiceId, teamId, deliveryType } = job.data;
     const db = getDb();
     // Supabase client is needed for storage operations only
     const supabase = createClient();
@@ -28,7 +29,7 @@ export class GenerateInvoiceProcessor extends BaseProcessor<GenerateInvoicePaylo
     });
 
     // Fetch invoice data
-    const invoiceData = await getInvoiceById(db, { id: invoiceId });
+    const invoiceData = await getInvoiceById(db, { id: invoiceId, teamId });
 
     if (!invoiceData) {
       this.logger.error("Failed to fetch invoice", { invoiceId });
@@ -47,8 +48,12 @@ export class GenerateInvoiceProcessor extends BaseProcessor<GenerateInvoicePaylo
     // Generate PDF buffer
     const buffer = await renderToBuffer(await PdfTemplate(invoice));
 
-    const filename = `${invoiceData.invoiceNumber}.pdf`;
-    const fullPath = `${invoiceData.teamId}/invoices/${filename}`;
+    const filePath = validateStoragePath(
+      [teamId, "invoices", `${invoiceId}.pdf`],
+      teamId,
+    );
+    const filename = filePath.at(-1)!;
+    const fullPath = filePath.join("/");
 
     this.logger.debug("Uploading PDF to storage", {
       invoiceId,
@@ -77,8 +82,8 @@ export class GenerateInvoiceProcessor extends BaseProcessor<GenerateInvoicePaylo
     // Update invoice with file path and size using Drizzle
     const updated = await updateInvoice(db, {
       id: invoiceId,
-      teamId: invoiceData.teamId,
-      filePath: [invoiceData.teamId, "invoices", filename],
+      teamId,
+      filePath,
       fileSize: buffer.length,
     });
 
@@ -95,8 +100,7 @@ export class GenerateInvoiceProcessor extends BaseProcessor<GenerateInvoicePaylo
         "send-invoice-email",
         {
           invoiceId,
-          filename,
-          fullPath,
+          teamId,
         },
         DEFAULT_JOB_OPTIONS,
       );
@@ -108,9 +112,9 @@ export class GenerateInvoiceProcessor extends BaseProcessor<GenerateInvoicePaylo
     await documentsQueue.add(
       "process-document",
       {
-        filePath: [invoiceData.teamId, "invoices", filename],
+        filePath,
         mimetype: "application/pdf",
-        teamId: invoiceData.teamId,
+        teamId,
       },
       DEFAULT_JOB_OPTIONS,
     );

@@ -35,7 +35,7 @@ export default async function Page() {
           id: user.id,
           fullName: user.fullName,
           avatarUrl: user.avatarUrl ?? null,
-          teamId: user.teamId,
+          teamId: user.teamId ?? null,
         }}
       />
     </HydrateClient>

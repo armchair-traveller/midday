@@ -1,6 +1,7 @@
 import { limitWords, mapLanguageCodeToPostgresConfig } from "@midday/documents";
 import { DocumentClassifier } from "@midday/documents/classifier";
 import { triggerJob } from "@midday/job-client";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
 import type { ClassifyDocumentPayload } from "../../schemas/documents";
 import { getDb } from "../../utils/db";
@@ -31,7 +32,7 @@ export class ClassifyDocumentProcessor extends BaseProcessor<ClassifyDocumentPay
 
     // fileName is the full path (e.g., "teamId/filename.pdf")
     // We need to split it into pathTokens for updateDocumentByPath
-    const pathTokens = fileName.split("/");
+    const pathTokens = validateStoragePath(fileName.split("/"), teamId);
 
     this.logger.info("Classifying document", {
       fileName,

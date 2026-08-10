@@ -3282,7 +3282,7 @@ export type Database = {
           email: string | null;
           id: string;
           invited_by: string | null;
-          role: Database["public"]["Enums"]["teamRoles"] | null;
+          role: Database["public"]["Enums"]["teamRoles"];
           team_id: string | null;
         };
         Insert: {
@@ -3291,7 +3291,7 @@ export type Database = {
           email?: string | null;
           id?: string;
           invited_by?: string | null;
-          role?: Database["public"]["Enums"]["teamRoles"] | null;
+          role: Database["public"]["Enums"]["teamRoles"];
           team_id?: string | null;
         };
         Update: {
@@ -3300,7 +3300,7 @@ export type Database = {
           email?: string | null;
           id?: string;
           invited_by?: string | null;
-          role?: Database["public"]["Enums"]["teamRoles"] | null;
+          role?: Database["public"]["Enums"]["teamRoles"];
           team_id?: string | null;
         };
         Relationships: [

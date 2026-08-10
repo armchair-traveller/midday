@@ -11,10 +11,15 @@ import {
   updateTeamByIdSchema,
   updateTeamMemberSchema,
 } from "@api/schemas/team";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import {
+  createTRPCRouter,
+  ownerProcedure,
+  protectedProcedure,
+} from "@api/trpc/init";
 import type { InviteTeamMembersPayload } from "@jobs/schema";
 
 import { teamCache } from "@midday/cache/team-cache";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   acceptTeamInvite,
   createTeam,
@@ -50,7 +55,7 @@ export const teamRouter = createTRPCRouter({
     return getTeamById(db, teamId!);
   }),
 
-  update: protectedProcedure
+  update: ownerProcedure
     .input(updateTeamByIdSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       return updateTeamById(db, {
@@ -64,7 +69,7 @@ export const teamRouter = createTRPCRouter({
   }),
 
   list: protectedProcedure.query(async ({ ctx: { db, session } }) => {
-    return getTeamsByUserId(db, session.user.id);
+    return getTeamsByUserId(getPrimaryDb(db), session.user.id);
   }),
 
   create: protectedProcedure
@@ -90,7 +95,14 @@ export const teamRouter = createTRPCRouter({
 
   leave: protectedProcedure
     .input(leaveTeamSchema)
-    .mutation(async ({ ctx: { db, session }, input }) => {
+    .mutation(async ({ ctx: { db, session, teamId }, input }) => {
+      if (input.teamId !== teamId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You don't have access to this team",
+        });
+      }
+
       const teamMembersData = await getTeamMembersByTeamId(db, input.teamId);
 
       const currentUser = teamMembersData?.find(
@@ -139,17 +151,39 @@ export const teamRouter = createTRPCRouter({
   declineInvite: protectedProcedure
     .input(declineTeamInviteSchema)
     .mutation(async ({ ctx: { db, session }, input }) => {
+      if (!session.user.email) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Email is required to decline an invite",
+        });
+      }
+
       return declineTeamInvite(db, {
         id: input.id,
-        email: session.user.email!,
+        email: session.user.email,
       });
     }),
 
-  delete: protectedProcedure
+  delete: ownerProcedure
     .input(deleteTeamSchema)
-    .mutation(async ({ ctx: { db, session }, input }) => {
+    .mutation(async ({ ctx: { db, session, teamId }, input }) => {
+      if (input.teamId !== teamId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You don't have access to this team",
+        });
+      }
+
+      // Every read participating in deletion must observe the same primary
+      // database used by deleteTeam's transactional owner revalidation.
+      const primaryDb = getPrimaryDb(db);
+
       // Check if the user has access to the team before deleting
-      const canAccess = await hasTeamAccess(db, input.teamId, session.user.id);
+      const canAccess = await hasTeamAccess(
+        primaryDb,
+        input.teamId,
+        session.user.id,
+      );
 
       if (!canAccess) {
         throw new TRPCError({
@@ -159,7 +193,7 @@ export const teamRouter = createTRPCRouter({
       }
 
       // Fetch team data BEFORE deleting (for cleanup job)
-      const team = await getTeamById(db, input.teamId);
+      const team = await getTeamById(primaryDb, input.teamId);
 
       if (!team) {
         throw new TRPCError({
@@ -168,7 +202,7 @@ export const teamRouter = createTRPCRouter({
         });
       }
 
-      const bankConnections = await getBankConnections(db, {
+      const bankConnections = await getBankConnections(primaryDb, {
         teamId: input.teamId,
       });
 
@@ -177,6 +211,12 @@ export const teamRouter = createTRPCRouter({
       // the team remains intact and the user can retry. The cleanup job will handle
       // bank connection deletion. This fork never changes external subscriptions;
       // migration operators must audit and cancel those with the provider directly.
+      // The worker checks the primary database before any provider call and retries
+      // while this team exists, so a failed live owner revalidation cannot trigger
+      // external cleanup. Sixteen attempts with the job client's 1-second
+      // exponential backoff keep this commit barrier active for just over nine
+      // hours (15 retry delays), well beyond deleteTeam's explicit local lock
+      // and statement timeouts.
       await triggerJob(
         "delete-team",
         {
@@ -188,9 +228,10 @@ export const teamRouter = createTRPCRouter({
           })),
         },
         "teams",
+        { attempts: 16 },
       );
 
-      const data = await deleteTeam(db, {
+      const data = await deleteTeam(primaryDb, {
         teamId: input.teamId,
         userId: session.user.id,
       });
@@ -213,7 +254,7 @@ export const teamRouter = createTRPCRouter({
       }
     }),
 
-  deleteMember: protectedProcedure
+  deleteMember: ownerProcedure
     .input(deleteTeamMemberSchema)
     .mutation(async ({ ctx: { db, session, teamId }, input }) => {
       if (input.teamId !== teamId) {
@@ -250,6 +291,7 @@ export const teamRouter = createTRPCRouter({
       }
 
       const result = await deleteTeamMember(db, {
+        actorUserId: session.user.id,
         teamId: input.teamId,
         userId: input.userId,
       });
@@ -263,7 +305,7 @@ export const teamRouter = createTRPCRouter({
       return result;
     }),
 
-  updateMember: protectedProcedure
+  updateMember: ownerProcedure
     .input(updateTeamMemberSchema)
     .mutation(async ({ ctx: { db, session, teamId }, input }) => {
       if (input.teamId !== teamId) {
@@ -301,18 +343,28 @@ export const teamRouter = createTRPCRouter({
         }
       }
 
-      return updateTeamMember(db, input);
+      return updateTeamMember(db, {
+        ...input,
+        actorUserId: session.user.id,
+      });
     }),
 
-  teamInvites: protectedProcedure.query(async ({ ctx: { db, teamId } }) => {
+  teamInvites: ownerProcedure.query(async ({ ctx: { db, teamId } }) => {
     return getTeamInvites(db, teamId!);
   }),
 
   invitesByEmail: protectedProcedure.query(async ({ ctx: { db, session } }) => {
-    return getInvitesByEmail(db, session.user.email!);
+    if (!session.user.email) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Email is required to list invites",
+      });
+    }
+
+    return getInvitesByEmail(db, session.user.email);
   }),
 
-  invite: protectedProcedure
+  invite: ownerProcedure
     .input(inviteTeamMembersSchema)
     .mutation(async ({ ctx: { db, session, teamId, geo }, input }) => {
       const invitedByEmail = session.user.email;
@@ -371,7 +423,7 @@ export const teamRouter = createTRPCRouter({
       };
     }),
 
-  deleteInvite: protectedProcedure
+  deleteInvite: ownerProcedure
     .input(deleteTeamInviteSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
       return deleteTeamInvite(db, {
@@ -384,7 +436,7 @@ export const teamRouter = createTRPCRouter({
     return getAvailablePlans(db, teamId!);
   }),
 
-  updateBaseCurrency: protectedProcedure
+  updateBaseCurrency: ownerProcedure
     .input(updateBaseCurrencySchema)
     .mutation(async ({ ctx: { teamId }, input }) => {
       return triggerJob(
@@ -397,7 +449,7 @@ export const teamRouter = createTRPCRouter({
       );
     }),
 
-  exportAllData: protectedProcedure.mutation(
+  exportAllData: ownerProcedure.mutation(
     async ({ ctx: { teamId, session } }) => {
       if (!teamId) {
         throw new TRPCError({

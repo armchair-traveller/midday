@@ -2,11 +2,36 @@ import type { Context } from "@api/rest/types";
 import { updateUserSchema, userSchema } from "@api/schemas/users";
 import { validateResponse } from "@api/utils/validate-response";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
-import { getUserById, updateUser } from "@midday/db/queries";
+import { getPrimaryDb } from "@midday/db/client";
+import { getTeamById, getUserById, updateUser } from "@midday/db/queries";
 import { generateFileKey } from "@midday/encryption";
-import { withRequiredScope } from "../middleware";
+import { withRequiredScope } from "../middleware/scope";
 
 const app = new OpenAPIHono<Context>();
+
+async function getScopedUserResponse(
+  db: Parameters<typeof getUserById>[0],
+  userId: string,
+  teamId: string | null | undefined,
+) {
+  // Authentication resolves live membership on primary. Keep the user/team
+  // metadata in the same consistency domain so a replica cannot pair that
+  // authorization decision with a stale active team or stale/null team data.
+  const primaryDb = getPrimaryDb(db);
+  const [user, team] = await Promise.all([
+    getUserById(primaryDb, userId),
+    teamId ? getTeamById(primaryDb, teamId) : null,
+  ]);
+
+  return user
+    ? {
+        ...user,
+        teamId: teamId ?? null,
+        team,
+        fileKey: teamId ? await generateFileKey(teamId, userId) : null,
+      }
+    : null;
+}
 
 app.openapi(
   createRoute({
@@ -32,16 +57,11 @@ app.openapi(
   async (c) => {
     const db = c.get("db");
     const session = c.get("session");
-
-    const result = await getUserById(db, session.user.id);
-
-    // Add fileKey if user has a teamId
-    const response = result
-      ? {
-          ...result,
-          fileKey: result.teamId ? await generateFileKey(result.teamId) : null,
-        }
-      : null;
+    const response = await getScopedUserResponse(
+      db,
+      session.user.id,
+      c.get("teamId"),
+    );
 
     return c.json(validateResponse(response, userSchema));
   },
@@ -88,14 +108,11 @@ app.openapi(
       ...body,
     });
 
-    const result = await getUserById(db, session.user.id);
-
-    const response = result
-      ? {
-          ...result,
-          fileKey: result.teamId ? await generateFileKey(result.teamId) : null,
-        }
-      : null;
+    const response = await getScopedUserResponse(
+      db,
+      session.user.id,
+      c.get("teamId"),
+    );
 
     return c.json(validateResponse(response, userSchema));
   },

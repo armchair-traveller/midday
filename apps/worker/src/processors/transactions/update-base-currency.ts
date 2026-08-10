@@ -1,7 +1,10 @@
 import { getBankAccounts } from "@midday/db/queries";
 import { triggerJob } from "@midday/job-client";
 import type { Job } from "bullmq";
-import type { UpdateBaseCurrencyPayload } from "../../schemas/transactions";
+import {
+  type UpdateBaseCurrencyPayload,
+  updateBaseCurrencySchema,
+} from "../../schemas/transactions";
 import { getDb } from "../../utils/db";
 import { withDbConnectionRetry } from "../../utils/db-retry";
 import { BaseProcessor } from "../base";
@@ -11,6 +14,10 @@ import { BaseProcessor } from "../base";
  * Fetches all enabled accounts and triggers update-account-base-currency for each
  */
 export class UpdateBaseCurrencyProcessor extends BaseProcessor<UpdateBaseCurrencyPayload> {
+  protected override getPayloadSchema() {
+    return updateBaseCurrencySchema;
+  }
+
   async process(job: Job<UpdateBaseCurrencyPayload>): Promise<void> {
     const { teamId, baseCurrency } = job.data;
     const db = getDb();
@@ -57,6 +64,7 @@ export class UpdateBaseCurrencyProcessor extends BaseProcessor<UpdateBaseCurrenc
         "update-account-base-currency",
         {
           accountId: account.id,
+          teamId,
           currency: account.currency || "USD",
           balance: Number(account.balance) || 0,
           baseCurrency,

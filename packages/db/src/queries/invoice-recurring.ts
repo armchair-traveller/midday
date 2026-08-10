@@ -7,6 +7,7 @@ import {
   invoiceRecurring,
   invoiceRecurringStatusEnum,
   invoices,
+  invoiceTemplates,
 } from "../schema";
 import {
   advanceToFutureDate,
@@ -18,6 +19,50 @@ import {
   type RecurringInvoiceParams,
   shouldMarkCompleted,
 } from "../utils/invoice-recurring";
+
+async function validateInvoiceRecurringReferences(
+  db: DatabaseOrTransaction,
+  params: {
+    teamId: string;
+    customerId?: string | null;
+    templateId?: string | null;
+  },
+) {
+  const [customerRows, templateRows] = await Promise.all([
+    params.customerId
+      ? db
+          .select({ id: customers.id })
+          .from(customers)
+          .where(
+            and(
+              eq(customers.id, params.customerId),
+              eq(customers.teamId, params.teamId),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([{ id: null }]),
+    params.templateId
+      ? db
+          .select({ id: invoiceTemplates.id })
+          .from(invoiceTemplates)
+          .where(
+            and(
+              eq(invoiceTemplates.id, params.templateId),
+              eq(invoiceTemplates.teamId, params.teamId),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([{ id: null }]),
+  ]);
+
+  if (!customerRows[0]) {
+    throw new Error("Customer does not belong to this team");
+  }
+
+  if (!templateRows[0]) {
+    throw new Error("Invoice template does not belong to this team");
+  }
+}
 
 export type CreateInvoiceRecurringParams = {
   teamId: string;
@@ -89,6 +134,12 @@ export async function createInvoiceRecurring(
     templateId,
     issueDate,
   } = params;
+
+  await validateInvoiceRecurringReferences(db, {
+    teamId,
+    customerId,
+    templateId,
+  });
 
   // Calculate the first scheduled date based on issue date
   // If issue date is in the future, schedule for that date; otherwise generate immediately
@@ -194,6 +245,12 @@ export async function updateInvoiceRecurring(
     lastGeneratedAt: explicitLastGeneratedAt,
     ...updateData
   } = params;
+
+  await validateInvoiceRecurringReferences(db, {
+    teamId,
+    customerId: params.customerId,
+    templateId: params.templateId,
+  });
 
   // Check if frequency-related fields are being updated
   const frequencyFieldsChanged =
@@ -343,7 +400,13 @@ export async function getInvoiceRecurringById(
       },
     })
     .from(invoiceRecurring)
-    .leftJoin(customers, eq(invoiceRecurring.customerId, customers.id))
+    .leftJoin(
+      customers,
+      and(
+        eq(invoiceRecurring.customerId, customers.id),
+        eq(customers.teamId, invoiceRecurring.teamId),
+      ),
+    )
     .where(
       and(eq(invoiceRecurring.id, id), eq(invoiceRecurring.teamId, teamId)),
     );
@@ -409,7 +472,13 @@ export async function getInvoiceRecurringList(
       },
     })
     .from(invoiceRecurring)
-    .leftJoin(customers, eq(invoiceRecurring.customerId, customers.id))
+    .leftJoin(
+      customers,
+      and(
+        eq(invoiceRecurring.customerId, customers.id),
+        eq(customers.teamId, invoiceRecurring.teamId),
+      ),
+    )
     .where(and(...conditions))
     .orderBy(desc(invoiceRecurring.createdAt))
     .limit(pageSize)

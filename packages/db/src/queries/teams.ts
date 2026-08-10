@@ -13,6 +13,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -52,6 +53,7 @@ export const getTeamById = async (db: Database, id: string) => {
       plan: teams.plan,
       subscriptionStatus: teams.subscriptionStatus,
       canceledAt: teams.canceledAt,
+      createdAt: teams.createdAt,
       baseCurrency: teams.baseCurrency,
       countryCode: teams.countryCode,
       fiscalYearStartMonth: teams.fiscalYearStartMonth,
@@ -354,30 +356,71 @@ type LeaveTeamParams = {
 };
 
 export async function leaveTeam(db: Database, params: LeaveTeamParams) {
-  // First verify the user is actually a member of this team
-  const hasAccess = await hasTeamAccess(db, params.teamId, params.userId);
-  if (!hasAccess) {
-    throw new Error("User is not a member of this team");
-  }
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select 1 from ${teams} where ${teams.id} = ${params.teamId} for update`,
+    );
 
-  // Set team_id to null for the user
-  await db
-    .update(users)
-    .set({ teamId: null })
-    .where(and(eq(users.id, params.userId), eq(users.teamId, params.teamId)));
+    const [membership] = await tx
+      .select({ role: usersOnTeam.role })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.teamId, params.teamId),
+          eq(usersOnTeam.userId, params.userId),
+        ),
+      )
+      .limit(1);
 
-  // Delete the user from users_on_team and return the deleted row
-  const [deleted] = await db
-    .delete(usersOnTeam)
-    .where(
-      and(
-        eq(usersOnTeam.teamId, params.teamId),
-        eq(usersOnTeam.userId, params.userId),
-      ),
-    )
-    .returning();
+    if (!membership) {
+      throw new Error("User is not a member of this team");
+    }
 
-  return deleted;
+    if (membership.role === "owner") {
+      const owners = await tx
+        .select({ id: usersOnTeam.id })
+        .from(usersOnTeam)
+        .where(
+          and(
+            eq(usersOnTeam.teamId, params.teamId),
+            eq(usersOnTeam.role, "owner"),
+          ),
+        );
+
+      if (owners.length === 1) {
+        throw new Error("Cannot remove the last team owner");
+      }
+    }
+
+    const [deleted] = await tx
+      .delete(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.teamId, params.teamId),
+          eq(usersOnTeam.userId, params.userId),
+        ),
+      )
+      .returning();
+
+    const [fallbackMembership] = await tx
+      .select({ teamId: usersOnTeam.teamId })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, params.userId),
+          ne(usersOnTeam.teamId, params.teamId),
+        ),
+      )
+      .orderBy(usersOnTeam.createdAt)
+      .limit(1);
+
+    await tx
+      .update(users)
+      .set({ teamId: fallbackMembership?.teamId ?? null })
+      .where(and(eq(users.id, params.userId), eq(users.teamId, params.teamId)));
+
+    return deleted;
+  });
 }
 
 type DeleteTeamParams = {
@@ -386,38 +429,59 @@ type DeleteTeamParams = {
 };
 
 export async function deleteTeam(db: Database, params: DeleteTeamParams) {
-  // First verify the user is actually a member of this team
-  const hasAccess = await hasTeamAccess(db, params.teamId, params.userId);
-  if (!hasAccess) {
-    throw new Error("User is not a member of this team");
-  }
+  return db.transaction(async (tx) => {
+    // The cleanup job is enqueued before this transaction and waits for the
+    // primary row to disappear. Bound both lock acquisition and individual
+    // statements so a pathological database lock cannot outlive the job's
+    // durable retry window. Any timeout rolls the transaction back, leaving
+    // the team in place and external cleanup blocked by the worker barrier.
+    await tx.execute(sql`set local lock_timeout = '30s'`);
+    await tx.execute(sql`set local statement_timeout = '60s'`);
 
-  // Get all team members BEFORE deleting (needed for cache invalidation)
-  const teamMembers = await db
-    .select({ userId: usersOnTeam.userId })
-    .from(usersOnTeam)
-    .where(eq(usersOnTeam.teamId, params.teamId));
+    await tx.execute(
+      sql`select 1 from ${teams} where ${teams.id} = ${params.teamId} for update`,
+    );
 
-  const [result] = await db
-    .delete(teams)
-    .where(eq(teams.id, params.teamId))
-    .returning({
-      id: teams.id,
-    });
+    const [membership] = await tx
+      .select({ role: usersOnTeam.role })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.teamId, params.teamId),
+          eq(usersOnTeam.userId, params.userId),
+        ),
+      )
+      .limit(1);
 
-  if (!result) {
-    return null;
-  }
+    if (membership?.role !== "owner") {
+      throw new Error("Only team owners can delete a team");
+    }
 
-  return {
-    ...result,
-    memberUserIds: teamMembers
-      .map((m) => m.userId)
-      .filter((id): id is string => id !== null),
-  };
+    const teamMembers = await tx
+      .select({ userId: usersOnTeam.userId })
+      .from(usersOnTeam)
+      .where(eq(usersOnTeam.teamId, params.teamId));
+
+    const [result] = await tx
+      .delete(teams)
+      .where(eq(teams.id, params.teamId))
+      .returning({ id: teams.id });
+
+    if (!result) {
+      return null;
+    }
+
+    return {
+      ...result,
+      memberUserIds: teamMembers
+        .map((member) => member.userId)
+        .filter((id): id is string => id !== null),
+    };
+  });
 }
 
 type DeleteTeamMemberParams = {
+  actorUserId: string;
   userId: string;
   teamId: string;
 };
@@ -426,23 +490,86 @@ export async function deleteTeamMember(
   db: Database,
   params: DeleteTeamMemberParams,
 ) {
-  // First verify the user is actually a member of this team
-  const hasAccess = await hasTeamAccess(db, params.teamId, params.userId);
-  if (!hasAccess) {
-    throw new Error("User is not a member of this team");
-  }
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select 1 from ${teams} where ${teams.id} = ${params.teamId} for update`,
+    );
 
-  const [deleted] = await db
-    .delete(usersOnTeam)
-    .where(
-      and(
-        eq(usersOnTeam.userId, params.userId),
-        eq(usersOnTeam.teamId, params.teamId),
-      ),
-    )
-    .returning();
+    const [actorMembership] = await tx
+      .select({ role: usersOnTeam.role })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, params.actorUserId),
+          eq(usersOnTeam.teamId, params.teamId),
+        ),
+      )
+      .limit(1);
 
-  return deleted;
+    if (actorMembership?.role !== "owner") {
+      throw new Error("Only team owners can remove members");
+    }
+
+    const [membership] = await tx
+      .select({ role: usersOnTeam.role })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, params.userId),
+          eq(usersOnTeam.teamId, params.teamId),
+        ),
+      )
+      .limit(1);
+
+    if (!membership) {
+      throw new Error("User is not a member of this team");
+    }
+
+    if (membership.role === "owner") {
+      const owners = await tx
+        .select({ id: usersOnTeam.id })
+        .from(usersOnTeam)
+        .where(
+          and(
+            eq(usersOnTeam.teamId, params.teamId),
+            eq(usersOnTeam.role, "owner"),
+          ),
+        );
+
+      if (owners.length === 1) {
+        throw new Error("Cannot remove the last team owner");
+      }
+    }
+
+    const [deleted] = await tx
+      .delete(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, params.userId),
+          eq(usersOnTeam.teamId, params.teamId),
+        ),
+      )
+      .returning();
+
+    const [fallbackMembership] = await tx
+      .select({ teamId: usersOnTeam.teamId })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, params.userId),
+          ne(usersOnTeam.teamId, params.teamId),
+        ),
+      )
+      .orderBy(usersOnTeam.createdAt)
+      .limit(1);
+
+    await tx
+      .update(users)
+      .set({ teamId: fallbackMembership?.teamId ?? null })
+      .where(and(eq(users.id, params.userId), eq(users.teamId, params.teamId)));
+
+    return deleted;
+  });
 }
 
 export async function getTeamMemberRole(
@@ -460,6 +587,7 @@ export async function getTeamMemberRole(
 }
 
 type UpdateTeamMemberParams = {
+  actorUserId: string;
   userId: string;
   teamId: string;
   role: "owner" | "member";
@@ -471,19 +599,61 @@ export async function updateTeamMember(
 ) {
   const { userId, teamId, role } = params;
 
-  // First verify the user is actually a member of this team
-  const hasAccess = await hasTeamAccess(db, teamId, userId);
-  if (!hasAccess) {
-    throw new Error("User is not a member of this team");
-  }
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select 1 from ${teams} where ${teams.id} = ${teamId} for update`,
+    );
 
-  const [updated] = await db
-    .update(usersOnTeam)
-    .set({ role })
-    .where(and(eq(usersOnTeam.userId, userId), eq(usersOnTeam.teamId, teamId)))
-    .returning();
+    const [actorMembership] = await tx
+      .select({ role: usersOnTeam.role })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, params.actorUserId),
+          eq(usersOnTeam.teamId, teamId),
+        ),
+      )
+      .limit(1);
 
-  return updated;
+    if (actorMembership?.role !== "owner") {
+      throw new Error("Only team owners can update member roles");
+    }
+
+    const [membership] = await tx
+      .select({ role: usersOnTeam.role })
+      .from(usersOnTeam)
+      .where(
+        and(eq(usersOnTeam.userId, userId), eq(usersOnTeam.teamId, teamId)),
+      )
+      .limit(1);
+
+    if (!membership) {
+      throw new Error("User is not a member of this team");
+    }
+
+    if (membership.role === "owner" && role === "member") {
+      const owners = await tx
+        .select({ id: usersOnTeam.id })
+        .from(usersOnTeam)
+        .where(
+          and(eq(usersOnTeam.teamId, teamId), eq(usersOnTeam.role, "owner")),
+        );
+
+      if (owners.length === 1) {
+        throw new Error("Cannot demote the last team owner");
+      }
+    }
+
+    const [updated] = await tx
+      .update(usersOnTeam)
+      .set({ role })
+      .where(
+        and(eq(usersOnTeam.userId, userId), eq(usersOnTeam.teamId, teamId)),
+      )
+      .returning();
+
+    return updated;
+  });
 }
 
 type GetAvailablePlansResult = {

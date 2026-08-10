@@ -10,7 +10,13 @@ import {
 } from "@api/schemas/oauth-applications";
 import { revokeUserApplicationAccessSchema } from "@api/schemas/oauth-flow";
 import { resend } from "@api/services/resend";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import {
+  createTRPCRouter,
+  ownerProcedure,
+  protectedProcedure,
+} from "@api/trpc/init";
+import { isRegisteredOAuthRedirectUri } from "@api/utils/oauth-redirect-uri";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   claimDCRApplication,
   createAuthorizationCode,
@@ -31,11 +37,12 @@ import { AppInstalledEmail } from "@midday/email/emails/app-installed";
 import { AppReviewRequestEmail } from "@midday/email/emails/app-review-request";
 import { render } from "@midday/email/render";
 import { createLoggerWithContext } from "@midday/logger";
+import { TRPCError } from "@trpc/server";
 
 const logger = createLoggerWithContext("trpc:oauth-applications");
 
 export const oauthApplicationsRouter = createTRPCRouter({
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: ownerProcedure.query(async ({ ctx }) => {
     const { db, teamId } = ctx;
 
     const applications = await getOAuthApplicationsByTeam(db, teamId!);
@@ -49,16 +56,22 @@ export const oauthApplicationsRouter = createTRPCRouter({
     .input(getApplicationInfoSchema)
     .query(async ({ ctx, input }) => {
       const { db } = ctx;
+      const primaryDb = getPrimaryDb(db);
       const { clientId, redirectUri, scope, state } = input;
 
       // Validate client_id
-      const application = await getOAuthApplicationByClientId(db, clientId);
+      const application = await getOAuthApplicationByClientId(
+        primaryDb,
+        clientId,
+      );
       if (!application?.active) {
         throw new Error("Invalid client_id");
       }
 
       // Validate redirect_uri
-      if (!application.redirectUris.includes(redirectUri)) {
+      if (
+        !isRegisteredOAuthRedirectUri(application.redirectUris, redirectUri)
+      ) {
         throw new Error("Invalid redirect_uri");
       }
 
@@ -96,7 +109,8 @@ export const oauthApplicationsRouter = createTRPCRouter({
   authorize: protectedProcedure
     .input(authorizeOAuthApplicationSchema)
     .mutation(async ({ ctx, input }) => {
-      const { db, session } = ctx;
+      const { db, session, teamId: activeTeamId, teamRole } = ctx;
+      const primaryDb = getPrimaryDb(db);
       const {
         clientId,
         decision,
@@ -108,9 +122,18 @@ export const oauthApplicationsRouter = createTRPCRouter({
       } = input;
 
       // Validate client_id first (needed for both allow and deny)
-      const application = await getOAuthApplicationByClientId(db, clientId);
+      const application = await getOAuthApplicationByClientId(
+        primaryDb,
+        clientId,
+      );
       if (!application?.active) {
         throw new Error("Invalid client_id");
+      }
+
+      if (
+        !isRegisteredOAuthRedirectUri(application.redirectUris, redirectUri)
+      ) {
+        throw new Error("Invalid redirect_uri");
       }
 
       // Validate scopes — for DCR apps (empty scopes), allow any valid scope
@@ -136,8 +159,15 @@ export const oauthApplicationsRouter = createTRPCRouter({
         return { redirect_url: redirectUrl.toString() };
       }
 
+      if (teamRole !== "owner" || teamId !== activeTeamId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Team owner access required",
+        });
+      }
+
       // Only validate team membership for "allow" decisions
-      const userTeams = await getTeamsByUserId(db, session.user.id);
+      const userTeams = await getTeamsByUserId(primaryDb, session.user.id);
 
       if (!userTeams) {
         throw new Error("User not found");
@@ -156,11 +186,16 @@ export const oauthApplicationsRouter = createTRPCRouter({
 
       // Claim unclaimed DCR app for this team before issuing any auth codes
       if (!application.teamId) {
-        await claimDCRApplication(db, application.id, teamId, session.user.id);
+        await claimDCRApplication(
+          primaryDb,
+          application.id,
+          teamId,
+          session.user.id,
+        );
       }
 
       // Create authorization code
-      const authCode = await createAuthorizationCode(db, {
+      const authCode = await createAuthorizationCode(primaryDb, {
         applicationId: application.id,
         userId: session.user.id,
         teamId,
@@ -177,7 +212,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
       try {
         // Check if user has ever authorized this application for this team (including expired tokens)
         const hasAuthorizedBefore = await hasUserEverAuthorizedApp(
-          db,
+          primaryDb,
           session.user.id,
           teamId,
           application.id,
@@ -220,7 +255,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
       return { redirect_url: redirectUrl.toString() };
     }),
 
-  create: protectedProcedure
+  create: ownerProcedure
     .input(createOAuthApplicationSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, teamId, session } = ctx;
@@ -234,7 +269,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
       return application;
     }),
 
-  get: protectedProcedure
+  get: ownerProcedure
     .input(getOAuthApplicationSchema)
     .query(async ({ ctx, input }) => {
       const { db, teamId } = ctx;
@@ -248,7 +283,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
       return application;
     }),
 
-  update: protectedProcedure
+  update: ownerProcedure
     .input(updateOAuthApplicationSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, teamId } = ctx;
@@ -267,7 +302,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
       return application;
     }),
 
-  delete: protectedProcedure
+  delete: ownerProcedure
     .input(deleteOAuthApplicationSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, teamId } = ctx;
@@ -284,7 +319,7 @@ export const oauthApplicationsRouter = createTRPCRouter({
       return { success: true };
     }),
 
-  regenerateSecret: protectedProcedure
+  regenerateSecret: ownerProcedure
     .input(regenerateClientSecretSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, teamId } = ctx;
@@ -315,18 +350,19 @@ export const oauthApplicationsRouter = createTRPCRouter({
   revokeAccess: protectedProcedure
     .input(revokeUserApplicationAccessSchema)
     .mutation(async ({ ctx, input }) => {
-      const { db, session } = ctx;
+      const { db, session, teamId } = ctx;
 
       await revokeUserApplicationTokens(
         db,
         session.user.id,
+        teamId!,
         input.applicationId,
       );
 
       return { success: true };
     }),
 
-  updateApprovalStatus: protectedProcedure
+  updateApprovalStatus: ownerProcedure
     .input(updateApprovalStatusSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, teamId, session } = ctx;

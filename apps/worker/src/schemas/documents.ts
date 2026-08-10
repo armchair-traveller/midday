@@ -6,7 +6,7 @@ import { z } from "zod";
 
 export const processDocumentSchema = z.object({
   mimetype: z.string(),
-  filePath: z.array(z.string()),
+  filePath: z.array(z.string().min(1)).min(2),
   teamId: z.string().uuid(),
 });
 

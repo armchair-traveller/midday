@@ -1,14 +1,29 @@
 import { createHash } from "node:crypto";
 import { hash } from "@midday/encryption";
-import { and, desc, eq, gt, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import type { Database } from "../client";
+import type { Database, DatabaseOrTransaction } from "../client";
 import {
   oauthAccessTokens,
   oauthApplications,
   oauthAuthorizationCodes,
   users,
+  usersOnTeam,
 } from "../schema";
+
+async function hasActiveTeamMembership(
+  db: DatabaseOrTransaction,
+  userId: string,
+  teamId: string,
+) {
+  const [membership] = await db
+    .select({ id: usersOnTeam.id })
+    .from(usersOnTeam)
+    .where(and(eq(usersOnTeam.userId, userId), eq(usersOnTeam.teamId, teamId)))
+    .limit(1);
+
+  return !!membership;
+}
 
 export type CreateAuthorizationCodeParams = {
   applicationId: string;
@@ -38,6 +53,45 @@ export type RevokeTokenParams = {
   token: string;
   applicationId?: string;
 };
+
+function buildOAuthTokenRevocationCondition(
+  tokenHash: string,
+  applicationId?: string,
+) {
+  return and(
+    or(
+      eq(oauthAccessTokens.token, tokenHash),
+      eq(oauthAccessTokens.refreshToken, tokenHash),
+    ),
+    eq(oauthAccessTokens.revoked, false),
+    applicationId
+      ? eq(oauthAccessTokens.applicationId, applicationId)
+      : undefined,
+  );
+}
+
+class AuthorizationCodeClaimConflictError extends Error {}
+
+async function rejectAuthorizationCodeReuse(
+  db: Database,
+  authCode: {
+    applicationId: string;
+    userId: string;
+    teamId: string;
+    createdAt?: string;
+  },
+): Promise<never> {
+  const revokedTokens = await revokeTokensByAuthorizationCode(db, authCode);
+
+  console.warn(
+    `[SECURITY] Authorization code reuse detected for application ${authCode.applicationId}. ` +
+      `Revoked ${revokedTokens.length} potentially related tokens.`,
+  );
+
+  throw new Error(
+    "Authorization code already used - all related tokens have been revoked for security",
+  );
+}
 
 // Create authorization code
 export async function createAuthorizationCode(
@@ -109,21 +163,12 @@ export async function exchangeAuthorizationCode(
   if (authCode.used) {
     // RFC 6819: When an authorization code is used more than once,
     // all tokens issued for that authorization code MUST be revoked
-    const revokedTokens = await revokeTokensByAuthorizationCode(db, {
+    return rejectAuthorizationCodeReuse(db, {
       applicationId: authCode.applicationId,
       userId: authCode.userId,
       teamId: authCode.teamId,
       createdAt: authCode.createdAt,
     });
-
-    console.warn(
-      `[SECURITY] Authorization code reuse detected for application ${authCode.applicationId}. ` +
-        `Revoked ${revokedTokens.length} potentially related tokens.`,
-    );
-
-    throw new Error(
-      "Authorization code already used - all related tokens have been revoked for security",
-    );
   }
 
   if (new Date() > new Date(authCode.expiresAt)) {
@@ -152,26 +197,52 @@ export async function exchangeAuthorizationCode(
     }
   }
 
-  // Mark the authorization code as used
-  await db
-    .update(oauthAuthorizationCodes)
-    .set({ used: true })
-    .where(eq(oauthAuthorizationCodes.id, authCode.id));
+  if (!(await hasActiveTeamMembership(db, authCode.userId, authCode.teamId))) {
+    throw new Error("User no longer has access to this team");
+  }
 
-  // Create access token
-  const accessToken = await createAccessToken(db, {
-    applicationId: authCode.applicationId,
-    userId: authCode.userId,
-    teamId: authCode.teamId,
-    scopes: authCode.scopes,
-  });
+  try {
+    return await db.transaction(async (tx) => {
+      const [claimedCode] = await tx
+        .update(oauthAuthorizationCodes)
+        .set({ used: true })
+        .where(
+          and(
+            eq(oauthAuthorizationCodes.id, authCode.id),
+            eq(oauthAuthorizationCodes.used, false),
+            gt(oauthAuthorizationCodes.expiresAt, new Date().toISOString()),
+          ),
+        )
+        .returning({ id: oauthAuthorizationCodes.id });
 
-  return accessToken;
+      if (!claimedCode) {
+        throw new AuthorizationCodeClaimConflictError();
+      }
+
+      return createAccessToken(tx, {
+        applicationId: authCode.applicationId,
+        userId: authCode.userId,
+        teamId: authCode.teamId,
+        scopes: authCode.scopes,
+      });
+    });
+  } catch (error) {
+    if (error instanceof AuthorizationCodeClaimConflictError) {
+      return rejectAuthorizationCodeReuse(db, {
+        applicationId: authCode.applicationId,
+        userId: authCode.userId,
+        teamId: authCode.teamId,
+        createdAt: authCode.createdAt,
+      });
+    }
+
+    throw error;
+  }
 }
 
 // Create access token
 export async function createAccessToken(
-  db: Database,
+  db: DatabaseOrTransaction,
   params: CreateAccessTokenParams,
 ) {
   const token = `mid_access_token_${nanoid(32)}`;
@@ -275,6 +346,10 @@ export async function validateAccessToken(db: Database, token: string) {
     return null;
   }
 
+  if (!(await hasActiveTeamMembership(db, result.userId, result.teamId))) {
+    return null;
+  }
+
   // Update last used timestamp
   await db
     .update(oauthAccessTokens)
@@ -294,81 +369,73 @@ export async function refreshAccessToken(
   // Hash the incoming refresh token to compare with stored hash
   const refreshTokenHash = hash(refreshToken);
 
-  // Get the existing token
-  const [existingToken] = await db
-    .select({
-      id: oauthAccessTokens.id,
-      userId: oauthAccessTokens.userId,
-      teamId: oauthAccessTokens.teamId,
-      scopes: oauthAccessTokens.scopes,
-      refreshTokenExpiresAt: oauthAccessTokens.refreshTokenExpiresAt,
-      revoked: oauthAccessTokens.revoked,
-    })
-    .from(oauthAccessTokens)
-    .where(
-      and(
-        eq(oauthAccessTokens.refreshToken, refreshTokenHash), // Compare with hashed refresh token
-        eq(oauthAccessTokens.applicationId, applicationId),
-        eq(oauthAccessTokens.revoked, false),
-      ),
-    )
-    .limit(1);
+  return db.transaction(async (tx) => {
+    const [existingToken] = await tx
+      .update(oauthAccessTokens)
+      .set({
+        revoked: true,
+        revokedAt: new Date().toISOString(),
+      })
+      .where(
+        and(
+          eq(oauthAccessTokens.refreshToken, refreshTokenHash),
+          eq(oauthAccessTokens.applicationId, applicationId),
+          eq(oauthAccessTokens.revoked, false),
+          or(
+            isNull(oauthAccessTokens.refreshTokenExpiresAt),
+            gt(
+              oauthAccessTokens.refreshTokenExpiresAt,
+              new Date().toISOString(),
+            ),
+          ),
+        ),
+      )
+      .returning({
+        id: oauthAccessTokens.id,
+        userId: oauthAccessTokens.userId,
+        teamId: oauthAccessTokens.teamId,
+        scopes: oauthAccessTokens.scopes,
+      });
 
-  if (!existingToken) {
-    throw new Error("Invalid refresh token");
-  }
-
-  if (existingToken.revoked) {
-    throw new Error("Refresh token revoked");
-  }
-
-  if (
-    existingToken.refreshTokenExpiresAt &&
-    new Date() > new Date(existingToken.refreshTokenExpiresAt)
-  ) {
-    throw new Error("Refresh token expired");
-  }
-
-  // Validate scopes if provided
-  let validatedScopes = existingToken.scopes;
-  if (scopes && scopes.length > 0) {
-    // Ensure requested scopes are a subset of the original token's scopes
-    const originalScopes = new Set(existingToken.scopes);
-    const requestedScopes = new Set(scopes);
-
-    for (const scope of requestedScopes) {
-      if (!originalScopes.has(scope)) {
-        throw new Error(
-          `Requested scope '${scope}' is not authorized for this token`,
-        );
-      }
+    if (!existingToken) {
+      throw new Error("Invalid or expired refresh token");
     }
 
-    // Use the validated subset of scopes
-    validatedScopes = scopes;
-  }
+    if (
+      !(await hasActiveTeamMembership(
+        tx,
+        existingToken.userId,
+        existingToken.teamId,
+      ))
+    ) {
+      throw new Error("User no longer has access to this team");
+    }
 
-  // Revoke the old token
-  await db
-    .update(oauthAccessTokens)
-    .set({
-      revoked: true,
-      revokedAt: new Date().toISOString(),
-    })
-    .where(eq(oauthAccessTokens.id, existingToken.id));
+    let validatedScopes = existingToken.scopes;
+    if (scopes && scopes.length > 0) {
+      const originalScopes = new Set(existingToken.scopes);
 
-  // Create new access token
-  const newToken = await createAccessToken(db, {
-    applicationId,
-    userId: existingToken.userId,
-    teamId: existingToken.teamId,
-    scopes: validatedScopes,
+      for (const scope of scopes) {
+        if (!originalScopes.has(scope)) {
+          throw new Error(
+            `Requested scope '${scope}' is not authorized for this token`,
+          );
+        }
+      }
+
+      validatedScopes = scopes;
+    }
+
+    return createAccessToken(tx, {
+      applicationId,
+      userId: existingToken.userId,
+      teamId: existingToken.teamId,
+      scopes: validatedScopes,
+    });
   });
-
-  return newToken;
 }
 
-// Revoke access token
+// Revoke an access token or refresh token
 export async function revokeAccessToken(
   db: Database,
   params: RevokeTokenParams,
@@ -378,22 +445,13 @@ export async function revokeAccessToken(
   // Hash the incoming token to compare with stored hash
   const tokenHash = hash(token);
 
-  const whereConditions = [
-    eq(oauthAccessTokens.token, tokenHash), // Compare with hashed token
-    eq(oauthAccessTokens.revoked, false),
-  ];
-
-  if (applicationId) {
-    whereConditions.push(eq(oauthAccessTokens.applicationId, applicationId));
-  }
-
   const [result] = await db
     .update(oauthAccessTokens)
     .set({
       revoked: true,
       revokedAt: new Date().toISOString(),
     })
-    .where(and(...whereConditions))
+    .where(buildOAuthTokenRevocationCondition(tokenHash, applicationId))
     .returning({
       id: oauthAccessTokens.id,
       token: oauthAccessTokens.token,
@@ -467,6 +525,7 @@ export async function hasUserEverAuthorizedApp(
 export async function revokeUserApplicationTokens(
   db: Database,
   userId: string,
+  teamId: string,
   applicationId: string,
 ) {
   await db
@@ -478,6 +537,7 @@ export async function revokeUserApplicationTokens(
     .where(
       and(
         eq(oauthAccessTokens.userId, userId),
+        eq(oauthAccessTokens.teamId, teamId),
         eq(oauthAccessTokens.applicationId, applicationId),
         eq(oauthAccessTokens.revoked, false),
       ),

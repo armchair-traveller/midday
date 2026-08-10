@@ -36,6 +36,7 @@ import {
   selectPromptColumns,
 } from "@midday/import";
 import { triggerJob } from "@midday/job-client";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { TRPCError } from "@trpc/server";
 import { generateObject } from "ai";
 
@@ -185,6 +186,15 @@ export const transactionsRouter = createTRPCRouter({
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
         throw new Error("Team not found");
+      }
+
+      try {
+        validateStoragePath(input.filePath, teamId);
+      } catch {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Import file path does not belong to this team",
+        });
       }
 
       // Only update balance/currency for manual accounts (backfill into connected accounts keeps bank-synced balance)

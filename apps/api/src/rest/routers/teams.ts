@@ -8,6 +8,7 @@ import {
 } from "@api/schemas/team";
 import { validateResponse } from "@api/utils/validate-response";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import { getPrimaryDb } from "@midday/db/client";
 import {
   getTeamById,
   getTeamMembers,
@@ -16,7 +17,7 @@ import {
   updateTeamById,
 } from "@midday/db/queries";
 import { HTTPException } from "hono/http-exception";
-import { withRequiredScope } from "../middleware";
+import { withRequiredScope, withTeamOwner } from "../middleware";
 
 const app = new OpenAPIHono<Context>();
 
@@ -45,7 +46,11 @@ app.openapi(
     const db = c.get("db");
     const session = c.get("session");
 
-    const result = await getTeamsByUserId(db, session.user.id);
+    const teams = await getTeamsByUserId(getPrimaryDb(db), session.user.id);
+    const result =
+      c.get("authType") === "jwt"
+        ? teams
+        : teams.filter((team) => team.id === c.get("teamId"));
 
     return c.json(validateResponse({ data: result }, teamsResponseSchema));
   },
@@ -128,7 +133,7 @@ app.openapi(
         },
       },
     },
-    middleware: [withRequiredScope("teams.write")],
+    middleware: [withRequiredScope("teams.write"), withTeamOwner],
   }),
   async (c) => {
     const db = c.get("db");

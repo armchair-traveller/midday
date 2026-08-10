@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import type { Database } from "../client";
-import { documentTagAssignments } from "../schema";
+import { type Database, getPrimaryDb } from "../client";
+import { documents, documentTagAssignments, documentTags } from "../schema";
 
 export type CreateDocumentTagAssignmentParams = {
   documentId: string;
@@ -8,11 +8,46 @@ export type CreateDocumentTagAssignmentParams = {
   teamId: string;
 };
 
+async function validateDocumentTagAssignment(
+  db: Database,
+  params: CreateDocumentTagAssignmentParams,
+) {
+  const [document, tag] = await Promise.all([
+    db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(
+        and(
+          eq(documents.id, params.documentId),
+          eq(documents.teamId, params.teamId),
+        ),
+      )
+      .limit(1),
+    db
+      .select({ id: documentTags.id })
+      .from(documentTags)
+      .where(
+        and(
+          eq(documentTags.id, params.tagId),
+          eq(documentTags.teamId, params.teamId),
+        ),
+      )
+      .limit(1),
+  ]);
+
+  if (!document[0] || !tag[0]) {
+    throw new Error("Document or tag not found");
+  }
+}
+
 export const createDocumentTagAssignment = async (
   db: Database,
   params: CreateDocumentTagAssignmentParams,
 ) => {
-  const [result] = await db
+  const primaryDb = getPrimaryDb(db);
+  await validateDocumentTagAssignment(primaryDb, params);
+
+  const [result] = await primaryDb
     .insert(documentTagAssignments)
     .values({
       documentId: params.documentId,
@@ -62,7 +97,14 @@ export const upsertDocumentTagAssignments = async (
     return [];
   }
 
-  return db
+  const primaryDb = getPrimaryDb(db);
+  await Promise.all(
+    params.map((assignment) =>
+      validateDocumentTagAssignment(primaryDb, assignment),
+    ),
+  );
+
+  return primaryDb
     .insert(documentTagAssignments)
     .values(params)
     .onConflictDoNothing({

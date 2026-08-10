@@ -239,7 +239,9 @@ describe("tRPC: team.create", () => {
         id: "test-user-id",
         teamId: "test-team-id",
         email: "test@example.com",
-        usersOnTeams: [{ id: "membership-1", teamId: "test-team-id" }],
+        usersOnTeams: [
+          { id: "membership-1", teamId: "test-team-id", role: "owner" },
+        ],
       }),
     );
   });
@@ -309,14 +311,14 @@ describe("tRPC: team.leave", () => {
 
   test("leaves team when not sole owner and calls leaveTeam", async () => {
     const caller = createCaller(createTestContext());
-    const result = await caller.leave({ teamId: SAMPLE_UUID });
+    const result = await caller.leave({ teamId: "test-team-id" });
 
     expect(result).toMatchObject({ id: "left-membership" });
     expect(mocks.leaveTeam).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         userId: "test-user-id",
-        teamId: SAMPLE_UUID,
+        teamId: "test-team-id",
       }),
     );
   });
@@ -368,7 +370,7 @@ describe("tRPC: team.declineInvite", () => {
 });
 
 describe("tRPC: team.delete", () => {
-  const deleteTeamId = "c3d4e5f6-a7b8-4901-c234-567890123456";
+  const deleteTeamId = "test-team-id";
 
   beforeEach(() => {
     mocks.hasTeamAccess.mockReset();
@@ -426,6 +428,7 @@ describe("tRPC: team.delete", () => {
         connections: [],
       }),
       "teams",
+      { attempts: 16 },
     );
     expect(mocks.deleteTeam).toHaveBeenCalledWith(
       expect.anything(),
@@ -434,6 +437,52 @@ describe("tRPC: team.delete", () => {
         userId: "test-user-id",
       }),
     );
+  });
+
+  test("contains a live delete rejection behind the worker commit barrier", async () => {
+    const events: string[] = [];
+    mocks.triggerJob.mockImplementation(() => {
+      events.push("cleanup-queued");
+      return Promise.resolve({ id: "job-del" });
+    });
+    mocks.deleteTeam.mockImplementation(() =>
+      Promise.resolve().then(() => {
+        events.push("delete-rejected");
+        throw new Error("Only team owners can delete a team");
+      }),
+    );
+
+    const caller = createCaller(createTestContext());
+
+    await expect(caller.delete({ teamId: deleteTeamId })).rejects.toThrow(
+      "Only team owners can delete a team",
+    );
+
+    // Enqueue-before-delete is intentional durability: if queueing fails the
+    // team remains retryable. The worker's primary-DB commit barrier guarantees
+    // this queued job cannot call a provider while the rejected team exists.
+    expect(mocks.triggerJob).toHaveBeenCalledWith(
+      "delete-team",
+      expect.objectContaining({ teamId: deleteTeamId }),
+      "teams",
+      { attempts: 16 },
+    );
+    expect(mocks.deleteTeam).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(["cleanup-queued", "delete-rejected"]);
+  });
+
+  test("keeps the team intact when cleanup cannot be queued", async () => {
+    mocks.triggerJob.mockImplementation(() =>
+      Promise.reject(new Error("Queue unavailable")),
+    );
+
+    const caller = createCaller(createTestContext());
+
+    await expect(caller.delete({ teamId: deleteTeamId })).rejects.toThrow(
+      "Queue unavailable",
+    );
+
+    expect(mocks.deleteTeam).not.toHaveBeenCalled();
   });
 });
 

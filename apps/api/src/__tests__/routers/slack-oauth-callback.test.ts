@@ -127,6 +127,9 @@ describe("REST: GET /apps/slack/oauth-callback", () => {
     ensureBotInChannelMock.mockReset();
     ensureBotInChannelMock.mockImplementation(() => Promise.resolve());
 
+    mocks.getTeamMemberRole.mockReset();
+    mocks.getTeamMemberRole.mockImplementation(() => Promise.resolve("owner"));
+
     mocks.createApp.mockReset();
     mocks.createApp.mockImplementation(() =>
       Promise.resolve({

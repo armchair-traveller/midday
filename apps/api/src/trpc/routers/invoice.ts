@@ -485,6 +485,7 @@ export const invoiceRouter = createTRPCRouter({
             "schedule-invoice",
             {
               invoiceId: input.id,
+              teamId: teamId!,
             },
             "invoices",
             {
@@ -600,6 +601,7 @@ export const invoiceRouter = createTRPCRouter({
         "generate-invoice",
         {
           invoiceId: data.id,
+          teamId: teamId!,
           deliveryType: input.deliveryType,
         },
         "invoices",
@@ -611,10 +613,23 @@ export const invoiceRouter = createTRPCRouter({
   remind: protectedProcedure
     .input(remindInvoiceSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
+      const invoice = await getInvoiceById(db, {
+        id: input.id,
+        teamId: teamId!,
+      });
+
+      if (!invoice) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Invoice not found",
+        });
+      }
+
       await triggerJob(
         "send-invoice-reminder",
         {
           invoiceId: input.id,
+          teamId: teamId!,
         },
         "invoices",
       );
@@ -674,6 +689,7 @@ export const invoiceRouter = createTRPCRouter({
         "schedule-invoice",
         {
           invoiceId: input.id,
+          teamId: teamId!,
         },
         "invoices",
         {

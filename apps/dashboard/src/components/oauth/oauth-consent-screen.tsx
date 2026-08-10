@@ -1,5 +1,6 @@
 "use client";
 
+import { SCOPES, type Scope } from "@api/utils/scopes";
 import { Button } from "@midday/ui/button";
 import {
   Card,
@@ -29,6 +30,10 @@ import { useTeamQuery } from "@/hooks/use-team";
 import { useTRPC } from "@/trpc/client";
 import { getKnownClient } from "@/utils/known-oauth-clients";
 import { getScopeDescription } from "@/utils/scopes";
+
+function isOAuthScope(scope: string): scope is Scope {
+  return SCOPES.some((allowedScope) => allowedScope === scope);
+}
 
 export function OAuthConsentScreen() {
   const router = useRouter();
@@ -105,10 +110,21 @@ export function OAuthConsentScreen() {
       return;
     }
 
+    const requestedScopes = applicationInfo.scopes;
+
+    if (!requestedScopes.every(isOAuthScope)) {
+      toast({
+        title: "Error",
+        description: "The authorization request contains an invalid scope",
+        variant: "error",
+      });
+      return;
+    }
+
     authorizeMutation.mutate({
       clientId,
       decision: "allow",
-      scopes: applicationInfo.scopes,
+      scopes: requestedScopes,
       redirectUri,
       state: state || undefined,
       codeChallenge: codeChallenge || undefined,

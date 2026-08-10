@@ -7,17 +7,23 @@ export function getInboxIdFromEmail(email: string) {
 // OAuth state types
 export interface OAuthStatePayload {
   teamId: string;
+  userId: string;
   provider: "gmail" | "outlook";
   source: "inbox" | "apps";
   redirectPath?: string;
+  issuedAt: number;
 }
+
+const OAUTH_STATE_MAX_AGE_MS = 15 * 60 * 1000;
 
 /**
  * Encrypts OAuth state to prevent tampering.
  * The state contains sensitive info like teamId that must be protected.
  */
-export function encryptOAuthState(payload: OAuthStatePayload): string {
-  return encrypt(JSON.stringify(payload));
+export function encryptOAuthState(
+  payload: Omit<OAuthStatePayload, "issuedAt">,
+): string {
+  return encrypt(JSON.stringify({ ...payload, issuedAt: Date.now() }));
 }
 
 /**
@@ -34,8 +40,11 @@ export function decryptOAuthState(
     // Validate required fields
     if (
       typeof parsed.teamId !== "string" ||
+      typeof parsed.userId !== "string" ||
       !["gmail", "outlook"].includes(parsed.provider) ||
-      !["inbox", "apps"].includes(parsed.source)
+      !["inbox", "apps"].includes(parsed.source) ||
+      typeof parsed.issuedAt !== "number" ||
+      Date.now() - parsed.issuedAt > OAUTH_STATE_MAX_AGE_MS
     ) {
       return null;
     }

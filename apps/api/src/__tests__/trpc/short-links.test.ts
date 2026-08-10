@@ -127,4 +127,16 @@ describe("tRPC: shortLinks.createForDocument", () => {
       }),
     );
   });
+
+  test("rejects share links longer than one year", async () => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.createForDocument({
+        documentId: DOC_ID,
+        expireIn: 60 * 60 * 24 * 365 + 1,
+      }),
+    ).rejects.toThrow();
+    expect(mocks.signedUrl).not.toHaveBeenCalled();
+  });
 });

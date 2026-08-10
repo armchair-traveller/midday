@@ -40,37 +40,39 @@ export async function acceptTeamInvite(
   db: Database,
   params: AcceptTeamInviteParams,
 ) {
-  const inviteData = await db.query.userInvites.findFirst({
-    where: and(eq(userInvites.id, params.id)),
-    columns: {
-      id: true,
-      role: true,
-      teamId: true,
-      email: true,
-    },
+  return db.transaction(async (tx) => {
+    const [inviteData] = await tx
+      .select({
+        id: userInvites.id,
+        role: userInvites.role,
+        teamId: userInvites.teamId,
+        email: userInvites.email,
+      })
+      .from(userInvites)
+      .where(and(eq(userInvites.id, params.id)))
+      .for("update");
+
+    if (!inviteData?.teamId) {
+      throw new Error("Invite not found");
+    }
+
+    const inviteEmail = inviteData.email?.trim().toLowerCase();
+    const userEmail = params.userEmail.trim().toLowerCase();
+
+    if (!inviteEmail || inviteEmail !== userEmail) {
+      throw new Error("Invite was sent to a different email address");
+    }
+
+    await tx.insert(usersOnTeam).values({
+      userId: params.userId,
+      role: inviteData.role ?? "member",
+      teamId: inviteData.teamId,
+    });
+
+    await tx.delete(userInvites).where(eq(userInvites.id, inviteData.id));
+
+    return inviteData;
   });
-
-  if (!inviteData) {
-    throw new Error("Invite not found");
-  }
-
-  const inviteEmail = inviteData.email?.trim().toLowerCase();
-  const userEmail = params.userEmail.trim().toLowerCase();
-
-  if (!inviteEmail || inviteEmail !== userEmail) {
-    throw new Error("Invite was sent to a different email address");
-  }
-
-  await db.insert(usersOnTeam).values({
-    userId: params.userId,
-    role: inviteData.role,
-    teamId: inviteData.teamId!,
-  });
-
-  // Delete the invite
-  await db.delete(userInvites).where(eq(userInvites.id, inviteData.id));
-
-  return inviteData;
 }
 
 type DeclineTeamInviteParams = {

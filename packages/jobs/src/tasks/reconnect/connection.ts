@@ -190,6 +190,7 @@ export const reconnectConnection = schemaTask({
 
     // Trigger sync to fetch latest transactions
     await syncConnection.trigger({
+      teamId,
       connectionId,
       manualSync: true,
     });

@@ -7,7 +7,7 @@ import {
   createSlackWebClient,
   ensureBotInChannel,
 } from "@midday/app-store/slack/server";
-import type { Database } from "@midday/db/client";
+import { type Database, getPrimaryDb } from "@midday/db/client";
 import {
   confirmSuggestedMatch,
   declineSuggestedMatch,
@@ -198,7 +198,7 @@ app.openapi(
     },
   }),
   async (c) => {
-    const db = c.get("db");
+    const db = getPrimaryDb(c.get("db"));
 
     try {
       // Verify and parse the Slack interaction

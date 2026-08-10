@@ -11,7 +11,7 @@ import { BaseProcessor } from "../base";
  */
 export class SendInvoiceReminderProcessor extends BaseProcessor<SendInvoiceReminderPayload> {
   async process(job: Job<SendInvoiceReminderPayload>): Promise<void> {
-    const { invoiceId } = job.data;
+    const { invoiceId, teamId } = job.data;
     const db = getDb();
     const notifications = new Notifications(db);
 
@@ -21,7 +21,7 @@ export class SendInvoiceReminderProcessor extends BaseProcessor<SendInvoiceRemin
     });
 
     // Fetch invoice with related data
-    const invoice = await getInvoiceById(db, { id: invoiceId });
+    const invoice = await getInvoiceById(db, { id: invoiceId, teamId });
 
     if (!invoice) {
       this.logger.error("Invoice not found", { invoiceId });
@@ -48,7 +48,7 @@ export class SendInvoiceReminderProcessor extends BaseProcessor<SendInvoiceRemin
     try {
       await notifications.create(
         "invoice_reminder_sent",
-        invoice.teamId,
+        teamId,
         {
           invoiceId,
           invoiceNumber: invoice.invoiceNumber,

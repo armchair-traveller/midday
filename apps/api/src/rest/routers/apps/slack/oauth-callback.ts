@@ -1,5 +1,6 @@
 import { publicMiddleware } from "@api/rest/middleware";
 import type { Context } from "@api/rest/types";
+import { requireTeamOwner } from "@api/rest/utils/team-authorization";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { config } from "@midday/app-store/slack";
 import {
@@ -133,6 +134,12 @@ app.openapi(
         message: "Invalid metadata",
       });
     }
+
+    await requireTeamOwner(
+      db,
+      parsedMetadata.data.teamId,
+      parsedMetadata.data.userId,
+    );
 
     try {
       // Exchange authorization code for access token

@@ -1,6 +1,8 @@
 import { getDb } from "@jobs/init";
+import { syncInboxAccountSchema } from "@jobs/schema";
 import { processBatch } from "@jobs/utils/process-batch";
 import {
+  getExistingInboxAttachmentsByReferenceIds,
   getInboxAccountInfo,
   getInboxBlocklist,
   updateInboxAccount,
@@ -13,10 +15,9 @@ import {
   isInboxAuthError,
 } from "@midday/inbox/errors";
 import { createClient } from "@midday/supabase/job";
-import { getExistingInboxAttachmentsQuery } from "@midday/supabase/queries";
 import { ensureFileExtension } from "@midday/utils";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { logger, schemaTask, tasks } from "@trigger.dev/sdk";
-import { z } from "zod";
 import { processAttachment } from "../process-attachment";
 
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10MB
@@ -24,10 +25,7 @@ const BATCH_SIZE = 5;
 
 export const syncInboxAccount = schemaTask({
   id: "sync-inbox-account",
-  schema: z.object({
-    id: z.string(),
-    manualSync: z.boolean().optional(),
-  }),
+  schema: syncInboxAccountSchema,
   maxDuration: 120,
   retry: {
     maxAttempts: 3,
@@ -43,7 +41,7 @@ export const syncInboxAccount = schemaTask({
     preset: "medium-1x",
   },
   run: async (payload) => {
-    const { id, manualSync = false } = payload;
+    const { id, teamId, manualSync = false } = payload;
 
     const supabase = createClient();
 
@@ -52,11 +50,11 @@ export const syncInboxAccount = schemaTask({
     }
 
     // Get the account info to access provider and teamId
-    const accountRow = await getInboxAccountInfo(getDb(), { id });
+    const accountRow = await getInboxAccountInfo(getDb(), { id, teamId });
 
     if (!accountRow) {
       // TODO: Unregister inbox account scheduler by deduplication key?
-      throw new Error("Account not found");
+      throw new Error("Inbox account not found for team");
     }
 
     const connector = new InboxConnector(accountRow.provider, getDb());
@@ -90,9 +88,13 @@ export const syncInboxAccount = schemaTask({
       });
 
       // Filter out attachments that are already processed
-      const existingAttachments = await getExistingInboxAttachmentsQuery(
-        supabase,
-        attachments.map((attachment) => attachment.referenceId),
+      const existingAttachmentsResults =
+        await getExistingInboxAttachmentsByReferenceIds(getDb(), {
+          referenceIds: attachments.map((attachment) => attachment.referenceId),
+          teamId,
+        });
+      const existingReferenceIds = new Set(
+        existingAttachmentsResults.map((attachment) => attachment.referenceId),
       );
 
       // Get blocklist entries for the team
@@ -111,12 +113,7 @@ export const syncInboxAccount = schemaTask({
 
       const filteredAttachments = attachments.filter((attachment) => {
         // Skip if already exists in database
-        if (
-          existingAttachments.data?.some(
-            (existing: { reference_id: string | null }) =>
-              existing.reference_id === attachment.referenceId,
-          )
-        ) {
+        if (existingReferenceIds.has(attachment.referenceId)) {
           skippedAlreadyProcessed++;
           logger.info("Skipping attachment - already processed", {
             filename: attachment.filename,
@@ -202,10 +199,14 @@ export const syncInboxAccount = schemaTask({
               item.filename,
               item.mimeType,
             );
+            const filePath = validateStoragePath(
+              [accountRow.teamId, "inbox", safeFilename],
+              accountRow.teamId,
+            );
 
             const { data: uploadData } = await supabase.storage
               .from("vault")
-              .upload(`${accountRow.teamId}/inbox/${safeFilename}`, item.data, {
+              .upload(filePath.join("/"), item.data, {
                 contentType: item.mimeType,
                 upsert: true,
               });
@@ -259,6 +260,7 @@ export const syncInboxAccount = schemaTask({
       // Update account with successful sync - mark as connected and clear errors
       await updateInboxAccount(getDb(), {
         id,
+        teamId,
         lastAccessed: new Date().toISOString(),
         status: "connected",
         errorMessage: null,
@@ -293,6 +295,7 @@ export const syncInboxAccount = schemaTask({
           // Mark as disconnected - user needs to re-authenticate
           await updateInboxAccount(getDb(), {
             id,
+            teamId,
             status: "disconnected",
             errorMessage: `Authentication failed (${error.code}): ${error.message}`,
           });

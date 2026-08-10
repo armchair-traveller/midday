@@ -350,6 +350,7 @@ describe("tRPC: oauthApplications.revokeAccess", () => {
     expect(mocks.revokeUserApplicationTokens).toHaveBeenCalledWith(
       expect.anything(),
       "test-user-id",
+      "test-team-id",
       APP_ID,
     );
   });

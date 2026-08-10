@@ -2,6 +2,7 @@ import { getTransactionsByIds } from "@midday/db/queries";
 import { createClient } from "@midday/supabase/job";
 import { download } from "@midday/supabase/storage";
 import { ensureFileExtension } from "@midday/utils";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import {
   calculateBaseTaxAmount,
   getTaxTypeLabel,
@@ -80,9 +81,14 @@ export class ProcessExportProcessor extends BaseProcessor<ProcessExportPayload> 
                     ? `${baseFilename}-${rowId}_${idx2}.${extension}`
                     : `${baseFilename}-${rowId}.${extension}`;
 
+                const storagePath = validateStoragePath(
+                  attachment.path ?? [],
+                  teamId,
+                ).join("/");
+
                 const { data } = await download(supabase, {
                   bucket: "vault",
-                  path: (attachment.path ?? []).join("/"),
+                  path: storagePath,
                 });
 
                 return {

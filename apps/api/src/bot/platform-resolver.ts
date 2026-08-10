@@ -8,6 +8,7 @@ import {
 import {
   consumeResolvedConversation,
   hasCurrentTeamAccess,
+  hasCurrentTeamOwnerAccess,
   notifyTeamAccessRevoked,
   rememberThreadState,
 } from "@api/bot/thread-helpers";
@@ -83,7 +84,7 @@ export async function resolvePlatformLinkCode(
     });
 
     if (token) {
-      if (!(await hasCurrentTeamAccess(token.teamId, token.userId))) {
+      if (!(await hasCurrentTeamOwnerAccess(token.teamId, token.userId))) {
         await notifyTeamAccessRevoked(thread);
         return { connected: false };
       }

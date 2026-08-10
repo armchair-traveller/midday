@@ -416,3 +416,49 @@ describe("tRPC: transactions.export", () => {
     );
   });
 });
+
+describe("tRPC: transactions.import", () => {
+  beforeEach(() => {
+    mocks.getBankAccountById.mockReset();
+    mocks.triggerJob.mockReset();
+  });
+
+  test.each([
+    { filePath: ["another-team", "imports", "transactions.csv"] },
+    {
+      filePath: ["test-team-id", "..", "another-team", "transactions.csv"],
+    },
+    {
+      filePath: ["test-team-id", "%2e%2e", "another-team", "transactions.csv"],
+    },
+    {
+      filePath: [
+        "test-team-id",
+        "%252525252e%252525252e",
+        "another-team",
+        "transactions.csv",
+      ],
+    },
+  ])("rejects a foreign or unsafe CSV path before side effects", async ({
+    filePath,
+  }) => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.import({
+        filePath: [...filePath],
+        bankAccountId: "a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        currency: "USD",
+        inverted: false,
+        mappings: {
+          amount: "Amount",
+          date: "Date",
+          description: "Description",
+        },
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    expect(mocks.getBankAccountById).not.toHaveBeenCalled();
+    expect(mocks.triggerJob).not.toHaveBeenCalled();
+  });
+});

@@ -6,7 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { withDatabase } from "../../middleware/db";
 import { withFileAuth } from "../../middleware/file-auth";
 import { withClientIp } from "../../middleware/ip";
-import { normalizeAndValidatePath } from "./utils";
+import { getProtectedFileHeaders, normalizeAndValidatePath } from "./utils";
 
 const app = new OpenAPIHono<Context>();
 
@@ -64,7 +64,7 @@ app.openapi(
         },
       },
     },
-    middleware: [withClientIp, withDatabase, withFileAuth],
+    middleware: [withClientIp, withDatabase, withFileAuth("filePath")],
   }),
   async (c) => {
     const { filePath } = c.req.valid("query");
@@ -88,18 +88,8 @@ app.openapi(
     const contentType = data.type || "application/octet-stream";
 
     // Set cache headers for images (long cache for immutable content)
-    const headers: Record<string, string> = {
-      "Content-Type": contentType,
-      "Cross-Origin-Resource-Policy": "cross-origin",
-    };
-
-    // Add cache headers for images
-    if (contentType.startsWith("image/")) {
-      headers["Cache-Control"] = "public, max-age=31536000, immutable";
-    }
-
     return new Response(blob, {
-      headers,
+      headers: getProtectedFileHeaders(contentType),
     });
   },
 );

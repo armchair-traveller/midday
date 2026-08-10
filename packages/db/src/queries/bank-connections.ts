@@ -296,7 +296,8 @@ export const addProviderAccounts = async (
 };
 
 export type ReconnectBankConnectionParams = {
-  referenceId: string;
+  referenceId?: string;
+  connectionId?: string;
   newReferenceId: string;
   expiresAt: string;
   teamId: string;
@@ -306,7 +307,16 @@ export const reconnectBankConnection = async (
   db: Database,
   params: ReconnectBankConnectionParams,
 ) => {
-  const { referenceId, newReferenceId, expiresAt, teamId } = params;
+  const { referenceId, connectionId, newReferenceId, expiresAt, teamId } =
+    params;
+
+  if (!referenceId && !connectionId) {
+    throw new Error("referenceId or connectionId is required");
+  }
+
+  const connectionMatch = connectionId
+    ? eq(bankConnections.id, connectionId)
+    : eq(bankConnections.referenceId, referenceId!);
 
   const [result] = await db
     .update(bankConnections)
@@ -315,12 +325,7 @@ export const reconnectBankConnection = async (
       expiresAt,
       status: "connected",
     })
-    .where(
-      and(
-        eq(bankConnections.referenceId, referenceId),
-        eq(bankConnections.teamId, teamId),
-      ),
-    )
+    .where(and(connectionMatch, eq(bankConnections.teamId, teamId)))
     .returning({
       id: bankConnections.id,
     });

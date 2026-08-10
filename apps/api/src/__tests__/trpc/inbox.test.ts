@@ -159,6 +159,112 @@ describe("tRPC: inbox.create", () => {
       }),
     );
   });
+
+  test.each([
+    { filePath: ["another-team", "inbox", "invoice.pdf"] },
+    { filePath: ["test-team-id", "..", "another-team", "invoice.pdf"] },
+    {
+      filePath: ["test-team-id", "%2e%2e", "another-team", "invoice.pdf"],
+    },
+    {
+      filePath: [
+        "test-team-id",
+        "%252525252e%252525252e",
+        "another-team",
+        "invoice.pdf",
+      ],
+    },
+  ])("rejects a foreign or unsafe upload path", async ({ filePath }) => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.create({
+        filename: "invoice.pdf",
+        mimetype: "application/pdf",
+        size: 2048,
+        filePath: [...filePath],
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.createInbox).not.toHaveBeenCalled();
+  });
+});
+
+describe("tRPC: inbox.processAttachments", () => {
+  const INBOX_ACCOUNT_ID = "c3d4e5f6-a7b8-4901-a234-567890123456";
+
+  beforeEach(() => {
+    mocks.getInboxAccountById.mockReset();
+    mocks.getInboxAccountById.mockImplementation(() =>
+      Promise.resolve({ id: INBOX_ACCOUNT_ID }),
+    );
+    mocks.triggerJob.mockReset();
+    mocks.triggerJob.mockImplementation(() =>
+      Promise.resolve({ id: "job-inbox-1" }),
+    );
+  });
+
+  test("validates the inbox account before enqueueing", async () => {
+    const caller = createCaller(createTestContext());
+    const result = await caller.processAttachments([
+      {
+        mimetype: "application/pdf",
+        size: 2048,
+        filePath: ["test-team-id", "inbox", "invoice.pdf"],
+        inboxAccountId: INBOX_ACCOUNT_ID,
+      },
+    ]);
+
+    expect(result).toEqual({ jobs: [{ id: "job-inbox-1" }] });
+    expect(mocks.getInboxAccountById).toHaveBeenCalledWith(expect.anything(), {
+      id: INBOX_ACCOUNT_ID,
+      teamId: "test-team-id",
+    });
+    expect(mocks.triggerJob).toHaveBeenCalledWith(
+      "process-attachment",
+      expect.objectContaining({
+        teamId: "test-team-id",
+        inboxAccountId: INBOX_ACCOUNT_ID,
+      }),
+      "inbox",
+    );
+  });
+
+  test("rejects a foreign inbox account before enqueueing", async () => {
+    mocks.getInboxAccountById.mockImplementation(() => Promise.resolve(null));
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.processAttachments([
+        {
+          mimetype: "application/pdf",
+          size: 2048,
+          filePath: ["test-team-id", "inbox", "invoice.pdf"],
+          inboxAccountId: INBOX_ACCOUNT_ID,
+        },
+      ]),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.triggerJob).not.toHaveBeenCalled();
+  });
+
+  test("rejects an unsafe item before enqueueing any mixed batch", async () => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.processAttachments([
+        {
+          mimetype: "application/pdf",
+          size: 2048,
+          filePath: ["test-team-id", "inbox", "valid.pdf"],
+        },
+        {
+          mimetype: "application/pdf",
+          size: 1024,
+          filePath: ["test-team-id", "%2e%2e", "foreign.pdf"],
+        },
+      ]),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.triggerJob).not.toHaveBeenCalled();
+  });
 });
 
 describe("tRPC: inbox.deleteMany", () => {

@@ -6,9 +6,10 @@ import {
   startOfWeek,
 } from "date-fns";
 import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
-import type { Database } from "../client";
-import { teams, trackerEntries, trackerProjects } from "../schema";
+import { type Database, getPrimaryDb } from "../client";
+import { teams, trackerEntries, trackerProjects, usersOnTeam } from "../schema";
 import { createActivity } from "./activities";
+import { getTrackerProjectById } from "./tracker-projects";
 
 type GetTrackerRecordsByDateParams = {
   teamId: string;
@@ -201,6 +202,38 @@ export async function upsertTrackerEntries(
 ) {
   const { dates, id, teamId, ...rest } = params;
 
+  const [project] = await db
+    .select({ id: trackerProjects.id })
+    .from(trackerProjects)
+    .where(
+      and(
+        eq(trackerProjects.id, rest.projectId),
+        eq(trackerProjects.teamId, teamId),
+      ),
+    )
+    .limit(1);
+
+  if (!project) {
+    throw new Error("Tracker project not found");
+  }
+
+  if (rest.assignedId) {
+    const [assignee] = await db
+      .select({ id: usersOnTeam.id })
+      .from(usersOnTeam)
+      .where(
+        and(
+          eq(usersOnTeam.userId, rest.assignedId),
+          eq(usersOnTeam.teamId, teamId),
+        ),
+      )
+      .limit(1);
+
+    if (!assignee) {
+      throw new Error("Assigned user is not a member of this team");
+    }
+  }
+
   // Create entries for each date
   const entries = dates.map((date) => ({
     ...(id ? { id } : {}),
@@ -220,6 +253,7 @@ export async function upsertTrackerEntries(
     .values(entries)
     .onConflictDoUpdate({
       target: [trackerEntries.id],
+      setWhere: eq(trackerEntries.teamId, teamId),
       set: {
         start: rest.start,
         stop: rest.stop,
@@ -230,6 +264,10 @@ export async function upsertTrackerEntries(
       },
     })
     .returning({ id: trackerEntries.id });
+
+  if (id && upsertResult.length === 0) {
+    throw new Error("Tracker entry not found");
+  }
 
   // Create activity for new tracker entries (not updates)
   // If no id was provided in params, this is a new entry
@@ -424,17 +462,51 @@ export type GetTimerStatusParams = {
  */
 export async function startTimer(db: Database, params: StartTimerParams) {
   const { teamId, projectId, assignedId, description, start } = params;
+  const primaryDb = getPrimaryDb(db);
+
+  const [projectRows, assignee] = await Promise.all([
+    primaryDb
+      .select({ id: trackerProjects.id })
+      .from(trackerProjects)
+      .where(
+        and(
+          eq(trackerProjects.id, projectId),
+          eq(trackerProjects.teamId, teamId),
+        ),
+      )
+      .limit(1),
+    assignedId
+      ? primaryDb
+          .select({ id: usersOnTeam.id })
+          .from(usersOnTeam)
+          .where(
+            and(
+              eq(usersOnTeam.userId, assignedId),
+              eq(usersOnTeam.teamId, teamId),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([{ id: null }]),
+  ]);
+
+  if (!projectRows[0]) {
+    throw new Error("Tracker project does not belong to this team");
+  }
+
+  if (!assignee[0]) {
+    throw new Error("Assignee does not belong to this team");
+  }
 
   const startTime = start || new Date().toISOString();
   const currentDate = new Date(startTime).toISOString().split("T")[0];
 
   // First, stop any currently running timer for this user
   if (assignedId) {
-    await stopCurrentRunningTimer(db, { teamId, assignedId });
+    await stopCurrentRunningTimer(primaryDb, { teamId, assignedId });
   }
 
   // Create a new running entry
-  const [newEntry] = await db
+  const [newEntry] = await primaryDb
     .insert(trackerEntries)
     .values({
       teamId,
@@ -455,25 +527,17 @@ export async function startTimer(db: Database, params: StartTimerParams) {
   const entryId = newEntry.id;
 
   // Fetch the complete entry with related data
-  const result = await db.query.trackerEntries.findFirst({
-    where: eq(trackerEntries.id, entryId),
+  const result = await primaryDb.query.trackerEntries.findFirst({
+    where: and(
+      eq(trackerEntries.id, entryId),
+      eq(trackerEntries.teamId, teamId),
+    ),
     with: {
       user: {
         columns: {
           id: true,
           fullName: true,
           avatarUrl: true,
-        },
-      },
-      trackerProject: {
-        with: {
-          customer: {
-            columns: {
-              id: true,
-              name: true,
-              website: true,
-            },
-          },
         },
       },
     },
@@ -483,9 +547,19 @@ export async function startTimer(db: Database, params: StartTimerParams) {
     throw new Error("Failed to fetch created timer entry");
   }
 
+  const project = await getTrackerProjectById(primaryDb, {
+    id: projectId,
+    teamId,
+  });
+
+  if (!project) {
+    throw new Error("Failed to fetch timer project");
+  }
+
   return {
     ...result,
-    project: result.trackerProject,
+    trackerProject: project,
+    project,
   };
 }
 

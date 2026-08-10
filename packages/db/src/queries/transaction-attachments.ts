@@ -1,5 +1,6 @@
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { Database } from "../client";
+import { type Database, getPrimaryDb } from "../client";
 import {
   accountingSyncRecords,
   inbox,
@@ -28,8 +29,36 @@ export async function createAttachments(
   params: CreateAttachmentsParams,
 ) {
   const { attachments, teamId, userId } = params;
+  const primaryDb = getPrimaryDb(db);
+  const requestedTransactionIds = [
+    ...new Set(
+      attachments
+        .map((attachment) => attachment.transactionId)
+        .filter((id): id is string => !!id),
+    ),
+  ];
 
-  const result = await db
+  attachments.forEach((attachment) => {
+    validateStoragePath(attachment.path, teamId);
+  });
+
+  if (requestedTransactionIds.length > 0) {
+    const teamTransactions = await primaryDb
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.teamId, teamId),
+          inArray(transactions.id, requestedTransactionIds),
+        ),
+      );
+
+    if (teamTransactions.length !== requestedTransactionIds.length) {
+      throw new Error("One or more transactions do not belong to this team");
+    }
+  }
+
+  const result = await primaryDb
     .insert(transactionAttachments)
     .values(
       attachments.map((attachment) => ({
@@ -40,7 +69,7 @@ export async function createAttachments(
     .returning();
 
   // Reset export status for affected transactions so they reappear in review
-  const transactionIds = [
+  const createdTransactionIds = [
     ...new Set(
       result
         .map((a) => a.transactionId)
@@ -48,12 +77,12 @@ export async function createAttachments(
     ),
   ];
 
-  if (transactionIds.length > 0) {
-    await db
+  if (createdTransactionIds.length > 0) {
+    await primaryDb
       .delete(accountingSyncRecords)
       .where(
         and(
-          inArray(accountingSyncRecords.transactionId, transactionIds),
+          inArray(accountingSyncRecords.transactionId, createdTransactionIds),
           eq(accountingSyncRecords.teamId, teamId),
         ),
       );
@@ -61,7 +90,7 @@ export async function createAttachments(
 
   // Create activity for each attachment created
   for (const attachment of result) {
-    createActivity(db, {
+    createActivity(primaryDb, {
       teamId,
       userId,
       type: "transaction_attachment_created",
@@ -172,7 +201,9 @@ export async function deleteAttachment(
       transactionId: null,
       status: "pending",
     })
-    .where(eq(inbox.attachmentId, result.id));
+    .where(
+      and(eq(inbox.attachmentId, result.id), eq(inbox.teamId, params.teamId)),
+    );
 
   if (result.transactionId) {
     await db
@@ -184,6 +215,7 @@ export async function deleteAttachment(
       .where(
         and(
           eq(inbox.transactionId, result.transactionId),
+          eq(inbox.teamId, params.teamId),
           sql`(${inbox.attachmentId} IS NULL OR ${inbox.attachmentId} != ${result.id})`,
         ),
       );
@@ -228,7 +260,12 @@ export async function deleteAttachment(
     await db
       .update(transactions)
       .set({ taxRate: null, taxType: null })
-      .where(eq(transactions.id, result.transactionId));
+      .where(
+        and(
+          eq(transactions.id, result.transactionId),
+          eq(transactions.teamId, params.teamId),
+        ),
+      );
 
     // Reset export status so transaction reappears in review
     await db

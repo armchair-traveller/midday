@@ -215,6 +215,7 @@ export class InvoiceRecurringSchedulerProcessor extends BaseProcessor<InvoiceRec
               "generate-invoice",
               {
                 invoiceId: existingInvoice.id,
+                teamId: recurring.teamId,
                 deliveryType: "create_and_send",
               },
               DEFAULT_JOB_OPTIONS,
@@ -423,6 +424,7 @@ export class InvoiceRecurringSchedulerProcessor extends BaseProcessor<InvoiceRec
             "generate-invoice",
             {
               invoiceId,
+              teamId: recurring.teamId,
               deliveryType: "create_and_send",
             },
             DEFAULT_JOB_OPTIONS,

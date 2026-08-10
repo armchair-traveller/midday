@@ -20,6 +20,7 @@ import {
   updateInbox,
 } from "@midday/db/queries";
 import { signedUrl } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import { HTTPException } from "hono/http-exception";
 import { withRequiredScope } from "../middleware";
 
@@ -187,7 +188,12 @@ app.openapi(
     const supabase = await createAdminClient();
 
     // Generate the pre-signed URL with 60-second expiration
-    const filePath = inboxItem.filePath.join("/");
+    let filePath: string;
+    try {
+      filePath = validateStoragePath(inboxItem.filePath, teamId).join("/");
+    } catch {
+      return c.json({ error: "Attachment file path is invalid" }, 400);
+    }
     const expireIn = 60; // 60 seconds
 
     const { data, error } = await signedUrl(supabase, {

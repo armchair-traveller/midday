@@ -51,6 +51,7 @@ export type InvoiceRecurringSchedulerPayload = z.infer<
  */
 export const generateInvoiceSchema = z.object({
   invoiceId: z.string().uuid(),
+  teamId: z.string().uuid(),
   deliveryType: z.enum(["create", "create_and_send"]),
 });
 
@@ -62,8 +63,7 @@ export type GenerateInvoicePayload = z.infer<typeof generateInvoiceSchema>;
  */
 export const sendInvoiceEmailSchema = z.object({
   invoiceId: z.string().uuid(),
-  filename: z.string(),
-  fullPath: z.string(),
+  teamId: z.string().uuid(),
 });
 
 export type SendInvoiceEmailPayload = z.infer<typeof sendInvoiceEmailSchema>;
@@ -74,6 +74,7 @@ export type SendInvoiceEmailPayload = z.infer<typeof sendInvoiceEmailSchema>;
  */
 export const sendInvoiceReminderSchema = z.object({
   invoiceId: z.string().uuid(),
+  teamId: z.string().uuid(),
 });
 
 export type SendInvoiceReminderPayload = z.infer<
@@ -86,6 +87,7 @@ export type SendInvoiceReminderPayload = z.infer<
  */
 export const scheduleInvoiceSchema = z.object({
   invoiceId: z.string().uuid(),
+  teamId: z.string().uuid(),
 });
 
 export type ScheduleInvoicePayload = z.infer<typeof scheduleInvoiceSchema>;

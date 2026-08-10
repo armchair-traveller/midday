@@ -3,16 +3,19 @@ import { downloadFileSchema, downloadInvoiceSchema } from "@api/schemas/files";
 import { createAdminClient } from "@api/services/supabase";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getInvoiceById } from "@midday/db/queries";
-import { verifyFileKey } from "@midday/encryption";
 import { PdfTemplate, renderToStream } from "@midday/invoice";
 import { verify } from "@midday/invoice/token";
 import { download } from "@midday/supabase/storage";
 import { HTTPException } from "hono/http-exception";
 import { publicMiddleware } from "../../middleware";
 import { withDatabase } from "../../middleware/db";
-import { withFileAuth } from "../../middleware/file-auth";
+import { authorizeFileKey, withFileAuth } from "../../middleware/file-auth";
 import { withClientIp } from "../../middleware/ip";
-import { getContentTypeFromFilename, normalizeAndValidatePath } from "./utils";
+import {
+  getContentTypeFromFilename,
+  getProtectedFileHeaders,
+  normalizeAndValidatePath,
+} from "./utils";
 
 const app = new OpenAPIHono<Context>();
 
@@ -79,7 +82,7 @@ app.openapi(
         },
       },
     },
-    middleware: [withClientIp, withDatabase, withFileAuth],
+    middleware: [withClientIp, withDatabase, withFileAuth("path")],
   }),
   async (c) => {
     const { path, filename } = c.req.valid("query");
@@ -106,10 +109,7 @@ app.openapi(
         ? getContentTypeFromFilename(filename)
         : "application/octet-stream");
 
-    const headers: Record<string, string> = {
-      "Content-Type": contentType,
-      "Cross-Origin-Resource-Policy": "cross-origin",
-    };
+    const headers = getProtectedFileHeaders(contentType);
 
     if (filename) {
       headers["Content-Disposition"] = `attachment; filename="${filename}"`;
@@ -142,17 +142,11 @@ downloadInvoiceApp.use(async (c, next) => {
       });
     }
 
-    // Verify file key and extract teamId
-    const tokenTeamId = await verifyFileKey(fk);
-
-    if (!tokenTeamId) {
-      throw new HTTPException(401, {
-        message: "Invalid file key.",
-      });
-    }
+    const fileKey = await authorizeFileKey(c.get("db"), fk);
 
     // Set teamId in context for downstream handlers
-    c.set("teamId", tokenTeamId);
+    c.set("teamId", fileKey.teamId);
+    c.set("teamRole", fileKey.teamRole);
   }
   // Otherwise, continue without auth requirement (public access via invoice token)
   return next();

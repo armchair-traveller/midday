@@ -195,14 +195,14 @@ export const createInboxItemSchema = z.object({
   filename: z.string(),
   mimetype: z.string(),
   size: z.number(),
-  filePath: z.array(z.string()),
+  filePath: z.array(z.string().min(1)).min(2),
 });
 
 export const processAttachmentsSchema = z.array(
   z.object({
     mimetype: z.string(),
     size: z.number(),
-    filePath: z.array(z.string()),
+    filePath: z.array(z.string().min(1)).min(2),
     referenceId: z.string().optional(),
     website: z.string().optional(),
     senderEmail: z.string().email().optional(),

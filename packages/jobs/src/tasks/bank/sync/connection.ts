@@ -14,7 +14,7 @@ export const syncConnection = schemaTask({
     maxAttempts: 2,
   },
   schema: syncConnectionSchema,
-  run: async ({ connectionId, manualSync }, { ctx }) => {
+  run: async ({ teamId, connectionId, manualSync }, { ctx }) => {
     const supabase = createClient();
 
     try {
@@ -22,6 +22,7 @@ export const syncConnection = schemaTask({
         .from("bank_connections")
         .select("provider, access_token, reference_id, team_id")
         .eq("id", connectionId)
+        .eq("team_id", teamId)
         .single()
         .throwOnError();
 
@@ -56,7 +57,8 @@ export const syncConnection = schemaTask({
             status: "connected",
             last_accessed: new Date().toISOString(),
           })
-          .eq("id", connectionId);
+          .eq("id", connectionId)
+          .eq("team_id", teamId);
 
         const query = supabase
           .from("bank_accounts")
@@ -64,6 +66,7 @@ export const syncConnection = schemaTask({
             "id, team_id, account_id, type, currency, bank_connection:bank_connection_id(id, provider, access_token, status)",
           )
           .eq("bank_connection_id", connectionId)
+          .eq("team_id", teamId)
           .eq("enabled", true)
           .eq("manual", false);
 
@@ -122,6 +125,7 @@ export const syncConnection = schemaTask({
             .from("bank_accounts")
             .select("id, error_retries")
             .eq("bank_connection_id", connectionId)
+            .eq("team_id", teamId)
             .eq("manual", false)
             .eq("enabled", true)
             .throwOnError();
@@ -138,7 +142,8 @@ export const syncConnection = schemaTask({
             await supabase
               .from("bank_connections")
               .update({ status: "disconnected" })
-              .eq("id", connectionId);
+              .eq("id", connectionId)
+              .eq("team_id", teamId);
           }
         } catch (error) {
           logger.error("Failed to check connection status by accounts", {
@@ -153,7 +158,8 @@ export const syncConnection = schemaTask({
         await supabase
           .from("bank_connections")
           .update({ status: "disconnected" })
-          .eq("id", connectionId);
+          .eq("id", connectionId)
+          .eq("team_id", teamId);
       }
     } catch (error) {
       const errorDetails: Record<string, unknown> = {

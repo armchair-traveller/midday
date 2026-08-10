@@ -16,10 +16,12 @@ import {
 } from "@midday/db/queries";
 import { createClient } from "@midday/supabase/job";
 import { download } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import archiver from "archiver";
 import type { Job } from "bullmq";
 import { format, formatISO } from "date-fns";
 import type { ExportTeamDataPayload } from "../../schemas/transactions";
+import { createArchiveEntryPath } from "../../utils/archive-entry";
 import { getDb } from "../../utils/db";
 import { TIMEOUTS, withTimeout } from "../../utils/timeout";
 import { BaseProcessor } from "../base";
@@ -76,10 +78,12 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
     const supabase = createClient();
     const db = getDb();
 
-    const filePath = `team-export-${format(new Date(), `${dateFormat ?? "yyyy-MM-dd"}-HHmm`)}`;
-    const exportDir = `${teamId}/exports`;
+    const filePath = `team-export-${format(new Date(), "yyyy-MM-dd-HHmm")}`;
     const fileName = `${filePath}.zip`;
-    const fullPath = `${exportDir}/${fileName}`;
+    const fullPath = validateStoragePath(
+      [teamId, "exports", fileName],
+      teamId,
+    ).join("/");
 
     let totalItems = 0;
 
@@ -209,7 +213,11 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
           const arrayBuffer = await attachment.blob.arrayBuffer();
           const transactionType =
             transactionTypeMap.get(attachment.id) ?? "expense";
-          const attachmentPath = `attachments/${transactionType}/${attachment.name}`;
+          const attachmentPath = createArchiveEntryPath(
+            ["attachments", transactionType],
+            attachment.name,
+            "attachment",
+          );
           archive.append(Buffer.from(arrayBuffer), { name: attachmentPath });
         } catch (error) {
           this.logger.warn("Failed to add transaction attachment to zip", {
@@ -245,7 +253,7 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
         const fp = inv.filePath as string[] | null | undefined;
         const num = inv.invoiceNumber as string | undefined;
         if (!fp?.length || !num) continue;
-        const storagePath = fp.join("/");
+        const storagePath = validateStoragePath(fp, teamId).join("/");
         try {
           const { data } = await download(supabase, {
             bucket: "vault",
@@ -253,7 +261,13 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
           });
           if (data) {
             const buf = Buffer.from(await data.arrayBuffer());
-            archive.append(buf, { name: `invoices/${num}.pdf` });
+            archive.append(buf, {
+              name: createArchiveEntryPath(
+                ["invoices"],
+                `${num}.pdf`,
+                "invoice.pdf",
+              ),
+            });
           }
         } catch (error) {
           this.logger.warn("Failed to add invoice PDF to zip", {
@@ -370,8 +384,13 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
           });
           const tokens = doc.pathTokens;
           if (tokens?.length) {
-            const storagePath = tokens.join("/");
-            const safeName = tokens.join("_").replace(/[/\\?%*:|"<>]/g, "_");
+            const validatedTokens = validateStoragePath(tokens, teamId);
+            const storagePath = validatedTokens.join("/");
+            const archivePath = createArchiveEntryPath(
+              ["documents"],
+              validatedTokens.join("_"),
+              "document",
+            );
             try {
               const { data } = await download(supabase, {
                 bucket: "vault",
@@ -379,7 +398,7 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
               });
               if (data) {
                 archive.append(Buffer.from(await data.arrayBuffer()), {
-                  name: `documents/${safeName}`,
+                  name: archivePath,
                 });
               }
             } catch (error) {
@@ -432,8 +451,12 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
         const fp = item.filePath as string[] | null | undefined;
         const fn = (item.fileName as string | null) ?? "file";
         if (!fp?.length) continue;
-        const storagePath = fp.join("/");
-        const safeFn = fn.replace(/[/\\?%*:|"<>]/g, "_");
+        const storagePath = validateStoragePath(fp, teamId).join("/");
+        const archivePath = createArchiveEntryPath(
+          ["inbox"],
+          `${item.id}_${fn}`,
+          `${item.id}_file`,
+        );
         try {
           const { data } = await download(supabase, {
             bucket: "vault",
@@ -441,7 +464,7 @@ export class ExportTeamDataProcessor extends BaseProcessor<ExportTeamDataPayload
           });
           if (data) {
             archive.append(Buffer.from(await data.arrayBuffer()), {
-              name: `inbox/${item.id}_${safeFn}`,
+              name: archivePath,
             });
           }
         } catch (error) {

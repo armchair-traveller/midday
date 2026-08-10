@@ -4,7 +4,11 @@ import {
   getAccountsSchema,
   getSyncStatusSchema,
 } from "@api/schemas/accounting";
-import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import {
+  createTRPCRouter,
+  ownerProcedure,
+  protectedProcedure,
+} from "@api/trpc/init";
 import {
   type AccountingProviderConfig,
   getAccountingProvider,
@@ -157,7 +161,7 @@ export const accountingRouter = createTRPCRouter({
   /**
    * Disconnect accounting provider
    */
-  disconnect: protectedProcedure
+  disconnect: ownerProcedure
     .input(disconnectProviderSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
       const { providerId } = input;

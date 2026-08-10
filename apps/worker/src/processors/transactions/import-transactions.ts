@@ -4,6 +4,7 @@ import { transform } from "@midday/import/transform";
 import { validateTransactions } from "@midday/import/validate";
 import { triggerJob } from "@midday/job-client";
 import { createClient } from "@midday/supabase/job";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { Job } from "bullmq";
 import Papa from "papaparse";
 import type { ImportTransactionsPayload } from "../../schemas/transactions";
@@ -38,9 +39,7 @@ export class ImportTransactionsProcessor extends BaseProcessor<ImportTransaction
       currency,
     });
 
-    if (!filePath) {
-      throw new Error("File path is required");
-    }
+    validateStoragePath(filePath, teamId);
 
     await this.updateProgress(job, this.ProgressMilestones.FETCHED);
 

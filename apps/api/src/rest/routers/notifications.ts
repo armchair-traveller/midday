@@ -45,10 +45,12 @@ app.openapi(
   async (c) => {
     const db = c.get("db");
     const teamId = c.get("teamId");
+    const session = c.get("session");
     const query = c.req.valid("query");
 
     const result = await getActivities(db, {
       teamId,
+      userId: session.user.id,
       ...query,
     });
 
@@ -107,6 +109,7 @@ app.openapi(
   async (c) => {
     const db = c.get("db");
     const teamId = c.get("teamId");
+    const session = c.get("session");
     const { notificationId } = c.req.valid("param");
     const { status } = c.req.valid("json");
 
@@ -115,6 +118,7 @@ app.openapi(
       notificationId,
       status,
       teamId,
+      session.user.id,
     );
 
     return c.json(
