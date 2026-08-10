@@ -374,8 +374,6 @@ export function TransactionDetails() {
           </Label>
 
           <SelectCategory
-            id={transactionId}
-            // @ts-expect-error
             selected={data?.category ?? undefined}
             onChange={async (category) => {
               if (category && data?.id && data?.name) {

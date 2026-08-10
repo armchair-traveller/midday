@@ -39,9 +39,7 @@ export async function remove(
   client: StorageClient,
   { bucket, path }: RemoveParams,
 ) {
-  return client.storage
-    .from(bucket)
-    .remove([decodeURIComponent(path.join("/"))]);
+  return client.storage.from(bucket).remove([path.join("/")]);
 }
 
 type DownloadParams = {

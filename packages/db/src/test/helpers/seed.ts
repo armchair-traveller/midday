@@ -1,5 +1,6 @@
 import { UTCDate } from "@date-fns/utc";
 import { format, subMonths } from "date-fns";
+import { usersInAuth } from "../../auth-schema";
 import type { Database } from "../../client";
 import {
   bankAccounts,
@@ -107,14 +108,24 @@ export async function seedAll(db: Database): Promise<void> {
 }
 
 async function seedUsers(db: Database): Promise<void> {
-  await db.insert(users).values([
-    {
+  await db.insert(usersInAuth).values({ id: TEST_USER_ID });
+
+  await db
+    .insert(users)
+    .values({
       id: TEST_USER_ID,
       fullName: "Test User",
       email: "test@midday.ai",
       teamId: null,
-    },
-  ]);
+    })
+    .onConflictDoUpdate({
+      target: users.id,
+      set: {
+        fullName: "Test User",
+        email: "test@midday.ai",
+        teamId: null,
+      },
+    });
 }
 
 async function seedTeams(db: Database): Promise<void> {

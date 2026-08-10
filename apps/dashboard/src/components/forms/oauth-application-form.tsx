@@ -43,6 +43,7 @@ import { useUserQuery } from "@/hooks/use-user";
 import { useZodForm } from "@/hooks/use-zod-form";
 import { useOAuthSecretModalStore } from "@/store/oauth-secret-modal";
 import { useTRPC } from "@/trpc/client";
+import { buildAppAssetStoragePath } from "@/utils/app-storage-path";
 import { RESOURCES } from "@/utils/scopes";
 import { LogoUpload } from "../logo-upload";
 import { ScopeSelector } from "../scope-selector";
@@ -295,7 +296,8 @@ export function OAuthApplicationForm({ data }: Props) {
   };
 
   const onScreenshotDrop = async (acceptedFiles: File[]) => {
-    if (!user?.teamId) return;
+    const teamId = user?.teamId;
+    if (!teamId) return;
 
     // Filter for image files only
     const imageFiles = acceptedFiles.filter((file) =>
@@ -330,7 +332,7 @@ export function OAuthApplicationForm({ data }: Props) {
 
           const { url } = await uploadFile({
             bucket: "apps",
-            path: ["screenshots", filename],
+            path: buildAppAssetStoragePath(teamId, "screenshots", filename),
             file,
           });
 
@@ -440,6 +442,7 @@ export function OAuthApplicationForm({ data }: Props) {
                         <FormItem>
                           <FormControl>
                             <LogoUpload
+                              teamId={user?.teamId}
                               logoUrl={field.value}
                               onUpload={(url) => field.onChange(url)}
                               size={80}

@@ -1,6 +1,7 @@
 services:
   postgres-test:
-    image: pgvector/pgvector:pg16
+    # Keep local bootstrap drills aligned with CI and production's supported PG major.
+    image: pgvector/pgvector:pg14@sha256:5ff86a7ae5b7a8aea462e5df256551cb04fd66e34190b2dcb467159ac67bb3b5
     ports:
       - "5433:5432"
     environment:
@@ -10,7 +11,7 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 5

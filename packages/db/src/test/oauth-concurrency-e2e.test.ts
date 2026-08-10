@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
+import { usersInAuth } from "../auth-schema";
 import {
   createAccessToken,
   createAuthorizationCode,
@@ -30,12 +31,20 @@ describe.skipIf(SKIP)("OAuth token claim concurrency", () => {
   beforeAll(async () => {
     await db.delete(teams).where(eq(teams.id, TEAM_ID));
     await db.delete(users).where(eq(users.id, OWNER_ID));
+    await db.delete(usersInAuth).where(eq(usersInAuth.id, OWNER_ID));
 
     await db.transaction(async (tx) => {
-      await tx.insert(users).values({
-        id: OWNER_ID,
-        email: "oauth-concurrency@example.com",
-      });
+      await tx.insert(usersInAuth).values({ id: OWNER_ID });
+      await tx
+        .insert(users)
+        .values({
+          id: OWNER_ID,
+          email: "oauth-concurrency@example.com",
+        })
+        .onConflictDoUpdate({
+          target: users.id,
+          set: { email: "oauth-concurrency@example.com" },
+        });
       await tx.insert(teams).values({
         id: TEAM_ID,
         name: "OAuth Concurrency Team",
@@ -64,6 +73,7 @@ describe.skipIf(SKIP)("OAuth token claim concurrency", () => {
   afterAll(async () => {
     await db.delete(teams).where(eq(teams.id, TEAM_ID));
     await db.delete(users).where(eq(users.id, OWNER_ID));
+    await db.delete(usersInAuth).where(eq(usersInAuth.id, OWNER_ID));
   });
 
   test("an authorization code can mint only one token row", async () => {

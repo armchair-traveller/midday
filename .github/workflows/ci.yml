@@ -20,7 +20,7 @@ concurrency:
 jobs:
   validate:
     name: Lint and typecheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -47,3 +47,97 @@ jobs:
 
       - name: Test all packages
         run: bun run test
+
+  database-bootstrap:
+    name: Clean database bootstrap and restore drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres-test:
+        # pgvector/pgvector:pg14, pinned to its OCI index digest on 2026-08-10.
+        image: pgvector/pgvector:pg14@sha256:5ff86a7ae5b7a8aea462e5df256551cb04fd66e34190b2dcb467159ac67bb3b5
+        env:
+          POSTGRES_DB: midday_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/midday_test
+      RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/midday_restore_test
+      SOURCE_TEST_DATABASE_NAME: midday_test
+      RESTORE_TEST_DATABASE_NAME: midday_restore_test
+      PGHOST: localhost
+      PGPORT: "5433"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: midday_test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.11
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Record PostgreSQL client versions
+        run: |
+          psql --version
+          pg_dump --version
+          pg_restore --version
+
+      - name: Validate the Drizzle schema projection
+        run: bun run --cwd packages/db test:e2e:setup
+
+      - name: Test the Drizzle schema projection
+        run: bun run --cwd packages/db test:e2e
+
+      - name: Reset to an empty database
+        run: |
+          PGDATABASE=postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+          SELECT pg_terminate_backend(pid)
+          FROM pg_stat_activity
+          WHERE datname = 'midday_test'
+            AND pid <> pg_backend_pid();
+          DROP DATABASE midday_test;
+          CREATE DATABASE midday_test TEMPLATE template0;
+          SQL
+
+      - name: Apply the ordered self-hosted bootstrap
+        run: |
+          psql --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --file=supabase/tests/minimal_platform.sql
+
+          for migration in supabase/migrations/*.sql; do
+            echo "Applying $(basename "$migration")"
+            psql --no-psqlrc --set=ON_ERROR_STOP=1 --file="$migration"
+          done
+
+      - name: Test ordered bootstrap artifacts
+        run: |
+          psql --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --file=supabase/tests/application_schema.sql
+          psql --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --file=supabase/tests/auth_storage.sql
+
+      - name: Test the ordered self-hosted database
+        run: bun run --cwd packages/db test:e2e
+
+      - name: Verify backup and restore
+        run: bash scripts/verify-db-backup-restore.sh
+
+      - name: Test the restored database
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5433/midday_restore_test
+        run: bun run --cwd packages/db test:e2e

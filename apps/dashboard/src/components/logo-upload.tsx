@@ -5,14 +5,20 @@ import { Spinner } from "@midday/ui/spinner";
 import { nanoid } from "nanoid";
 import { useRef, useState } from "react";
 import { useUpload } from "@/hooks/use-upload";
+import { buildAppAssetStoragePath } from "@/utils/app-storage-path";
 
 type Props = {
+  teamId?: string | null;
   logoUrl?: string | null;
   onUpload?: (url: string) => void;
   size?: number;
 };
 
-export const LogoUpload = ({ logoUrl: initialLogoUrl, onUpload }: Props) => {
+export const LogoUpload = ({
+  teamId,
+  logoUrl: initialLogoUrl,
+  onUpload,
+}: Props) => {
   const [logo, setLogo] = useState(initialLogoUrl);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -22,7 +28,7 @@ export const LogoUpload = ({ logoUrl: initialLogoUrl, onUpload }: Props) => {
     const { files } = evt.target;
     const selectedFile = files as FileList;
 
-    if (!selectedFile[0]) return;
+    if (!selectedFile[0] || !teamId) return;
 
     const originalFilename = selectedFile[0]?.name ?? "";
     const extension = originalFilename.split(".").pop() || "";
@@ -30,7 +36,7 @@ export const LogoUpload = ({ logoUrl: initialLogoUrl, onUpload }: Props) => {
 
     const { url } = await uploadFile({
       bucket: "apps",
-      path: ["logos", filename],
+      path: buildAppAssetStoragePath(teamId, "logos", filename),
       file: selectedFile[0] as File,
     });
 

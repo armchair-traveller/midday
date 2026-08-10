@@ -1,5 +1,6 @@
 import { createClient } from "@midday/supabase/client";
 import { upload } from "@midday/supabase/storage";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useState } from "react";
 
@@ -26,15 +27,16 @@ export function useUpload() {
     setLoading(true);
 
     try {
+      const validatedPath = validateStoragePath(path);
       const url = await upload(supabase, {
-        path,
+        path: validatedPath,
         file,
         bucket,
       });
 
       return {
         url,
-        path,
+        path: validatedPath,
       };
     } finally {
       setLoading(false);

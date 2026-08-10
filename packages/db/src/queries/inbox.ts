@@ -965,7 +965,7 @@ export async function getInboxSearch(
                     eq(inbox.currency, transaction.currency || ""),
                     sql`ABS(ABS(COALESCE(${inbox.amount}, 0)) - ${unifiedTransactionAmount}) < GREATEST(1, ${unifiedTransactionAmount} * 0.25)`,
                   ),
-                  sql`(${transaction.merchantName || transaction.name} %> ${inbox.displayName})`,
+                  sql`(${transaction.merchantName || transaction.name} OPERATOR(extensions.%>) ${inbox.displayName})`,
                   and(
                     eq(inbox.baseCurrency, transaction.baseCurrency || ""),
                     sql`${inbox.baseCurrency} IS NOT NULL`,
@@ -975,7 +975,7 @@ export async function getInboxSearch(
               ),
             )
             .orderBy(
-              sql`word_similarity(${transaction.merchantName || transaction.name}, COALESCE(${inbox.displayName}, '')) DESC`,
+              sql`extensions.word_similarity(${transaction.merchantName || transaction.name}, COALESCE(${inbox.displayName}, '')) DESC`,
               sql`ABS(ABS(COALESCE(${inbox.amount}, 0)) - ${unifiedTransactionAmount}) / GREATEST(1.0, ${unifiedTransactionAmount})`,
               sql`ABS(${inbox.date} - ${sql.param(transaction.date)}::date)`,
             )

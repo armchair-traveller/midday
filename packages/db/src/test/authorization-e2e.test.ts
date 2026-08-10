@@ -162,9 +162,18 @@ describe.skipIf(SKIP)("PostgREST authorization database boundary", () => {
     await admin.query("DELETE FROM public.users WHERE id = ANY($1::uuid[])", [
       [OWNER_ID, MEMBER_ID, OUTSIDER_ID, SECOND_OWNER_ID, CASCADE_OWNER_ID],
     ]);
+    await admin.query("DELETE FROM auth.users WHERE id = ANY($1::uuid[])", [
+      [OWNER_ID, MEMBER_ID, OUTSIDER_ID, SECOND_OWNER_ID, CASCADE_OWNER_ID],
+    ]);
+    await admin.query(
+      `INSERT INTO auth.users (id)
+       SELECT unnest($1::uuid[])`,
+      [[OWNER_ID, MEMBER_ID, OUTSIDER_ID, SECOND_OWNER_ID, CASCADE_OWNER_ID]],
+    );
     await admin.query(
       `INSERT INTO public.users (id, email)
-       VALUES ($1, 'owner@example.com'), ($2, 'member@example.com'), ($3, 'outsider@example.com')`,
+       VALUES ($1, 'owner@example.com'), ($2, 'member@example.com'), ($3, 'outsider@example.com')
+       ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`,
       [OWNER_ID, MEMBER_ID, OUTSIDER_ID],
     );
     await admin.query(
@@ -218,6 +227,9 @@ describe.skipIf(SKIP)("PostgREST authorization database boundary", () => {
       [TEAM_ID, CASCADE_TEAM_ID],
     ]);
     await admin.query("DELETE FROM public.users WHERE id = ANY($1::uuid[])", [
+      [OWNER_ID, MEMBER_ID, OUTSIDER_ID, SECOND_OWNER_ID, CASCADE_OWNER_ID],
+    ]);
+    await admin.query("DELETE FROM auth.users WHERE id = ANY($1::uuid[])", [
       [OWNER_ID, MEMBER_ID, OUTSIDER_ID, SECOND_OWNER_ID, CASCADE_OWNER_ID],
     ]);
     await admin.end();
@@ -393,12 +405,30 @@ describe.skipIf(SKIP)("PostgREST authorization database boundary", () => {
         ],
       ],
     );
-    expect(exposedPrivateFunctions.rows).toEqual([
+    const storageAuthorization = await admin.query<{ installed: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM pg_catalog.pg_policies
+         WHERE schemaname = 'storage'
+           AND tablename = 'objects'
+           AND policyname LIKE 'midday app owners %'
+       ) AS installed`,
+    );
+    const expectedPrivateFunctions = [
       {
         roleName: "authenticated",
         functionName: "private.is_team_member(uuid)",
       },
-    ]);
+    ];
+
+    if (storageAuthorization.rows[0]?.installed) {
+      expectedPrivateFunctions.push({
+        roleName: "authenticated",
+        functionName: "private.is_team_owner(uuid)",
+      });
+    }
+
+    expect(exposedPrivateFunctions.rows).toEqual(expectedPrivateFunctions);
 
     const exposedPublicFunctions = await admin.query<{
       functionName: string;
@@ -735,7 +765,9 @@ describe.skipIf(SKIP)("PostgREST authorization database boundary", () => {
     await admin.query("BEGIN");
     try {
       await admin.query(
-        "INSERT INTO public.users (id, email) VALUES ($1, 'cascade-owner@example.com')",
+        `INSERT INTO public.users (id, email)
+         VALUES ($1, 'cascade-owner@example.com')
+         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`,
         [CASCADE_OWNER_ID],
       );
       await admin.query(
@@ -787,7 +819,8 @@ describe.skipIf(SKIP)("PostgREST authorization database boundary", () => {
   test("repeatable-read owner deletions cannot commit from stale snapshots", async () => {
     await admin.query(
       `INSERT INTO public.users (id, email)
-       VALUES ($1, 'second-owner@example.com')`,
+       VALUES ($1, 'second-owner@example.com')
+       ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`,
       [SECOND_OWNER_ID],
     );
     await admin.query(

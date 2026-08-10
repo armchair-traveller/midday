@@ -1080,7 +1080,7 @@ export async function getSimilarTransactions(
   // Path A: exact merchant_name match (handles "AMZN MKTP US" ↔ "Amazon.com" via enrichment)
   // Path B: trigram similarity on name/merchant fields
   const candidateConditions: SQL[] = [
-    sql`(${name} %> ${transactions.name} OR ${name} %> ${transactions.merchantName})`,
+    sql`(${name} OPERATOR(extensions.%>) ${transactions.name} OR ${name} OPERATOR(extensions.%>) ${transactions.merchantName})`,
   ];
 
   if (sourceMerchantName) {
@@ -1088,7 +1088,7 @@ export async function getSimilarTransactions(
       sql`LOWER(${transactions.merchantName}) = LOWER(${sourceMerchantName})`,
     );
     candidateConditions.push(
-      sql`(${sourceMerchantName} %> ${transactions.name} OR ${sourceMerchantName} %> ${transactions.merchantName})`,
+      sql`(${sourceMerchantName} OPERATOR(extensions.%>) ${transactions.name} OR ${sourceMerchantName} OPERATOR(extensions.%>) ${transactions.merchantName})`,
     );
   }
 
@@ -1127,8 +1127,8 @@ export async function getSimilarTransactions(
       .where(and(...(whereConditions.filter(Boolean) as SQL[])))
       .orderBy(
         sql`GREATEST(
-          word_similarity(${name}, ${transactions.merchantName}),
-          word_similarity(${name}, ${transactions.name})
+          extensions.word_similarity(${name}, ${transactions.merchantName}),
+          extensions.word_similarity(${name}, ${transactions.name})
         ) DESC`,
       )
       .limit(MAX_CANDIDATES);
@@ -1465,7 +1465,7 @@ export async function searchTransactionMatch(
                   eq(transactions.currency, item.currency ?? ""),
                   sql`ABS(ABS(${transactions.amount}) - ${inboxAmount}) < GREATEST(1, ${inboxAmount} * 0.25)`,
                 ),
-                sql`(${item.displayName ?? ""} %> ${transactions.name} OR ${item.displayName ?? ""} %> ${transactions.merchantName})`,
+                sql`(${item.displayName ?? ""} OPERATOR(extensions.%>) ${transactions.name} OR ${item.displayName ?? ""} OPERATOR(extensions.%>) ${transactions.merchantName})`,
                 and(
                   sql`${transactions.baseCurrency} IS NOT NULL`,
                   sql`${item.baseCurrency ?? ""} != ''`,
@@ -1476,7 +1476,7 @@ export async function searchTransactionMatch(
             ),
           )
           .orderBy(
-            sql`GREATEST(word_similarity(${item.displayName ?? ""}, ${transactions.name}), word_similarity(${item.displayName ?? ""}, ${transactions.merchantName})) DESC`,
+            sql`GREATEST(extensions.word_similarity(${item.displayName ?? ""}, ${transactions.name}), extensions.word_similarity(${item.displayName ?? ""}, ${transactions.merchantName})) DESC`,
             sql`ABS(ABS(${transactions.amount}) - ${inboxAmount}) / GREATEST(1.0, ${inboxAmount})`,
             sql`ABS(${transactions.date} - ${item.date}::date)`,
           )

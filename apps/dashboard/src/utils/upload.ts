@@ -1,4 +1,5 @@
 import { stripSpecialCharacters } from "@midday/utils";
+import { validateStoragePath } from "@midday/utils/storage-path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import * as tus from "tus-js-client";
 
@@ -8,6 +9,21 @@ type ResumableUploadParmas = {
   bucket: string;
   onProgress?: (bytesUploaded: number, bytesTotal: number) => void;
 };
+
+export function getResumableUploadEndpoint(supabaseUrl: string) {
+  const normalizedUrl = supabaseUrl.replace(/\/+$/, "");
+  return `${normalizedUrl}/storage/v1/upload/resumable`;
+}
+
+export function buildResumableObjectName(path: string[], filename: string) {
+  const expectedTeamId = path[0];
+
+  if (!expectedTeamId) {
+    throw new Error("Resumable upload path must start with a team");
+  }
+
+  return validateStoragePath([...path, filename], expectedTeamId).join("/");
+}
 
 export async function resumableUpload(
   client: SupabaseClient,
@@ -19,11 +35,13 @@ export async function resumableUpload(
 
   const filename = stripSpecialCharacters(file.name);
 
-  const fullPath = decodeURIComponent([...path, filename].join("/"));
+  const fullPath = buildResumableObjectName(path, filename);
 
   return new Promise((resolve, reject) => {
     const upload = new tus.Upload(file, {
-      endpoint: `https://${process.env.NEXT_PUBLIC_SUPABASE_ID}.supabase.co/storage/v1/upload/resumable`,
+      endpoint: getResumableUploadEndpoint(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      ),
       retryDelays: [0, 3000, 5000, 10000],
       headers: {
         authorization: `Bearer ${session?.access_token}`,

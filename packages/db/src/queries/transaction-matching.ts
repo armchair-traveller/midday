@@ -702,7 +702,7 @@ export async function findMatches(
               eq(transactions.currency, inboxItem.currency || ""),
               sql`ABS(ABS(${transactions.amount}) - ${inboxAmount}) < GREATEST(1, ${inboxAmount} * 0.25)`,
             ),
-            sql`(${inboxItem.displayName || ""} %> ${transactions.name} OR ${inboxItem.displayName || ""} %> ${transactions.merchantName})`,
+            sql`(${inboxItem.displayName || ""} OPERATOR(extensions.%>) ${transactions.name} OR ${inboxItem.displayName || ""} OPERATOR(extensions.%>) ${transactions.merchantName})`,
             and(
               eq(transactions.baseCurrency, inboxItem.baseCurrency || ""),
               sql`${transactions.baseCurrency} IS NOT NULL`,
@@ -718,7 +718,7 @@ export async function findMatches(
         ),
       )
       .orderBy(
-        sql`GREATEST(word_similarity(${inboxItem.displayName || ""}, ${transactions.name}), word_similarity(${inboxItem.displayName || ""}, ${transactions.merchantName})) DESC`,
+        sql`GREATEST(extensions.word_similarity(${inboxItem.displayName || ""}, ${transactions.name}), extensions.word_similarity(${inboxItem.displayName || ""}, ${transactions.merchantName})) DESC`,
         sql`ABS(ABS(${transactions.amount}) - ${inboxAmount}) / GREATEST(1.0, ${inboxAmount})`,
         sql`ABS(${transactions.date} - ${sql.param(inboxItem.date)}::date)`,
       )
@@ -920,7 +920,7 @@ export async function findInboxMatches(
               eq(inbox.currency, transactionItem.currency || ""),
               sql`ABS(ABS(COALESCE(${inbox.amount}, 0)) - ${transactionAmount}) < GREATEST(1, ${transactionAmount} * 0.25)`,
             ),
-            sql`(${transactionItem.merchantName || transactionItem.name} %> ${inbox.displayName})`,
+            sql`(${transactionItem.merchantName || transactionItem.name} OPERATOR(extensions.%>) ${inbox.displayName})`,
             and(
               eq(inbox.baseCurrency, transactionItem.baseCurrency || ""),
               sql`${inbox.baseCurrency} IS NOT NULL`,
@@ -936,7 +936,7 @@ export async function findInboxMatches(
         ),
       )
       .orderBy(
-        sql`word_similarity(${transactionItem.merchantName || transactionItem.name}, COALESCE(${inbox.displayName}, '')) DESC`,
+        sql`extensions.word_similarity(${transactionItem.merchantName || transactionItem.name}, COALESCE(${inbox.displayName}, '')) DESC`,
         sql`ABS(ABS(COALESCE(${inbox.amount}, 0)) - ${transactionAmount}) / GREATEST(1.0, ${transactionAmount})`,
         sql`ABS(${inbox.date} - ${sql.param(transactionItem.date)}::date)`,
       )

@@ -121,7 +121,7 @@ async function findSimilarCandidates(
 
   const merchantCond = sourceMerchantName
     ? `OR LOWER(t.merchant_name) = LOWER($${merchantParamIdx})
-       OR ($${merchantParamIdx} %> t.name OR $${merchantParamIdx} %> t.merchant_name)`
+       OR ($${merchantParamIdx} OPERATOR(extensions.%>) t.name OR $${merchantParamIdx} OPERATOR(extensions.%>) t.merchant_name)`
     : "";
   const excludeCond = sourceId ? `AND t.id != $${excludeParamIdx}` : "";
   const categoryCond = categorySlug
@@ -141,20 +141,20 @@ async function findSimilarCandidates(
       COALESCE(t.category_slug, '') as "categorySlug",
       COALESCE(t.frequency::text, '') as "frequency",
       GREATEST(
-        word_similarity($2, COALESCE(t.merchant_name, t.name)),
-        word_similarity($2, t.name)
+        extensions.word_similarity($2, COALESCE(t.merchant_name, t.name)),
+        extensions.word_similarity($2, t.name)
       ) as "trgmScore"
     FROM transactions t
     WHERE t.team_id = $1
       AND (
-        ($2 %> t.name OR $2 %> t.merchant_name)
+        ($2 OPERATOR(extensions.%>) t.name OR $2 OPERATOR(extensions.%>) t.merchant_name)
         ${merchantCond}
       )
       ${excludeCond}
       ${categoryCond}
     ORDER BY GREATEST(
-      word_similarity($2, COALESCE(t.merchant_name, t.name)),
-      word_similarity($2, t.name)
+      extensions.word_similarity($2, COALESCE(t.merchant_name, t.name)),
+      extensions.word_similarity($2, t.name)
     ) DESC
     LIMIT ${MAX_CANDIDATES}
   `;

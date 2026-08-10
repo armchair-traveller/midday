@@ -1,3 +1,4 @@
+import slugify from "@sindresorhus/slugify";
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { type Database, getPrimaryDb } from "../client";
 import { transactionCategories } from "../schema";
@@ -205,6 +206,7 @@ export const createTransactionCategory = async (
     .values({
       teamId,
       name,
+      slug: slugify(name),
       color,
       description,
       taxRate,

@@ -85,7 +85,7 @@ export async function getDocuments(db: Database, params: GetDocumentsParams) {
       sql`(
         ${documents.ftsEnglish} @@ to_tsquery('english', ${searchQuery}) OR
         ${documents.name} ILIKE ${`%${q}%`} OR
-        similarity(${documents.name}, ${q}) > 0.3
+        extensions.similarity(${documents.name}, ${q}) > 0.3
       )`,
     );
   }

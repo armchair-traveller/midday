@@ -40,7 +40,7 @@ export async function getInstitutions(
     conditions.push(
       sql`(
         ${institutions.name} ILIKE ${`%${q}%`}
-        OR word_similarity(${q}, ${institutions.name}) > 0.3
+        OR extensions.word_similarity(${q}, ${institutions.name}) > 0.3
       )`,
     );
   }
@@ -62,7 +62,7 @@ export async function getInstitutions(
     .orderBy(
       ...(hasSearch
         ? [
-            sql`word_similarity(${q}, ${institutions.name}) DESC`,
+            sql`extensions.word_similarity(${q}, ${institutions.name}) DESC`,
             sql`${institutions.popularity} DESC`,
           ]
         : [sql`${institutions.popularity} DESC`]),
