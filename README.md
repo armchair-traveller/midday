@@ -79,11 +79,13 @@ We are working on the documentation to get started with Midday for local develop
 
 ## License
 
-This project is licensed under the **[AGPL-3.0](https://opensource.org/licenses/AGPL-3.0)** for non-commercial use. 
+This fork is distributed under the **[GNU Affero General Public License
+v3.0](LICENSE)**. The AGPL applies to commercial and non-commercial use; its
+terms, including the corresponding-source requirements for modified software
+used over a network, still apply.
 
-### Commercial Use
+The upstream maintainers may separately offer alternative commercial licensing.
+Any such terms are separate from this fork's AGPL distribution; consult the
+[upstream project](https://github.com/midday-ai/midday) for current availability.
 
-For commercial use or deployments requiring a setup fee, please contact us
-for a commercial license at [engineer@midday.ai](mailto:engineer@midday.ai).
-
-By using this software, you agree to the terms of the license.
+See [FORK.md](FORK.md) for this fork's provenance and deployment status.

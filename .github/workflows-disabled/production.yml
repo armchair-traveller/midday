@@ -1,3 +1,4 @@
+# Archived upstream workflow; intentionally kept outside .github/workflows.
 name: Production
 
 permissions:
