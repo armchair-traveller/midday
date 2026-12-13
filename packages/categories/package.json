@@ -13,14 +13,14 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "typecheck": "tsc --noEmit",
+    "test": "bun test --exit src",
     "migrate": "tsx scripts/migrate.ts",
     "migrate:preview": "tsx scripts/migrate.ts --command preview",
     "migrate:run": "tsx scripts/migrate.ts --command migrate"
   },
   "dependencies": {
-    "@ai-sdk/google": "catalog:",
+    "@midday/ai": "workspace:*",
     "@midday/logger": "workspace:*",
-    "ai": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { generateObject } from "ai";
+import { generateStructuredObject, isAIConfigured } from "@midday/ai";
+import type { z } from "zod/v4";
 import { documentClassifierPrompt, imageClassifierPrompt } from "../prompt";
 import { documentClassifierSchema, imageClassifierSchema } from "../schema";
 import type {
@@ -7,16 +7,21 @@ import type {
   DocumentClassifierRequest,
 } from "../types";
 
-const GOOGLE_API_KEY = process.env.GOOGLE_GENERATIVE_AI_API_KEY!;
-
-const google = createGoogleGenerativeAI({
-  apiKey: GOOGLE_API_KEY,
-});
+export type DocumentClassificationResult = z.infer<
+  typeof documentClassifierSchema
+>;
+export type ImageClassificationResult = z.infer<typeof imageClassifierSchema>;
 
 export class DocumentClassifier {
-  async #processDocument({ content }: DocumentClassifierRequest) {
-    const result = await generateObject({
-      model: google("gemini-3-flash-preview"),
+  async #processDocument({
+    content,
+  }: DocumentClassifierRequest): Promise<DocumentClassificationResult | null> {
+    if (!isAIConfigured()) {
+      return null;
+    }
+
+    const { output } = await generateStructuredObject({
+      tier: "fast",
       schema: documentClassifierSchema,
       temperature: 0.1,
       messages: [
@@ -31,8 +36,7 @@ export class DocumentClassifier {
       ],
     });
 
-    // If title is null, retry with a more explicit prompt
-    if (!result.object.title) {
+    if (!output.title) {
       const retryPrompt = `${documentClassifierPrompt}
 
 CRITICAL: The previous attempt returned a null title, which is not acceptable. You MUST provide a title. Even if the document is unclear, construct a descriptive title from available information. Examples of acceptable titles even for unclear documents:
@@ -42,8 +46,8 @@ CRITICAL: The previous attempt returned a null title, which is not acceptable. Y
 - "Contract Document - [Date if available]"
 Never return null for the title field.`;
 
-      const retryResult = await generateObject({
-        model: google("gemini-3-flash-preview"),
+      const { output: retryOutput } = await generateStructuredObject({
+        tier: "fast",
         schema: documentClassifierSchema,
         temperature: 0.1,
         messages: [
@@ -58,17 +62,23 @@ Never return null for the title field.`;
         ],
       });
 
-      return retryResult.object;
+      return retryOutput;
     }
 
-    return result.object;
+    return output;
   }
 
-  async #processImage(request: DocumentClassifierImageRequest) {
-    const result = await generateObject({
-      model: google("gemini-3-flash-preview"),
+  async #processImage(
+    request: DocumentClassifierImageRequest,
+  ): Promise<ImageClassificationResult | null> {
+    if (!isAIConfigured()) {
+      return null;
+    }
+
+    const { output } = await generateStructuredObject({
+      tier: "fast",
       schema: imageClassifierSchema,
-      temperature: 0.1, // Lower temperature for more consistent, deterministic title extraction
+      temperature: 0.1,
       messages: [
         {
           role: "system",
@@ -86,8 +96,7 @@ Never return null for the title field.`;
       ],
     });
 
-    // If title is null, retry with a more explicit prompt
-    if (!result.object.title) {
+    if (!output.title) {
       const retryPrompt = `${imageClassifierPrompt}
 
 CRITICAL: The previous attempt returned a null title, which is not acceptable. You MUST provide a title. Even if the image is unclear, construct a descriptive title from visible information. Use OCR to extract text if needed. Examples of acceptable titles even for unclear images:
@@ -97,8 +106,8 @@ CRITICAL: The previous attempt returned a null title, which is not acceptable. Y
 - "Product Photo - [Product Name if visible]"
 Never return null for the title field.`;
 
-      const retryResult = await generateObject({
-        model: google("gemini-3-flash-preview"),
+      const { output: retryOutput } = await generateStructuredObject({
+        tier: "fast",
         schema: imageClassifierSchema,
         temperature: 0.1,
         messages: [
@@ -118,21 +127,21 @@ Never return null for the title field.`;
         ],
       });
 
-      return retryResult.object;
+      return retryOutput;
     }
 
-    return result.object;
+    return output;
   }
 
-  public async classifyDocument(request: DocumentClassifierRequest) {
-    const result = await this.#processDocument(request);
-
-    return result;
+  public async classifyDocument(
+    request: DocumentClassifierRequest,
+  ): Promise<DocumentClassificationResult | null> {
+    return this.#processDocument(request);
   }
 
-  public async classifyImage(request: DocumentClassifierImageRequest) {
-    const result = await this.#processImage(request);
-
-    return result;
+  public async classifyImage(
+    request: DocumentClassifierImageRequest,
+  ): Promise<ImageClassificationResult | null> {
+    return this.#processImage(request);
   }
 }
