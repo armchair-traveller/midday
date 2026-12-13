@@ -5,9 +5,10 @@ import { useToast } from "@midday/ui/use-toast";
 import type { Provider } from "@supabase/supabase-js";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import type { OAuthProvider } from "@/utils/auth-providers";
 import { getUrl } from "@/utils/environment";
 
-export type OAuthProvider = "google" | "apple" | "github" | "azure";
+export type { OAuthProvider };
 
 type ProviderConfig = {
   name: string;

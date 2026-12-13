@@ -15,14 +15,14 @@ import { Spinner } from "@midday/ui/spinner";
 import { SubmitButton } from "@midday/ui/submit-button";
 import { useSearchParams } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod/v3";
 import { requestOtpAction } from "@/actions/request-otp-action";
 import { verifyOtpAction } from "@/actions/verify-otp-action";
 
 const formSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email("Enter a valid email address"),
 });
 
 type Props = {
@@ -32,16 +32,27 @@ type Props = {
 export function OTPSignIn({ className }: Props) {
   const [isSent, setSent] = useState(false);
   const [email, setEmail] = useState<string>();
+  const [otpValue, setOtpValue] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const resendRequestedRef = useRef(false);
   const searchParams = useSearchParams();
 
   const requestOtp = useAction(requestOtpAction, {
     onSuccess: ({ data }) => {
+      const wasResend = resendRequestedRef.current;
+      resendRequestedRef.current = false;
+
       if (data?.ok) {
         setEmail(data.email);
+        setOtpValue("");
         setErrorMessage(null);
+        setStatusMessage(
+          wasResend ? "A new verification code has been sent." : null,
+        );
         setSent(true);
       } else {
+        setStatusMessage(null);
         setErrorMessage(
           data?.error ??
             "Access denied. This workspace is restricted to the configured owner.",
@@ -49,12 +60,16 @@ export function OTPSignIn({ className }: Props) {
       }
     },
     onError: () => {
+      resendRequestedRef.current = false;
+      setStatusMessage(null);
       setErrorMessage("Unable to send verification code. Please try again.");
     },
   });
 
   const verifyOtp = useAction(verifyOtpAction, {
     onError: ({ error }) => {
+      setOtpValue("");
+      setStatusMessage(null);
       setErrorMessage(
         error.serverError ?? "Invalid or expired verification code.",
       );
@@ -69,14 +84,34 @@ export function OTPSignIn({ className }: Props) {
   });
 
   function onSubmit({ email: submittedEmail }: z.infer<typeof formSchema>) {
+    resendRequestedRef.current = false;
     setErrorMessage(null);
+    setStatusMessage(null);
     requestOtp.execute({ email: submittedEmail });
   }
 
+  function handleResend() {
+    if (!email || requestOtp.isExecuting || verifyOtp.isExecuting) return;
+
+    resendRequestedRef.current = true;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    requestOtp.execute({ email });
+  }
+
+  function handleChangeEmail() {
+    resendRequestedRef.current = false;
+    setOtpValue("");
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setSent(false);
+  }
+
   function onComplete(token: string) {
-    if (!email) return;
+    if (!email || verifyOtp.isExecuting) return;
 
     setErrorMessage(null);
+    setStatusMessage(null);
     const returnTo = searchParams.get("return_to");
 
     verifyOtp.execute({
@@ -89,6 +124,11 @@ export function OTPSignIn({ className }: Props) {
   if (isSent) {
     return (
       <div className={cn("flex flex-col space-y-4 items-center", className)}>
+        <p className="text-sm text-[#878787] text-center">
+          Enter the 6-digit code sent to{" "}
+          <span className="text-foreground font-medium">{email}</span>
+        </p>
+
         <div className="h-[62px] w-full flex items-center justify-center">
           {verifyOtp.isExecuting ? (
             <div className="flex items-center justify-center h-full bg-background/95 border border-input w-full">
@@ -103,6 +143,8 @@ export function OTPSignIn({ className }: Props) {
             <InputOTP
               maxLength={6}
               autoFocus
+              value={otpValue}
+              onChange={setOtpValue}
               onComplete={onComplete}
               disabled={verifyOtp.isExecuting}
               render={({ slots }) => (
@@ -111,7 +153,7 @@ export function OTPSignIn({ className }: Props) {
                     <InputOTPSlot
                       key={index.toString()}
                       {...slot}
-                      className="w-[62px] h-[62px]"
+                      className="w-11 h-12 sm:w-[62px] sm:h-[62px]"
                     />
                   ))}
                 </InputOTPGroup>
@@ -121,23 +163,41 @@ export function OTPSignIn({ className }: Props) {
         </div>
 
         {errorMessage && (
-          <p className="text-xs text-destructive text-center">{errorMessage}</p>
+          <p role="alert" className="text-xs text-destructive text-center">
+            {errorMessage}
+          </p>
         )}
 
-        <div className="flex space-x-2">
-          <span className="text-sm text-[#878787]">
-            Didn&apos;t receive the email?
-          </span>
-          <button
-            onClick={() => {
-              setErrorMessage(null);
-              setSent(false);
-            }}
-            type="button"
-            className="text-sm text-primary underline font-medium"
-            disabled={verifyOtp.isExecuting}
+        {!errorMessage && statusMessage && (
+          <p
+            role="status"
+            className="text-xs text-muted-foreground text-center"
           >
-            Resend code
+            {statusMessage}
+          </p>
+        )}
+
+        <div className="flex flex-col items-center space-y-2">
+          <div className="flex space-x-2">
+            <span className="text-sm text-[#878787]">
+              Didn&apos;t receive the email?
+            </span>
+            <button
+              onClick={handleResend}
+              type="button"
+              className="text-sm text-primary underline font-medium disabled:opacity-50"
+              disabled={verifyOtp.isExecuting || requestOtp.isExecuting}
+            >
+              {requestOtp.isExecuting ? "Sending..." : "Resend code"}
+            </button>
+          </div>
+          <button
+            onClick={handleChangeEmail}
+            type="button"
+            className="text-xs text-[#878787] hover:text-foreground underline transition-colors disabled:opacity-50"
+            disabled={verifyOtp.isExecuting || requestOtp.isExecuting}
+          >
+            Use a different email
           </button>
         </div>
       </div>
@@ -155,11 +215,13 @@ export function OTPSignIn({ className }: Props) {
               <FormItem>
                 <FormControl>
                   <Input
-                    placeholder="Enter email address"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="Enter your email address"
                     {...field}
-                    autoCapitalize="false"
-                    autoCorrect="false"
-                    spellCheck="false"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                   />
                 </FormControl>
                 <FormMessage />
@@ -168,7 +230,9 @@ export function OTPSignIn({ className }: Props) {
           />
 
           {errorMessage && (
-            <p className="text-xs text-destructive">{errorMessage}</p>
+            <p role="alert" className="text-xs text-destructive">
+              {errorMessage}
+            </p>
           )}
 
           <SubmitButton
@@ -176,8 +240,12 @@ export function OTPSignIn({ className }: Props) {
             className="bg-primary px-6 py-4 text-secondary font-medium flex space-x-2 h-[40px] w-full"
             isSubmitting={requestOtp.isExecuting}
           >
-            Continue
+            Continue with email
           </SubmitButton>
+
+          <p className="text-xs text-[#878787] text-center">
+            We&apos;ll email you a 6-digit verification code.
+          </p>
         </div>
       </form>
     </Form>
