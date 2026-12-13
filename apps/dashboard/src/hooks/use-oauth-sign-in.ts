@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@midday/supabase/client";
+import { useToast } from "@midday/ui/use-toast";
 import type { Provider } from "@supabase/supabase-js";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -48,7 +49,7 @@ const OAUTH_PROVIDERS: Record<OAuthProvider, ProviderConfig> = {
 
 export function useOAuthSignIn(provider: OAuthProvider) {
   const [isLoading, setLoading] = useState(false);
-  const supabase = createClient();
+  const { toast } = useToast();
   const searchParams = useSearchParams();
   const returnTo = searchParams.get("return_to");
   const config = OAUTH_PROVIDERS[provider];
@@ -56,27 +57,56 @@ export function useOAuthSignIn(provider: OAuthProvider) {
   const handleSignIn = async () => {
     setLoading(true);
 
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : getUrl();
-    const redirectTo = new URL("/api/auth/callback", origin);
-    redirectTo.searchParams.append("provider", provider);
+    try {
+      const supabase = createClient();
+      const origin =
+        typeof window !== "undefined" ? window.location.origin : getUrl();
+      const redirectTo = new URL("/api/auth/callback", origin);
+      redirectTo.searchParams.append("provider", provider);
 
-    if (config.supportsReturnTo && returnTo) {
-      redirectTo.searchParams.append("return_to", returnTo);
-    }
+      if (config.supportsReturnTo && returnTo) {
+        redirectTo.searchParams.append("return_to", returnTo);
+      }
 
-    await supabase.auth.signInWithOAuth({
-      provider: provider as Provider,
-      options: {
-        redirectTo: redirectTo.toString(),
-        scopes: config.scopes,
-        queryParams: config.queryParams,
-      },
-    });
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: provider as Provider,
+        options: {
+          redirectTo: redirectTo.toString(),
+          scopes: config.scopes,
+          queryParams: config.queryParams,
+        },
+      });
 
-    setTimeout(() => {
+      if (error) {
+        toast({
+          variant: "error",
+          title: `Unable to sign in with ${config.name}`,
+          description:
+            error.message || "Please try again or use email sign-in.",
+        });
+        setLoading(false);
+        return;
+      }
+
+      setTimeout(() => {
+        setLoading(false);
+      }, 2000);
+    } catch (error) {
+      const isMissingConfig =
+        error instanceof Error &&
+        error.message.includes("URL and API key are required");
+
+      toast({
+        variant: "error",
+        title: isMissingConfig
+          ? "OAuth sign-in is not configured"
+          : `Unable to sign in with ${config.name}`,
+        description: isMissingConfig
+          ? "Supabase client credentials are missing for this build. Use email sign-in or verify your Supabase configuration."
+          : "An unexpected error occurred while starting sign-in. Please try again.",
+      });
       setLoading(false);
-    }, 2000);
+    }
   };
 
   return { handleSignIn, isLoading, config };

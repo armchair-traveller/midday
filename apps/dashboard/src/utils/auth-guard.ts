@@ -16,6 +16,26 @@ const PUBLIC_PREFIX_PATHS = [
   "/api/",
 ] as const;
 
+const STATIC_ASSET_EXACT_PATHS = [
+  "/_next/image",
+  "/favicon.ico",
+  "/appicon.png",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/manifest.json",
+] as const;
+
+const STATIC_ASSET_PREFIX_PATHS = [
+  "/assets/",
+  "/email/",
+  "/images/",
+  "/_next/static/",
+  "/_next/image/",
+] as const;
+
+const ROOT_STATIC_ASSET_PATTERN =
+  /^\/[^/]+\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|json|xml|txt)$/i;
+
 /**
  * Strips a leading supported locale segment (e.g. `/en/i/tok` -> `/i/tok`,
  * `/en` -> `/`) while leaving non-locale paths (e.g. `/i/tok`, `/login`) intact.
@@ -37,6 +57,28 @@ export function stripLocaleFromPathname(
 }
 
 /**
+ * Returns true if the pathname targets a static public asset (files under
+ * `public/assets`, `public/email`, `public/images`, root-level static files,
+ * or Next.js static bundles) that must be served directly without auth redirects.
+ */
+export function isStaticAssetPath(
+  pathname: string,
+  locales: readonly string[] = SUPPORTED_LOCALES,
+): boolean {
+  const stripped = stripLocaleFromPathname(pathname, locales);
+
+  if ((STATIC_ASSET_EXACT_PATHS as readonly string[]).includes(stripped)) {
+    return true;
+  }
+
+  if (STATIC_ASSET_PREFIX_PATHS.some((prefix) => stripped.startsWith(prefix))) {
+    return true;
+  }
+
+  return ROOT_STATIC_ASSET_PATTERN.test(stripped);
+}
+
+/**
  * Returns true if the pathname is intentionally public and should bypass
  * owner-only authentication enforcement.
  */
@@ -45,6 +87,10 @@ export function isPublicPath(
   locales: readonly string[] = SUPPORTED_LOCALES,
 ): boolean {
   const stripped = stripLocaleFromPathname(pathname, locales);
+
+  if (isStaticAssetPath(stripped, locales)) {
+    return true;
+  }
 
   if (stripped === "/api") {
     return true;

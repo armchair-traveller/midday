@@ -3,11 +3,11 @@ import { HtmlTemplate } from "@midday/invoice/templates/html";
 import { createClient } from "@midday/supabase/server";
 import { isAllowedOwnerEmail } from "@midday/utils/owner-auth";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { after } from "next/server";
 import type { SearchParams } from "nuqs";
 import { InvoiceViewWrapper } from "@/components/invoice-view-wrapper";
 import { getQueryClient, trpc } from "@/trpc/server";
+import InvoiceNotFound from "./not-found";
 
 async function getInvoiceByToken(token: string) {
   const queryClient = getQueryClient();
@@ -86,7 +86,7 @@ export default async function Page(props: Props) {
   const invoice = await getInvoiceByToken(params.token);
 
   if (!invoice) {
-    notFound();
+    return <InvoiceNotFound />;
   }
 
   let isOwnerAuthenticated = false;
@@ -127,7 +127,7 @@ export default async function Page(props: Props) {
 
   // Only allow the authenticated owner to preview draft invoices
   if (invoice.status === "draft" && !isOwnerAuthenticated) {
-    notFound();
+    return <InvoiceNotFound />;
   }
 
   const width = invoice.template.size === "letter" ? 750 : 595;
