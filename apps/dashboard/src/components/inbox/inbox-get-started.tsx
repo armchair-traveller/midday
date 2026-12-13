@@ -63,7 +63,7 @@ export function InboxGetStarted() {
               <h2 className="font-medium text-lg">
                 Upload receipts &amp; bills
               </h2>
-              <p className="pt-2 pb-4 text-sm text-[#878787]">
+              <p className="pt-2 pb-4 text-sm text-muted-foreground">
                 Drag and drop PDFs or images anywhere here, or select files from
                 your device to store and match them to your transactions.
               </p>

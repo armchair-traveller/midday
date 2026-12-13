@@ -9,15 +9,15 @@ export function SearchFooter() {
 
       <div className="ml-auto flex space-x-2">
         <div className="size-6 select-none items-center border bg-accent flex justify-center">
-          <Icons.ArrowUpward className="size-3 dark:text-[#666666] text-black" />
+          <Icons.ArrowUpward className="size-3 text-muted-foreground" />
         </div>
 
         <div className="size-6 select-none items-center border bg-accent flex justify-center">
-          <Icons.ArrowDownward className="size-3 dark:text-[#666666] text-black" />
+          <Icons.ArrowDownward className="size-3 text-muted-foreground" />
         </div>
 
         <div className="size-6 select-none items-center border bg-accent flex justify-center">
-          <Icons.SubdirectoryArrowLeft className="size-3 dark:text-[#666666] text-black" />
+          <Icons.SubdirectoryArrowLeft className="size-3 text-muted-foreground" />
         </div>
       </div>
     </div>

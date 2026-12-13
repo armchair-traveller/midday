@@ -93,7 +93,7 @@ export function SetNameStep({
           transition={{ duration: 0.4, delay: 0.25 }}
           className="text-sm text-muted-foreground leading-relaxed"
         >
-          Add your name and photo so your team can recognize you.
+          Enter your name for your personal workspace and invoices.
         </motion.p>
       </div>
 
@@ -117,7 +117,7 @@ export function SetNameStep({
                       autoFocus
                       placeholder="John Doe"
                       autoComplete="name"
-                      className="bg-secondary border-border text-foreground placeholder:text-muted-foreground"
+                      className="bg-secondary border-input text-foreground placeholder:text-muted-foreground"
                       {...field}
                     />
                   </FormControl>

@@ -220,6 +220,7 @@ export const createTeamSchema = z.object({
       "github",
       "other",
     ])
+    .optional()
     .openapi({
       description: "How the user heard about the product",
       example: "twitter",

@@ -85,7 +85,7 @@ const DescriptionCell = memo(
               </span>
 
               {status === "pending" && (
-                <div className="flex space-x-1 items-center border rounded-md text-[10px] py-1 px-2 h-[22px] text-[#878787]">
+                <div className="flex space-x-1 items-center border rounded-md text-[10px] py-1 px-2 h-[22px] text-muted-foreground">
                   <span>Pending</span>
                 </div>
               )}
@@ -533,7 +533,7 @@ export const columns: ColumnDef<
             <TooltipTrigger asChild>
               <div className="flex items-center space-x-2 cursor-help">
                 <Spinner size={14} className="stroke-primary" />
-                <span className="text-[#878787] text-sm">Analyzing</span>
+                <span className="text-muted-foreground text-sm">Analyzing</span>
               </div>
             </TooltipTrigger>
             <TooltipContent
@@ -690,7 +690,7 @@ export const columns: ColumnDef<
         return (
           <div className="flex items-center space-x-2">
             <Spinner size={14} className="stroke-primary" />
-            <span className="text-[#878787] text-sm">Exporting</span>
+            <span className="text-muted-foreground text-sm">Exporting</span>
           </div>
         );
       }

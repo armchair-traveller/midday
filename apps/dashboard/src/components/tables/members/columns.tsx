@@ -78,7 +78,7 @@ export const columns: ColumnDef<
               <span className="font-medium text-sm">
                 {row.original.user?.fullName}
               </span>
-              <span className="text-sm text-[#606060]">
+              <span className="text-sm text-muted-foreground">
                 {row.original.user?.email}
               </span>
             </div>
@@ -160,7 +160,7 @@ export const columns: ColumnDef<
                 </SelectContent>
               </Select>
             ) : (
-              <span className="text-sm text-[#606060]">
+              <span className="text-sm text-muted-foreground">
                 {t(`roles.${row.original.role || "member"}`)}
               </span>
             )}

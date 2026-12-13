@@ -23,7 +23,6 @@ import { CountrySelector } from "@/components/country-selector";
 import { SelectCompanyType } from "@/components/select-company-type";
 import { SelectCurrency } from "@/components/select-currency";
 import { SelectFiscalMonth } from "@/components/select-fiscal-month";
-import { SelectHeardAbout } from "@/components/select-heard-about";
 import { useZodForm } from "@/hooks/use-zod-form";
 import { useTRPC } from "@/trpc/client";
 
@@ -46,19 +45,6 @@ const formSchema = z.object({
       "exploring",
     ],
     { required_error: "Please select a company type." },
-  ),
-  heardAbout: z.enum(
-    [
-      "twitter",
-      "youtube",
-      "friend",
-      "google",
-      "blog",
-      "podcast",
-      "github",
-      "other",
-    ],
-    { required_error: "Please select an option." },
   ),
 });
 
@@ -96,7 +82,6 @@ export function CreateTeamStep({
           countryCode: form.getValues("countryCode"),
           currency: form.getValues("baseCurrency"),
           companyType: form.getValues("companyType"),
-          heardAbout: form.getValues("heardAbout"),
         });
         await queryClient.invalidateQueries();
         onComplete();
@@ -156,7 +141,6 @@ export function CreateTeamStep({
         countryCode: values.countryCode,
         fiscalYearStartMonth: values.fiscalYearStartMonth,
         companyType: values.companyType,
-        heardAbout: values.heardAbout,
         switchTeam: true,
       });
     } catch {
@@ -213,7 +197,7 @@ export function CreateTeamStep({
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck="false"
-                      className="bg-secondary border-border text-foreground placeholder:text-muted-foreground"
+                      className="bg-secondary border-input text-foreground placeholder:text-muted-foreground"
                       {...field}
                     />
                   </FormControl>
@@ -233,7 +217,7 @@ export function CreateTeamStep({
                   <FormControl className="w-full">
                     <CountrySelector
                       defaultValue={field.value ?? ""}
-                      className="bg-secondary border-border text-foreground"
+                      className="bg-secondary border-input text-foreground"
                       onSelect={(code) => {
                         field.onChange(code);
                         form.setValue("countryCode", code);
@@ -258,7 +242,7 @@ export function CreateTeamStep({
                       <FormControl>
                         <SelectCurrency
                           currencies={uniqueCurrencies}
-                          triggerClassName="bg-secondary border-border text-foreground"
+                          triggerClassName="bg-secondary border-input text-foreground"
                           {...field}
                         />
                       </FormControl>
@@ -277,7 +261,7 @@ export function CreateTeamStep({
                       </FormLabel>
                       <FormControl>
                         <SelectFiscalMonth
-                          triggerClassName="bg-secondary border-border text-foreground"
+                          triggerClassName="bg-secondary border-input text-foreground"
                           popoverProps={{
                             side: "bottom",
                             avoidCollisions: false,
@@ -297,7 +281,7 @@ export function CreateTeamStep({
               </FormDescription>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 border-t border-border pt-4">
+            <div className="border-t border-border pt-4">
               <FormField
                 control={form.control}
                 name="companyType"
@@ -310,27 +294,7 @@ export function CreateTeamStep({
                       <SelectCompanyType
                         value={field.value}
                         onChange={field.onChange}
-                        className="bg-secondary border-border text-foreground"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="heardAbout"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs text-primary font-normal">
-                      How did you hear about us?
-                    </FormLabel>
-                    <FormControl>
-                      <SelectHeardAbout
-                        value={field.value}
-                        onChange={field.onChange}
-                        className="bg-secondary border-border text-foreground"
+                        className="bg-secondary border-input text-foreground"
                       />
                     </FormControl>
                     <FormMessage />

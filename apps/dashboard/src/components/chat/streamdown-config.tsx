@@ -19,7 +19,7 @@ export const streamdownControls = {
 } as const;
 
 export const streamdownClassName = cn(
-  "font-sans text-sm text-[#666666] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 space-y-3",
+  "font-sans text-sm text-foreground/90 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 space-y-3",
   "[&_[data-streamdown=table-wrapper]]:rounded-none [&_[data-streamdown=table-wrapper]]:bg-transparent [&_[data-streamdown=table-wrapper]]:p-0 [&_[data-streamdown=table-wrapper]]:border-0 [&_[data-streamdown=table-wrapper]]:gap-1",
   "[&_[data-streamdown=table-wrapper]_>div:last-child]:rounded-none",
   "[&_[data-streamdown=table]]:text-sm",
@@ -36,7 +36,7 @@ export function makeStreamdownComponents(
         return (
           <button
             type="button"
-            className="text-left border-b border-dashed border-[#666666] hover:text-foreground transition-colors cursor-pointer"
+            className="text-left border-b border-dashed border-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             onClick={() => onEntityLink(href)}
           >
             {children}
@@ -46,21 +46,21 @@ export function makeStreamdownComponents(
       return (
         <Link
           href={href || "#"}
-          className="border-b border-dashed border-[#666666] hover:text-foreground transition-colors"
+          className="border-b border-dashed border-muted-foreground hover:text-foreground transition-colors"
         >
           {children}
         </Link>
       );
     },
     p: ({ children }) => (
-      <p className="text-sm leading-relaxed text-[#666666]">{children}</p>
+      <p className="text-sm leading-relaxed text-foreground/90">{children}</p>
     ),
     ul: ({ children }) => <ul className="space-y-1 pl-4">{children}</ul>,
     ol: ({ children }) => (
       <ol className="space-y-1 pl-4 list-decimal">{children}</ol>
     ),
     li: ({ children }) => (
-      <li className="text-sm leading-relaxed text-[#666666] list-disc marker:text-[#666666]">
+      <li className="text-sm leading-relaxed text-foreground/90 list-disc marker:text-muted-foreground">
         {children}
       </li>
     ),
@@ -96,12 +96,12 @@ export function makeStreamdownComponents(
       <tr className="border-b border-border">{children}</tr>
     ),
     th: ({ children }) => (
-      <th className="h-10 px-4 text-left align-middle text-[#666666] font-medium whitespace-nowrap">
+      <th className="h-10 px-4 text-left align-middle text-muted-foreground font-medium whitespace-nowrap">
         {children}
       </th>
     ),
     td: ({ children }) => (
-      <td className="px-4 py-2 align-middle whitespace-nowrap text-[#666666]">
+      <td className="px-4 py-2 align-middle whitespace-nowrap text-foreground/90">
         {children}
       </td>
     ),

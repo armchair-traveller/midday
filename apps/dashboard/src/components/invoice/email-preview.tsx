@@ -245,7 +245,9 @@ export function EmailPreview() {
                     onChange={handleSubjectChange}
                   />
                 </div>
-                <div className="text-xs text-[#878787]">to {customerName}</div>
+                <div className="text-xs text-muted-foreground">
+                  to {customerName}
+                </div>
               </div>
             </div>
           </div>
@@ -290,12 +292,12 @@ export function EmailPreview() {
               {(formattedDueDate || invoiceNumber) && (
                 <div className="text-center mt-2">
                   {formattedDueDate && (
-                    <p className="text-[14px] text-[#606060] dark:text-[#878787] m-0">
+                    <p className="text-[14px] text-muted-foreground m-0">
                       {dueDateLabel} {formattedDueDate}
                     </p>
                   )}
                   {invoiceNumber && (
-                    <p className="text-[13px] text-[#606060] dark:text-[#878787] m-0">
+                    <p className="text-[13px] text-muted-foreground m-0">
                       {invoiceNoLabel} #{invoiceNumber}
                     </p>
                   )}
@@ -319,7 +321,7 @@ export function EmailPreview() {
               <EditableMultilineText
                 value={displayBody}
                 onChange={handleBodyChange}
-                className="text-[13px] text-[#606060] dark:text-[#878787] leading-relaxed mt-4"
+                className="text-[13px] text-muted-foreground leading-relaxed mt-4"
               />
             </div>
           </div>
@@ -340,15 +342,15 @@ export function EmailPreview() {
               }}
               className="mx-6 mb-4 flex items-center gap-2 px-3 py-2 border border-border hover:bg-accent transition-colors cursor-pointer text-left w-auto"
             >
-              <Icons.Attachments className="size-4 text-[#878787]" />
-              <span className="text-xs text-[#606060] dark:text-[#878787]">
+              <Icons.Attachments className="size-4 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground">
                 {invoiceNumber ? `invoice-${invoiceNumber}.pdf` : "invoice.pdf"}
               </span>
             </button>
           )}
 
           {/* Description */}
-          <p className="text-[11px] text-[#878787] mx-6 mb-6 text-center">
+          <p className="text-[11px] text-muted-foreground mx-6 mb-6 text-center">
             This is the email your customer will receive. Labels, dates and
             currency are based on your invoice template. Click on any text to
             customize it.

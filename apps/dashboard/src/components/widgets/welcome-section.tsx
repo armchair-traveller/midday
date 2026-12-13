@@ -34,7 +34,7 @@ type Insight = {
 };
 
 const linkClass =
-  "border-b border-dashed border-[#878787]/30 hover:text-foreground transition-colors";
+  "border-b border-dashed border-muted-foreground/50 hover:text-foreground transition-colors";
 
 type SummaryData = {
   openInvoices: { count: number; totalAmount: number; currency: string };

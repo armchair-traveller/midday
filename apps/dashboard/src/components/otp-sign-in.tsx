@@ -7,6 +7,7 @@ import {
   FormControl,
   FormField,
   FormItem,
+  FormLabel,
   FormMessage,
 } from "@midday/ui/form";
 import { Input } from "@midday/ui/input";
@@ -124,7 +125,7 @@ export function OTPSignIn({ className }: Props) {
   if (isSent) {
     return (
       <div className={cn("flex flex-col space-y-4 items-center", className)}>
-        <p className="text-sm text-[#878787] text-center">
+        <p className="text-sm text-muted-foreground text-center">
           Enter the 6-digit code sent to{" "}
           <span className="text-foreground font-medium">{email}</span>
         </p>
@@ -179,7 +180,7 @@ export function OTPSignIn({ className }: Props) {
 
         <div className="flex flex-col items-center space-y-2">
           <div className="flex space-x-2">
-            <span className="text-sm text-[#878787]">
+            <span className="text-sm text-muted-foreground">
               Didn&apos;t receive the email?
             </span>
             <button
@@ -194,7 +195,7 @@ export function OTPSignIn({ className }: Props) {
           <button
             onClick={handleChangeEmail}
             type="button"
-            className="text-xs text-[#878787] hover:text-foreground underline transition-colors disabled:opacity-50"
+            className="text-xs text-muted-foreground hover:text-foreground underline transition-colors disabled:opacity-50"
             disabled={verifyOtp.isExecuting || requestOtp.isExecuting}
           >
             Use a different email
@@ -213,11 +214,15 @@ export function OTPSignIn({ className }: Props) {
             name="email"
             render={({ field }) => (
               <FormItem>
+                <FormLabel className="text-xs text-muted-foreground font-normal">
+                  Email
+                </FormLabel>
                 <FormControl>
                   <Input
                     type="email"
                     autoComplete="email"
                     placeholder="Enter your email address"
+                    className="h-10"
                     {...field}
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -237,13 +242,13 @@ export function OTPSignIn({ className }: Props) {
 
           <SubmitButton
             type="submit"
-            className="bg-primary px-6 py-4 text-secondary font-medium flex space-x-2 h-[40px] w-full"
+            className="bg-primary px-6 text-primary-foreground font-medium flex space-x-2 h-10 w-full"
             isSubmitting={requestOtp.isExecuting}
           >
             Continue with email
           </SubmitButton>
 
-          <p className="text-xs text-[#878787] text-center">
+          <p className="text-xs text-muted-foreground text-center">
             We&apos;ll email you a 6-digit verification code.
           </p>
         </div>

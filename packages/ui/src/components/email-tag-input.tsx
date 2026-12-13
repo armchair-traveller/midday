@@ -91,7 +91,7 @@ export function EmailTagInput({
   return (
     <div
       className={cn(
-        "flex min-h-9 w-full flex-wrap items-center gap-1.5 border bg-transparent px-3 py-1 text-sm transition-colors",
+        "flex min-h-9 w-full flex-wrap items-center gap-1.5 border border-input bg-transparent px-3 py-1 text-sm transition-colors focus-within:border-foreground/60 focus-within:ring-1 focus-within:ring-foreground/20",
         disabled && "cursor-not-allowed opacity-50",
         className,
       )}

@@ -152,7 +152,7 @@ const EnrichingCell = memo(() => (
       <TooltipTrigger asChild>
         <div className="flex items-center space-x-2 cursor-help">
           <Spinner size={14} className="stroke-primary" />
-          <span className="text-[#878787] text-sm">Enriching</span>
+          <span className="text-muted-foreground text-sm">Enriching</span>
         </div>
       </TooltipTrigger>
       <TooltipContent

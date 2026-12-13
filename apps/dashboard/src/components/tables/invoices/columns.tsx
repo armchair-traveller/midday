@@ -261,7 +261,7 @@ export const columns: ColumnDef<
             <TooltipProvider delayDuration={0}>
               <Tooltip>
                 <TooltipTrigger className="flex items-center space-x-2 shrink-0">
-                  <Icons.Visibility className="size-4 text-[#878787]" />
+                  <Icons.Visibility className="size-4 text-muted-foreground" />
                 </TooltipTrigger>
                 <TooltipContent
                   className="text-xs py-1 px-2"

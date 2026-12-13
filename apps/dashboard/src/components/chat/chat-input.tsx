@@ -108,7 +108,7 @@ function AttachmentPreview({
           >
             <Icons.Attachments
               size={13}
-              className="shrink-0 text-muted-foreground/40"
+              className="shrink-0 text-muted-foreground"
             />
             <span className="truncate">{file.name}</span>
             <Icons.Close
@@ -310,7 +310,7 @@ export function ChatInput({
               <button
                 key={action}
                 type="button"
-                className="w-full text-left px-2.5 py-2.5 text-xs text-[#666] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                className="w-full text-left px-2.5 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleSuggestionClick(action)}
               >
@@ -339,7 +339,7 @@ export function ChatInput({
           className="w-full text-sm leading-[22px] outline-hidden max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words"
         />
         {!value.trim() && (
-          <div className="absolute top-4 left-4 text-sm leading-[22px] text-[#878787]/60 pointer-events-none">
+          <div className="absolute top-4 left-4 text-sm leading-[22px] text-muted-foreground pointer-events-none">
             {placeholder}
           </div>
         )}
@@ -354,7 +354,7 @@ export function ChatInput({
           >
             <Icons.Add
               size={16}
-              className="text-[#878787]/60 hover:text-foreground transition-colors"
+              className="text-muted-foreground hover:text-foreground transition-colors"
             />
           </button>
 
@@ -372,7 +372,7 @@ export function ChatInput({
                 "transition-colors",
                 showSuggestions
                   ? "text-foreground"
-                  : "text-[#878787]/60 hover:text-foreground",
+                  : "text-muted-foreground hover:text-foreground",
               )}
             />
           </button>

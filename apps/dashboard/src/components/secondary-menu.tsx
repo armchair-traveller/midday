@@ -25,7 +25,7 @@ export function SecondaryMenu({ items }: Props) {
             href={item.path}
             prefetch
             className={cn(
-              "text-[#606060]",
+              "text-muted-foreground hover:text-primary transition-colors",
               pathname === item.path &&
                 "text-primary font-medium underline underline-offset-8",
             )}

@@ -138,7 +138,7 @@ const ChildItem = ({
           <span
             className={cn(
               "text-xs font-medium transition-colors duration-200",
-              "text-[#888] group-hover/child:text-primary",
+              "text-muted-foreground group-hover/child:text-primary",
               "whitespace-nowrap overflow-hidden",
               isActive && "text-primary",
             )}
@@ -184,7 +184,7 @@ const Item = ({
           {/* Background that expands */}
           <div
             className={cn(
-              "border border-transparent h-[40px] transition-all duration-200 ease-&lsqb;cubic-bezier(0.4,0,0.2,1)&rsqb; ml-[15px] mr-[15px]",
+              "border border-transparent h-[40px] transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] ml-[15px] mr-[15px]",
               isActive &&
                 "bg-[#f7f7f7] dark:bg-[#131313] border-[#e6e6e6] dark:border-[#1d1d1d]",
               isExpanded ? "w-[calc(100%-30px)]" : "w-[40px]",
@@ -192,8 +192,8 @@ const Item = ({
           />
 
           {/* Icon - always in same position from sidebar edge */}
-          <div className="absolute top-0 left-[15px] w-[40px] h-[40px] flex items-center justify-center dark:text-[#666666] text-black group-hover:text-primary! pointer-events-none">
-            <div className={cn(isActive && "dark:text-white!")}>
+          <div className="absolute top-0 left-[15px] w-[40px] h-[40px] flex items-center justify-center text-muted-foreground group-hover:text-primary! pointer-events-none">
+            <div className={cn(isActive && "text-primary!")}>
               <Icon />
             </div>
           </div>
@@ -202,7 +202,7 @@ const Item = ({
             <div className="absolute top-0 left-[55px] right-[4px] h-[40px] flex items-center pointer-events-none">
               <span
                 className={cn(
-                  "text-sm font-medium transition-opacity duration-200 ease-in-out text-[#666] group-hover:text-primary",
+                  "text-sm font-medium transition-opacity duration-200 ease-in-out text-muted-foreground group-hover:text-primary",
                   "whitespace-nowrap overflow-hidden",
                   hasChildren ? "pr-2" : "",
                   isActive && "text-primary",
@@ -216,8 +216,8 @@ const Item = ({
                   onClick={handleChevronClick}
                   className={cn(
                     "w-8 h-8 flex items-center justify-center transition-all duration-200 ml-auto mr-3",
-                    "text-[#888] hover:text-primary pointer-events-auto",
-                    isActive && "text-primary/60",
+                    "text-muted-foreground hover:text-primary pointer-events-auto",
+                    isActive && "text-primary",
                     shouldShowChildren && "rotate-180",
                   )}
                 >

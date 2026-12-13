@@ -74,10 +74,11 @@ export default async function Page({ searchParams }: Props) {
           <div className="relative py-3 xl:py-4 px-4 sm:px-4 md:px-4 lg:px-4 xl:px-6 2xl:px-8 flex items-center">
             <Link
               href="/"
+              aria-label="Midday home"
               className="flex items-center gap-2 hover:opacity-80 active:opacity-80 transition-opacity duration-200 pointer-events-auto"
             >
               <div className="w-6 h-6">
-                <Icons.LogoSmall className="w-full h-full text-foreground lg:text-white" />
+                <Icons.LogoSmall className="w-full h-full text-foreground dark:lg:text-white" />
               </div>
             </Link>
           </div>
@@ -96,7 +97,7 @@ export default async function Page({ searchParams }: Props) {
               <h1 className="text-lg lg:text-xl mb-4 font-serif">
                 Welcome back
               </h1>
-              <p className="font-sans text-sm text-[#878787]">
+              <p className="font-sans text-sm text-muted-foreground">
                 Sign in with your authorized owner account
               </p>
             </div>
@@ -131,7 +132,7 @@ export default async function Page({ searchParams }: Props) {
                     <div className="w-full border-t border-border" />
                   </div>
                   <div className="relative flex justify-center text-sm">
-                    <span className="px-2 bg-background font-sans text-[#878787]">
+                    <span className="px-2 bg-background font-sans text-muted-foreground">
                       or
                     </span>
                   </div>
