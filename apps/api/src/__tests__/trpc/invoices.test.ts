@@ -119,6 +119,65 @@ describe("tRPC: invoice.getById", () => {
   });
 });
 
+describe("tRPC: invoice.getInvoiceByToken (public)", () => {
+  beforeEach(() => {
+    mocks.getInvoiceById.mockReset();
+    mocks.verifyInvoiceToken.mockReset();
+    mocks.verifyInvoiceToken.mockImplementation(() => ({
+      id: INVOICE_ID,
+      teamId: "test-team-id",
+    }));
+  });
+
+  test("returns invoice for a valid token", async () => {
+    mocks.getInvoiceById.mockImplementation(() => createValidInvoiceResponse());
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.getInvoiceByToken({ token: "valid-token" });
+
+    expect(result).toBeDefined();
+    expect(mocks.getInvoiceById).toHaveBeenCalledWith(expect.anything(), {
+      id: INVOICE_ID,
+    });
+  });
+
+  test("throws NOT_FOUND (not 500) when token verification fails", async () => {
+    mocks.verifyInvoiceToken.mockImplementation(() =>
+      Promise.reject(new Error("Invalid Compact JWS")),
+    );
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.getInvoiceByToken({ token: "invalid-token" }),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(mocks.getInvoiceById).not.toHaveBeenCalled();
+  });
+
+  test("throws NOT_FOUND when token has malformed percent-encoding", async () => {
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.getInvoiceByToken({ token: "%E0%A4%A" }),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(mocks.getInvoiceById).not.toHaveBeenCalled();
+  });
+
+  test("throws NOT_FOUND when token payload lacks a valid string id", async () => {
+    mocks.verifyInvoiceToken.mockImplementation(() => ({ id: "   " }));
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.getInvoiceByToken({ token: "token-without-id" }),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(mocks.getInvoiceById).not.toHaveBeenCalled();
+  });
+});
+
 describe("tRPC: invoice.delete", () => {
   beforeEach(() => {
     mocks.deleteInvoice.mockReset();

@@ -61,32 +61,46 @@ type Props = {
   params: Promise<{ portalId: string }>;
 };
 
+async function getPortalData(portalId: string) {
+  const queryClient = getQueryClient();
+
+  try {
+    return await queryClient.fetchQuery(
+      trpc.customers.getByPortalId.queryOptions({
+        portalId,
+      }),
+    );
+  } catch {
+    return null;
+  }
+}
+
 export default async function Page(props: Props) {
   const params = await props.params;
   const queryClient = getQueryClient();
 
   // Prefetch customer and summary data
-  const portalData = await queryClient.fetchQuery(
-    trpc.customers.getByPortalId.queryOptions({
-      portalId: params.portalId,
-    }),
-  );
+  const portalData = await getPortalData(params.portalId);
 
   if (!portalData) {
     notFound();
   }
 
   // Prefetch invoices
-  await queryClient.fetchInfiniteQuery(
-    trpc.customers.getPortalInvoices.infiniteQueryOptions(
-      {
-        portalId: params.portalId,
-      },
-      {
-        getNextPageParam: ({ meta }) => meta?.cursor,
-      },
-    ),
-  );
+  try {
+    await queryClient.fetchInfiniteQuery(
+      trpc.customers.getPortalInvoices.infiniteQueryOptions(
+        {
+          portalId: params.portalId,
+        },
+        {
+          getNextPageParam: ({ meta }) => meta?.cursor,
+        },
+      ),
+    );
+  } catch {
+    notFound();
+  }
 
   return (
     <HydrateClient>

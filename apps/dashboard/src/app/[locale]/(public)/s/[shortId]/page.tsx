@@ -17,14 +17,22 @@ export const metadata: Metadata = {
   },
 };
 
+async function getShortLink(shortId: string) {
+  const queryClient = getQueryClient();
+
+  try {
+    return await queryClient.fetchQuery(
+      trpc.shortLinks.get.queryOptions({ shortId }),
+    );
+  } catch {
+    return null;
+  }
+}
+
 export default async function Page({ params }: Props) {
   const { shortId } = await params;
 
-  const queryClient = getQueryClient();
-
-  const shortLink = await queryClient.fetchQuery(
-    trpc.shortLinks.get.queryOptions({ shortId }),
-  );
+  const shortLink = await getShortLink(shortId);
 
   if (!shortLink?.url) {
     notFound();

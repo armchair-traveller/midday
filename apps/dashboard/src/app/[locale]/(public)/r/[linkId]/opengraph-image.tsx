@@ -15,14 +15,22 @@ type Props = {
   params: Promise<{ linkId: string }>;
 };
 
+async function getReportByLinkId(linkId: string) {
+  const queryClient = getQueryClient();
+
+  try {
+    return await queryClient.fetchQuery(
+      trpc.reports.getByLinkId.queryOptions({ linkId }),
+    );
+  } catch {
+    return null;
+  }
+}
+
 export default async function Image({ params }: Props) {
   const { linkId } = await params;
 
-  const queryClient = getQueryClient();
-
-  const report = await queryClient.fetchQuery(
-    trpc.reports.getByLinkId.queryOptions({ linkId }),
-  );
+  const report = await getReportByLinkId(linkId);
 
   if (!report) {
     notFound();

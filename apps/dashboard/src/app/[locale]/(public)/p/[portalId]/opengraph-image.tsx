@@ -9,15 +9,24 @@ type Props = {
   params: Promise<{ portalId: string }>;
 };
 
-export default async function Image({ params }: Props) {
-  const { portalId } = await params;
+async function getPortalData(portalId: string) {
   const queryClient = getQueryClient();
 
-  const data = await queryClient.fetchQuery(
-    trpc.customers.getByPortalId.queryOptions({
-      portalId,
-    }),
-  );
+  try {
+    return await queryClient.fetchQuery(
+      trpc.customers.getByPortalId.queryOptions({
+        portalId,
+      }),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export default async function Image({ params }: Props) {
+  const { portalId } = await params;
+
+  const data = await getPortalData(portalId);
 
   if (!data) {
     return new Response("Not found", { status: 404 });

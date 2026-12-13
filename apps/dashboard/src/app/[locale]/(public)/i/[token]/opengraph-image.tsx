@@ -10,15 +10,24 @@ type Props = {
   params: Promise<{ token: string }>;
 };
 
-export default async function Image({ params }: Props) {
-  const { token } = await params;
+async function getInvoiceByToken(token: string) {
   const queryClient = getQueryClient();
 
-  const invoice = await queryClient.fetchQuery(
-    trpc.invoice.getInvoiceByToken.queryOptions({
-      token,
-    }),
-  );
+  try {
+    return await queryClient.fetchQuery(
+      trpc.invoice.getInvoiceByToken.queryOptions({
+        token,
+      }),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export default async function Image({ params }: Props) {
+  const { token } = await params;
+
+  const invoice = await getInvoiceByToken(token);
 
   if (!invoice) {
     return new Response("Not found", { status: 404 });

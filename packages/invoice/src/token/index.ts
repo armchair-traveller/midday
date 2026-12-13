@@ -24,7 +24,14 @@ export function getInvoiceJwtSecret(
 
 export async function verify(token: string) {
   const secret = getInvoiceJwtSecret();
-  const { payload } = await jose.jwtVerify(token, secret);
+
+  if (typeof token !== "string" || token.trim().length === 0) {
+    throw new Error("Invalid invoice token.");
+  }
+
+  const { payload } = await jose.jwtVerify(token, secret, {
+    algorithms: ["HS256"],
+  });
 
   return payload;
 }

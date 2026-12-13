@@ -15,13 +15,22 @@ type Props = {
   params: Promise<{ linkId: string }>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { linkId } = await params;
+async function getReportByLinkId(linkId: string) {
   const queryClient = getQueryClient();
 
-  const report = await queryClient.fetchQuery(
-    trpc.reports.getByLinkId.queryOptions({ linkId }),
-  );
+  try {
+    return await queryClient.fetchQuery(
+      trpc.reports.getByLinkId.queryOptions({ linkId }),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { linkId } = await params;
+
+  const report = await getReportByLinkId(linkId);
 
   if (!report) {
     return {
@@ -57,11 +66,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Page({ params }: Props) {
   const { linkId } = await params;
 
-  const queryClient = getQueryClient();
-
-  const report = await queryClient.fetchQuery(
-    trpc.reports.getByLinkId.queryOptions({ linkId }),
-  );
+  const report = await getReportByLinkId(linkId);
 
   if (!report) {
     notFound();

@@ -88,10 +88,13 @@ export const invoiceRouter = createTRPCRouter({
       let id: string | undefined;
 
       try {
-        const payload = (await verify(decodeURIComponent(input.token))) as {
-          id?: string;
+        const decodedToken = decodeURIComponent(input.token);
+        const payload = (await verify(decodedToken)) as {
+          id?: unknown;
         };
-        id = payload.id;
+        if (typeof payload?.id === "string" && payload.id.trim().length > 0) {
+          id = payload.id;
+        }
       } catch {
         throw new TRPCError({ code: "NOT_FOUND" });
       }

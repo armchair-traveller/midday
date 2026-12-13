@@ -68,5 +68,14 @@ describe("invoice JWT token", () => {
       process.env.INVOICE_JWT_SECRET = "second-secret-invoice-jwt-key-987654";
       await expect(verify(token)).rejects.toThrow();
     });
+
+    it("rejects malformed or empty tokens cleanly", async () => {
+      process.env.INVOICE_JWT_SECRET = "super-secret-invoice-jwt-key-123456";
+
+      await expect(verify("")).rejects.toThrow();
+      await expect(verify("   ")).rejects.toThrow();
+      await expect(verify("invalid-token")).rejects.toThrow();
+      await expect(verify("not.a.valid-jwt")).rejects.toThrow();
+    });
   });
 });

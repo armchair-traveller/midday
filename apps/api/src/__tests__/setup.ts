@@ -74,6 +74,12 @@ export function asMock(fn: (...args: any[]) => any): MockFn {
 
 // Create reusable mock functions that tests can access
 export const mocks = {
+  // Invoice token verification
+  verifyInvoiceToken: mock(() => ({
+    id: "invoice-123",
+    teamId: "test-team-id",
+  })) as MockFn,
+
   // Transaction queries
   getTransactions: mock(() => ({
     data: [],
@@ -1243,7 +1249,7 @@ mock.module("@midday/invoice/utils", () => ({
 }));
 
 mock.module("@midday/invoice/token", () => ({
-  verify: mock(() => ({ id: "invoice-123", teamId: "test-team-id" })),
+  verify: (...args: unknown[]) => mocks.verifyInvoiceToken(...args),
   generateToken: mock(async (id: string) => `token-${id}`),
 }));
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { getAppUrl } from "@midday/utils/envs";
 import { createCallerFactory } from "../../trpc/init";
 import { shortLinksRouter } from "../../trpc/routers/short-links";
 import { createTestContext } from "../helpers/test-context";
@@ -61,7 +62,7 @@ describe("tRPC: shortLinks.createForUrl", () => {
       id: "sl-row",
       shortId: "sh1",
       url: "https://example.com",
-      shortUrl: `${process.env.MIDDAY_DASHBOARD_URL}/s/sh1`,
+      shortUrl: `${getAppUrl()}/s/sh1`,
     });
     expect(mocks.createShortLink).toHaveBeenCalledWith(
       expect.anything(),
@@ -116,6 +117,7 @@ describe("tRPC: shortLinks.createForDocument", () => {
     expect(result).toMatchObject({
       id: "sl-doc",
       shortId: "sh2",
+      shortUrl: `${getAppUrl()}/s/sh2`,
       originalUrl: "https://signed.example/file",
     });
     expect(mocks.getDocumentById).toHaveBeenCalledWith(

@@ -9,50 +9,28 @@ import type { SearchParams } from "nuqs";
 import { InvoiceViewWrapper } from "@/components/invoice-view-wrapper";
 import { getQueryClient, trpc } from "@/trpc/server";
 
+async function getInvoiceByToken(token: string) {
+  const queryClient = getQueryClient();
+
+  try {
+    return await queryClient.fetchQuery(
+      trpc.invoice.getInvoiceByToken.queryOptions({
+        token,
+      }),
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function generateMetadata(props: {
   params: Promise<{ token: string }>;
 }): Promise<Metadata> {
   const params = await props.params;
-  const queryClient = getQueryClient();
 
-  try {
-    const invoice = await queryClient.fetchQuery(
-      trpc.invoice.getInvoiceByToken.queryOptions({
-        token: params.token,
-      }),
-    );
+  const invoice = await getInvoiceByToken(params.token);
 
-    if (!invoice) {
-      return {
-        title: "Invoice Not Found",
-        robots: {
-          index: false,
-          follow: false,
-        },
-      };
-    }
-
-    const title = `Invoice ${invoice.invoiceNumber} | ${invoice.team?.name}`;
-    const description = `Invoice for ${invoice.customerName || invoice.customer?.name || "Customer"}`;
-
-    return {
-      title,
-      description,
-      openGraph: {
-        title,
-        description,
-      },
-      twitter: {
-        card: "summary",
-        title,
-        description,
-      },
-      robots: {
-        index: false,
-        follow: false,
-      },
-    };
-  } catch (_error) {
+  if (!invoice) {
     return {
       title: "Invoice Not Found",
       robots: {
@@ -61,6 +39,27 @@ export async function generateMetadata(props: {
       },
     };
   }
+
+  const title = `Invoice ${invoice.invoiceNumber} | ${invoice.team?.name}`;
+  const description = `Invoice for ${invoice.customerName || invoice.customer?.name || "Customer"}`;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+    },
+    twitter: {
+      card: "summary",
+      title,
+      description,
+    },
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
 }
 
 type Props = {
@@ -81,43 +80,45 @@ async function updateInvoiceViewedAt(id: string) {
 
 export default async function Page(props: Props) {
   const params = await props.params;
-  const supabase = await createClient();
   const searchParams = await props.searchParams;
   const viewerParam = searchParams?.viewer as string | undefined;
-  const viewer = viewerParam ? decodeURIComponent(viewerParam) : undefined;
 
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser();
-  const isOwnerAuthenticated = Boolean(
-    authUser && isAllowedOwnerEmail(authUser.email),
-  );
-
-  const queryClient = getQueryClient();
-
-  const invoice = await queryClient.fetchQuery(
-    trpc.invoice.getInvoiceByToken.queryOptions({
-      token: params.token,
-    }),
-  );
+  const invoice = await getInvoiceByToken(params.token);
 
   if (!invoice) {
     notFound();
   }
 
-  if (viewer && viewer.trim().length > 0 && invoice.id) {
-    try {
-      const decryptedEmail = decrypt(viewer);
+  let isOwnerAuthenticated = false;
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user: authUser },
+    } = await supabase.auth.getUser();
+    isOwnerAuthenticated = Boolean(
+      authUser && isAllowedOwnerEmail(authUser.email),
+    );
+  } catch {
+    isOwnerAuthenticated = false;
+  }
 
-      if (decryptedEmail === invoice?.customer?.email) {
-        const invoiceId = invoice.id;
-        after(async () => {
-          try {
-            await updateInvoiceViewedAt(invoiceId);
-          } catch {
-            // Non-blocking best-effort view timestamp update
-          }
-        });
+  if (viewerParam && invoice.id) {
+    try {
+      const viewer = decodeURIComponent(viewerParam);
+
+      if (viewer.trim().length > 0) {
+        const decryptedEmail = decrypt(viewer);
+
+        if (decryptedEmail === invoice?.customer?.email) {
+          const invoiceId = invoice.id;
+          after(async () => {
+            try {
+              await updateInvoiceViewedAt(invoiceId);
+            } catch {
+              // Non-blocking best-effort view timestamp update
+            }
+          });
+        }
       }
     } catch (_error) {
       // Silently ignore invalid/malformed viewer query tokens
