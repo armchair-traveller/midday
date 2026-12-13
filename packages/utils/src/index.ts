@@ -17,6 +17,11 @@ export {
   ensureFileExtension,
   getExtensionFromMimeType,
 } from "./mime-to-extension";
+export {
+  getAllowedOwnerEmails,
+  isAllowedOwnerEmail,
+  isOwnerAllowlistConfigured,
+} from "./owner-auth";
 export { sanitizeRedirectPath } from "./sanitize-redirect";
 export {
   getDefaultTaxType,

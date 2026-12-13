@@ -1,64 +1,42 @@
-export function getAppUrl() {
-  // Allow explicit override via DASHBOARD_URL env var
-  if (process.env.DASHBOARD_URL) {
-    return process.env.DASHBOARD_URL;
-  }
+export type EnvLike = Record<string, string | undefined>;
 
-  // When running in Railway, use RAILWAY_ENVIRONMENT as the source of truth
-  // (NODE_ENV is always "production" in Docker builds, even for staging)
-  if (process.env.RAILWAY_ENVIRONMENT) {
-    if (process.env.RAILWAY_ENVIRONMENT === "production") {
-      return "https://app.midday.ai";
-    }
+const DEFAULT_LOCAL_URL = "http://localhost:3000";
 
-    // Non-production Railway environment (staging, etc.)
-    if (process.env.RAILWAY_PUBLIC_DOMAIN) {
-      return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
-    }
-  }
+function normalizeOrigin(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  const withProtocol =
+    trimmed.startsWith("http://") || trimmed.startsWith("https://")
+      ? trimmed
+      : `https://${trimmed}`;
 
-  // Non-Railway production (e.g. other hosting platforms)
-  if (process.env.NODE_ENV === "production") {
-    return "https://app.midday.ai";
-  }
-
-  return "http://localhost:3001";
+  return withProtocol.replace(/\/+$/, "");
 }
 
-export function getEmailUrl() {
-  if (process.env.NODE_ENV === "development") {
-    return "http://localhost:3000";
+/**
+ * Resolves the canonical application origin.
+ * Precedence: NEXT_PUBLIC_URL -> VERCEL_PROJECT_PRODUCTION_URL -> VERCEL_URL -> http://localhost:3000
+ */
+export function getAppUrl(env: EnvLike = process.env): string {
+  const candidate =
+    env.NEXT_PUBLIC_URL?.trim() ||
+    env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    env.VERCEL_URL?.trim();
+
+  if (candidate) {
+    return normalizeOrigin(candidate);
   }
 
-  return "https://midday.ai";
+  return DEFAULT_LOCAL_URL;
 }
 
-export function getCdnUrl() {
-  return "https://cdn.midday.ai";
+export function getEmailUrl(env: EnvLike = process.env): string {
+  return getAppUrl(env);
 }
 
-export function getApiUrl() {
-  // Allow explicit override via API_URL env var
-  if (process.env.API_URL) {
-    return process.env.API_URL;
-  }
+export function getCdnUrl(env: EnvLike = process.env): string {
+  return getAppUrl(env);
+}
 
-  // When running in Railway, use RAILWAY_ENVIRONMENT as the source of truth
-  // (NODE_ENV is always "production" in Docker builds, even for staging)
-  if (process.env.RAILWAY_ENVIRONMENT) {
-    if (process.env.RAILWAY_ENVIRONMENT === "production") {
-      return "https://api.midday.ai";
-    }
-
-    // Non-production Railway environment (staging, etc.)
-    // Fall through to localhost — override with API_URL env var in staging
-    return "http://localhost:3002";
-  }
-
-  // Non-Railway production (e.g. other hosting platforms)
-  if (process.env.NODE_ENV === "production") {
-    return "https://api.midday.ai";
-  }
-
-  return "http://localhost:3002";
+export function getApiUrl(env: EnvLike = process.env): string {
+  return `${getAppUrl(env)}/api`;
 }

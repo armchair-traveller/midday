@@ -1,31 +1,17 @@
-import {
-  OpenPanelComponent,
-  type TrackProperties,
-  useOpenPanel,
-} from "@openpanel/nextjs";
+export type TrackProperties = Record<string, unknown>;
 
-const isProd = process.env.NODE_ENV === "production";
+export function Provider(): null {
+  return null;
+}
 
-const Provider = () => (
-  <OpenPanelComponent
-    clientId={process.env.NEXT_PUBLIC_OPENPANEL_CLIENT_ID!}
-    trackAttributes={true}
-    trackScreenViews={isProd}
-    trackOutgoingLinks={isProd}
-  />
-);
+export function track(_options: { event: string } & TrackProperties): void {
+  // Telemetry intentionally disabled in personal deployment.
+}
 
-const track = (options: { event: string } & TrackProperties) => {
-  const { track: openTrack } = useOpenPanel();
-
-  if (!isProd) {
-    console.log("Track", options);
-    return;
-  }
-
-  const { event, ...rest } = options;
-
-  openTrack(event, rest);
-};
-
-export { Provider, track };
+export function useOpenPanel() {
+  return {
+    track: (_event: string, _properties?: TrackProperties): void => {
+      // Telemetry intentionally disabled in personal deployment.
+    },
+  };
+}
