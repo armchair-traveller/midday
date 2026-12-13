@@ -1,5 +1,5 @@
 import { deleteApiKeySchema, upsertApiKeySchema } from "@api/schemas/api-keys";
-import { resend } from "@api/services/resend";
+import { getResendClient } from "@api/services/resend";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
 import { apiKeyCache } from "@midday/cache/api-key-cache";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@midday/db/queries";
 import { ApiKeyCreatedEmail } from "@midday/email/emails/api-key-created";
 import { logger } from "@midday/logger";
+import { formatFromAddress } from "@midday/notifications";
 
 export const apiKeysRouter = createTRPCRouter({
   get: protectedProcedure.query(async ({ ctx: { db, teamId } }) => {
@@ -29,25 +30,27 @@ export const apiKeysRouter = createTRPCRouter({
         await apiKeyCache.delete(keyHash);
       }
 
-      if (data) {
-        try {
-          // We don't need to await this, it will be sent in the background
-          resend.emails.send({
-            from: "Middaybot <middaybot@midday.ai>",
-            to: session.user.email!,
-            subject: "New API Key Created",
-            react: ApiKeyCreatedEmail({
-              fullName: session.user.full_name!,
-              keyName: input.name,
-              createdAt: data.createdAt,
-              email: session.user.email!,
-              ip: geo.ip!,
-            }),
-          });
-        } catch (error) {
-          logger.error("Failed to send API key created email", {
-            error: error instanceof Error ? error.message : "Unknown error",
-          });
+      if (data && session.user.email) {
+        const resendClient = getResendClient();
+        if (resendClient && process.env.RESEND_FROM_EMAIL?.trim()) {
+          try {
+            await resendClient.emails.send({
+              from: formatFromAddress("Midday"),
+              to: session.user.email,
+              subject: "New API Key Created",
+              react: ApiKeyCreatedEmail({
+                fullName: session.user.full_name ?? session.user.email,
+                keyName: input.name,
+                createdAt: data.createdAt,
+                email: session.user.email,
+                ip: geo.ip ?? "unknown",
+              }),
+            });
+          } catch (error) {
+            logger.error("Failed to send API key created email", {
+              error: error instanceof Error ? error.message : "Unknown error",
+            });
+          }
         }
       }
 

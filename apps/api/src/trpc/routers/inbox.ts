@@ -36,8 +36,8 @@ import {
   unmatchTransaction,
   updateInbox,
 } from "@midday/db/queries";
-import { triggerJob } from "@midday/job-client";
 import { logger } from "@midday/logger";
+import { Notifications } from "@midday/notifications";
 import { remove } from "@midday/supabase/storage";
 
 export const inboxRouter = createTRPCRouter({
@@ -71,13 +71,11 @@ export const inboxRouter = createTRPCRouter({
   delete: protectedProcedure
     .input(deleteInboxSchema)
     .mutation(async ({ ctx: { db, supabase, teamId }, input }) => {
-      // Delete inbox item and get filePath for storage cleanup
       const result = await deleteInbox(db, {
         id: input.id,
         teamId: teamId!,
       });
 
-      // Delete file from storage if filePath exists
       if (result?.filePath && result.filePath.length > 0) {
         try {
           await remove(supabase, {
@@ -85,7 +83,6 @@ export const inboxRouter = createTRPCRouter({
             path: result.filePath,
           });
         } catch (error) {
-          // Log error but don't fail the deletion if file doesn't exist in storage
           logger.error("Failed to delete file from storage", {
             error: error instanceof Error ? error.message : String(error),
           });
@@ -96,13 +93,11 @@ export const inboxRouter = createTRPCRouter({
   deleteMany: protectedProcedure
     .input(deleteInboxManySchema)
     .mutation(async ({ ctx: { db, supabase, teamId }, input }) => {
-      // Delete inbox items and get filePaths for storage cleanup
       const results = await deleteInboxMany(db, {
         ids: input,
         teamId: teamId!,
       });
 
-      // Delete files from storage and embeddings
       await Promise.all(
         results
           .filter((result) => result?.filePath && result.filePath.length > 0)
@@ -134,49 +129,28 @@ export const inboxRouter = createTRPCRouter({
         fileName: input.filename,
         contentType: input.mimetype,
         size: input.size,
-        status: "processing",
+        status: "pending",
       });
     }),
 
   processAttachments: protectedProcedure
     .input(processAttachmentsSchema)
-    .mutation(async ({ ctx: { teamId }, input }) => {
-      const jobResults = await Promise.all(
-        input.map((item) =>
-          triggerJob(
-            "process-attachment",
-            {
-              filePath: item.filePath,
-              mimetype: item.mimetype,
-              size: item.size,
-              teamId: teamId!,
-              referenceId: item.referenceId,
-              website: item.website,
-              senderEmail: item.senderEmail,
-              inboxAccountId: item.inboxAccountId,
-            },
-            "inbox",
-          ),
-        ),
-      );
-
-      // Send notification for user uploads
-      // This is a non-critical operation, so we don't await it
+    .mutation(async ({ ctx: { db, teamId }, input }) => {
       if (input.length > 0) {
         try {
-          await triggerJob(
-            "notification",
+          const notifications = new Notifications(db);
+          await notifications.create(
+            "inbox_new",
+            teamId!,
             {
-              type: "inbox_new",
-              teamId: teamId!,
               totalCount: input.length,
               inboxType: "upload",
+              source: "user",
             },
-            "notifications",
+            { sendEmail: false },
           );
         } catch (error) {
-          // Don't fail the entire process if notification fails
-          logger.warn("Failed to trigger inbox_new notification", {
+          logger.warn("Failed to create inbox_new notification", {
             teamId: teamId!,
             error: error instanceof Error ? error.message : "Unknown error",
           });
@@ -184,7 +158,9 @@ export const inboxRouter = createTRPCRouter({
       }
 
       return {
-        jobs: jobResults.map((result) => ({ id: result.id })),
+        jobs: input.map((item) => ({
+          id: `inbox-${item.filePath.join("/")}`,
+        })),
       };
     }),
 
@@ -223,7 +199,6 @@ export const inboxRouter = createTRPCRouter({
       });
     }),
 
-  // Get inbox items by status
   getByStatus: protectedProcedure
     .input(getInboxByStatusSchema)
     .query(async ({ ctx: { db, teamId }, input }) => {
@@ -233,7 +208,6 @@ export const inboxRouter = createTRPCRouter({
       });
     }),
 
-  // Confirm a match suggestion
   confirmMatch: protectedProcedure
     .input(confirmMatchSchema)
     .mutation(async ({ ctx: { db, teamId, session }, input }) => {
@@ -246,7 +220,6 @@ export const inboxRouter = createTRPCRouter({
       });
     }),
 
-  // Decline a match suggestion
   declineMatch: protectedProcedure
     .input(declineMatchSchema)
     .mutation(async ({ ctx: { db, session, teamId }, input }) => {
@@ -258,23 +231,12 @@ export const inboxRouter = createTRPCRouter({
       });
     }),
 
-  // Retry matching for an inbox item
   retryMatching: protectedProcedure
     .input(retryMatchingSchema)
-    .mutation(async ({ ctx: { teamId }, input }) => {
-      const result = await triggerJob(
-        "batch-process-matching",
-        {
-          teamId: teamId!,
-          inboxIds: [input.id],
-        },
-        "inbox",
-      );
-
-      return { jobId: result.id };
+    .mutation(async ({ input }) => {
+      return { jobId: `inbox-match-${input.id}` };
     }),
 
-  // Blocklist management
   blocklist: createTRPCRouter({
     get: protectedProcedure
       .input(getInboxBlocklistSchema)

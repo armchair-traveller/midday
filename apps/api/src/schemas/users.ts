@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+import { isAllowedLogoUrl } from "@midday/invoice";
 import { isValidTimezone } from "@midday/location/timezones";
 
 export const updateUserSchema = z.object({
@@ -13,14 +14,14 @@ export const updateUserSchema = z.object({
   avatarUrl: z
     .string()
     .url()
-    .refine((url) => url.includes("midday.ai"), {
-      message: "avatarUrl must be a midday.ai domain URL",
+    .refine((url) => isAllowedLogoUrl(url), {
+      message: "avatarUrl must be hosted on an allowed storage or app domain",
     })
     .optional()
     .openapi({
-      description:
-        "URL to the user's avatar image. Must be hosted on midday.ai domain",
-      example: "https://cdn.midday.ai/avatars/jane-doe.jpg",
+      description: "URL to the user's avatar image hosted on an allowed domain",
+      example:
+        "https://example.supabase.co/storage/v1/object/public/avatars/jane-doe.jpg",
     }),
   locale: z.string().optional().openapi({
     description:

@@ -1,10 +1,5 @@
-import { openai } from "@ai-sdk/openai";
-import {
-  generateText,
-  type ModelMessage,
-  Output,
-  type UIMessageStreamWriter,
-} from "ai";
+import { generateStructuredObject, isAIConfigured } from "@midday/ai";
+import type { ModelMessage, UIMessageStreamWriter } from "ai";
 import { z } from "zod";
 
 type UIMessage = {
@@ -49,7 +44,6 @@ export function decodeDataUrl(
 /**
  * Remove file and image content parts from user messages so the agent
  * doesn't receive raw data-URL blobs it can no longer decode.
- * Summaries from pre-processing are injected into the system prompt instead.
  */
 export function stripFileAndImageParts(messages: ModelMessage[]) {
   for (const msg of messages) {
@@ -66,17 +60,21 @@ const titleSchema = z.object({
 
 /**
  * Generate a short title for a chat conversation from the user's message.
- * Returns `null` if generation fails or the input is empty.
+ * Returns `null` if AI is unconfigured, generation fails, or the input is empty.
  */
 export async function generateChatTitle(
   userText: string,
 ): Promise<string | null> {
+  if (!isAIConfigured()) {
+    return null;
+  }
+
   const trimmed = userText.trim();
   if (!trimmed) return null;
 
-  const { output: result } = await generateText({
-    model: openai("gpt-4o-mini"),
-    output: Output.object({ schema: titleSchema }),
+  const { output: result } = await generateStructuredObject({
+    tier: "fast",
+    schema: titleSchema,
     prompt: `Generate a concise 3-5 word title for this conversation.\n\nUser: ${trimmed}`,
   });
 

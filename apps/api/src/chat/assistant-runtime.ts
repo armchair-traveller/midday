@@ -1,14 +1,10 @@
-import { openai } from "@ai-sdk/openai";
 import {
   buildPrepareStep,
-  createExecutionClient,
+  type ChatToolContext,
+  createChatTools,
   ensureToolIndex,
-  getSearchTool,
-  getToolDefinitions,
 } from "@api/chat/tools";
-import { getComposioTools } from "@api/composio/client";
-import type { McpContext } from "@api/mcp/types";
-import { logger } from "@midday/logger";
+import { getLanguageModel, getWebSearchTool } from "@midday/ai";
 import {
   type ModelMessage,
   smoothStream,
@@ -17,68 +13,40 @@ import {
 } from "ai";
 
 export async function streamMiddayAssistant(params: {
-  mcpCtx: McpContext;
+  chatCtx: ChatToolContext;
   systemPrompt: string;
   modelMessages: Array<ModelMessage>;
 }) {
-  const { mcpCtx, systemPrompt, modelMessages } = params;
+  const { chatCtx, systemPrompt, modelMessages } = params;
 
-  await ensureToolIndex(mcpCtx);
+  const domainTools = createChatTools(chatCtx);
+  const toolIndex = await ensureToolIndex(domainTools);
+  const webSearchTools = getWebSearchTool({
+    country: chatCtx.countryCode ?? undefined,
+    timezone: chatCtx.timezone ?? undefined,
+  });
 
-  const [resolvedClient, composioMetaTools] = await Promise.all([
-    createExecutionClient(mcpCtx),
-    getComposioTools(mcpCtx.userId),
-  ]);
+  const webSearchToolNames = Object.keys(webSearchTools);
 
-  let closed = false;
-  const closeClient = async () => {
-    if (closed) return;
-    closed = true;
-    await resolvedClient.close().catch(() => {});
+  const allTools = {
+    ...domainTools,
+    search_tools: toolIndex.searchTool(),
+    ...webSearchTools,
   };
 
-  try {
-    const mcpTools = resolvedClient.toolsFromDefinitions(getToolDefinitions());
-    const composioToolNames = Object.keys(composioMetaTools);
+  const agent = new ToolLoopAgent({
+    model: getLanguageModel("default"),
+    instructions: systemPrompt,
+    tools: allTools,
+    prepareStep: buildPrepareStep(toolIndex, {
+      maxTools: 12,
+      alwaysActive: ["search_tools", ...webSearchToolNames],
+    }),
+    stopWhen: stepCountIs(10),
+  });
 
-    if (composioToolNames.length > 0) {
-      logger.info("[chat] Composio tools available:", {
-        tools: composioToolNames,
-      });
-    }
-
-    const agent = new ToolLoopAgent({
-      model: openai("gpt-4.1-mini"),
-      instructions: systemPrompt,
-      tools: {
-        ...mcpTools,
-        ...composioMetaTools,
-        search_tools: getSearchTool(),
-        web_search: openai.tools.webSearch({
-          searchContextSize: "medium",
-          userLocation: {
-            type: "approximate",
-            country: mcpCtx.countryCode ?? undefined,
-            timezone: mcpCtx.timezone ?? undefined,
-          },
-        }),
-      },
-      prepareStep: buildPrepareStep({
-        maxTools: 12,
-        alwaysActive: ["web_search", "search_tools", ...composioToolNames],
-      }),
-      stopWhen: stepCountIs(10),
-      onFinish: closeClient,
-    });
-
-    const result = await agent.stream({
-      messages: modelMessages,
-      experimental_transform: smoothStream(),
-    });
-
-    return Object.assign(result, { cleanup: closeClient });
-  } catch (error) {
-    await closeClient();
-    throw error;
-  }
+  return agent.stream({
+    messages: modelMessages,
+    experimental_transform: smoothStream(),
+  });
 }

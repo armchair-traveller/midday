@@ -26,17 +26,19 @@ export const documentTagsRouter = createTRPCRouter({
         slug: slugify(input.name),
       });
 
-      // If a tag is created, we need to embed it
+      // Embed tag when an AI provider is configured; skip cleanly otherwise
       if (data) {
         const embedService = new Embed();
-        const { embedding, model } = await embedService.embed(input.name);
+        const embedded = await embedService.embed(input.name);
 
-        await createDocumentTagEmbedding(db, {
-          slug: data.slug,
-          name: input.name,
-          embedding: JSON.stringify(embedding),
-          model,
-        });
+        if (embedded) {
+          await createDocumentTagEmbedding(db, {
+            slug: data.slug,
+            name: input.name,
+            embedding: JSON.stringify(embedded.embedding),
+            model: embedded.model,
+          });
+        }
       }
 
       return data;

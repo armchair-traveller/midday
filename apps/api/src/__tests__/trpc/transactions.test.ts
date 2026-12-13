@@ -392,11 +392,36 @@ describe("tRPC: transactions.moveToReview", () => {
 
 describe("tRPC: transactions.export", () => {
   beforeEach(() => {
-    mocks.triggerJob.mockReset();
-    mocks.triggerJob.mockImplementation(() => ({ id: "job-export-1" }));
+    mocks.getTransactionsByIds.mockReset();
+    mocks.markTransactionsAsExported.mockReset();
+    mocks.getTransactionsByIds.mockImplementation(() =>
+      Promise.resolve([
+        {
+          id: "a1a2b3c4-5d6e-4f8a-9b0c-1d2e3f4a5b6c",
+          date: "2026-01-15",
+          name: "Coffee",
+          description: null,
+          amount: -5.5,
+          currency: "USD",
+          base_amount: -5.5,
+          base_currency: "USD",
+          category: { name: "Meals" },
+          bank_account: { name: "Checking" },
+          counterparty_name: "Cafe",
+          tax_type: null,
+          tax_rate: null,
+          tax_amount: null,
+          status: "posted",
+          note: null,
+        },
+      ]),
+    );
+    mocks.markTransactionsAsExported.mockImplementation(() =>
+      Promise.resolve(),
+    );
   });
 
-  test("triggers export job for transaction ids", async () => {
+  test("exports transactions inline as CSV and marks exported", async () => {
     const caller = createCaller(createTestContext());
     const id1 = "a1a2b3c4-5d6e-4f8a-9b0c-1d2e3f4a5b6c";
     const id2 = "b2b3c4d5-6e7f-4a9b-8c1d-2e3f4a5b6c7d";
@@ -404,15 +429,17 @@ describe("tRPC: transactions.export", () => {
       transactionIds: [id1, id2],
     });
 
-    expect(result).toEqual({ id: "job-export-1" });
-    expect(mocks.triggerJob).toHaveBeenCalledWith(
-      "export-transactions",
-      expect.objectContaining({
-        teamId: "test-team-id",
-        userId: "test-user-id",
-        transactionIds: [id1, id2],
-      }),
-      "transactions",
+    expect(result.status).toBe("completed");
+    expect(result.result.totalItems).toBe(1);
+    expect(result.result.csv).toContain("Coffee");
+    expect(mocks.getTransactionsByIds).toHaveBeenCalledWith(expect.anything(), {
+      ids: [id1, id2],
+      teamId: "test-team-id",
+    });
+    expect(mocks.markTransactionsAsExported).toHaveBeenCalledWith(
+      expect.anything(),
+      [id1, id2],
+      "test-team-id",
     );
   });
 });

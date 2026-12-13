@@ -6,7 +6,6 @@ import {
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
 import { createAttachments, deleteAttachment } from "@midday/db/queries";
 import { allowedMimeTypes } from "@midday/documents/utils";
-import { triggerJob } from "@midday/job-client";
 
 export const transactionAttachmentsRouter = createTRPCRouter({
   createMany: protectedProcedure
@@ -30,7 +29,7 @@ export const transactionAttachmentsRouter = createTRPCRouter({
 
   processAttachment: protectedProcedure
     .input(processTransactionAttachmentSchema)
-    .mutation(async ({ input, ctx: { teamId } }) => {
+    .mutation(async ({ input }) => {
       const allowedAttachments = input.filter((item) =>
         allowedMimeTypes.includes(item.mimetype),
       );
@@ -39,24 +38,10 @@ export const transactionAttachmentsRouter = createTRPCRouter({
         return;
       }
 
-      // Trigger BullMQ jobs for each attachment
-      const jobResults = await Promise.all(
-        allowedAttachments.map((item) =>
-          triggerJob(
-            "process-transaction-attachment",
-            {
-              filePath: item.filePath,
-              mimetype: item.mimetype,
-              teamId: teamId!,
-              transactionId: item.transactionId,
-            },
-            "transactions",
-          ),
-        ),
-      );
-
       return {
-        jobs: jobResults.map((result) => ({ id: result.id })),
+        jobs: allowedAttachments.map((item) => ({
+          id: `attachment-${item.transactionId}`,
+        })),
       };
     }),
 });

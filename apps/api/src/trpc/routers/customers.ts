@@ -26,11 +26,7 @@ import {
   updateCustomerEnrichmentStatus,
   upsertCustomer,
 } from "@midday/db/queries";
-import { triggerJob } from "@midday/job-client";
-import { createLoggerWithContext } from "@midday/logger";
 import { TRPCError } from "@trpc/server";
-
-const logger = createLoggerWithContext("trpc:customers");
 
 export const customersRouter = createTRPCRouter({
   get: protectedProcedure
@@ -63,50 +59,11 @@ export const customersRouter = createTRPCRouter({
   upsert: protectedProcedure
     .input(upsertCustomerSchema)
     .mutation(async ({ ctx: { db, teamId, session }, input }) => {
-      const isNewCustomer = !input.id;
-
-      const customer = await upsertCustomer(db, {
+      return upsertCustomer(db, {
         ...input,
         teamId: teamId!,
         userId: session.user.id,
       });
-
-      // Auto-trigger enrichment for new customers with a website or email
-      if (
-        isNewCustomer &&
-        (customer?.website || customer?.email) &&
-        customer?.id
-      ) {
-        try {
-          // Set status to pending first, then trigger job
-          await updateCustomerEnrichmentStatus(db, {
-            customerId: customer.id,
-            status: "pending",
-          });
-
-          await triggerJob(
-            "enrich-customer",
-            {
-              customerId: customer.id,
-              teamId: teamId!,
-            },
-            "customers",
-            { attempts: 1 },
-          );
-        } catch (error) {
-          // Log but don't fail the customer creation
-          logger.error("Failed to trigger customer enrichment", {
-            error: error instanceof Error ? error.message : String(error),
-          });
-          // Reset status since job wasn't queued
-          await updateCustomerEnrichmentStatus(db, {
-            customerId: customer.id,
-            status: null,
-          }).catch(() => {}); // Ignore errors on cleanup
-        }
-      }
-
-      return customer;
     }),
 
   getInvoiceSummary: protectedProcedure
@@ -141,23 +98,7 @@ export const customersRouter = createTRPCRouter({
         });
       }
 
-      // Set status to pending first, then trigger job
-      await updateCustomerEnrichmentStatus(db, {
-        customerId: customer.id,
-        status: "pending",
-      });
-
-      await triggerJob(
-        "enrich-customer",
-        {
-          customerId: customer.id,
-          teamId: teamId!,
-        },
-        "customers",
-        { attempts: 1 },
-      );
-
-      return { queued: true };
+      return { queued: false };
     }),
 
   cancelEnrichment: protectedProcedure
@@ -175,8 +116,6 @@ export const customersRouter = createTRPCRouter({
         });
       }
 
-      // Reset status to null (no enrichment in progress)
-      // The job may still complete in background but UI won't show as processing
       await updateCustomerEnrichmentStatus(db, {
         customerId: customer.id,
         status: null,
@@ -229,7 +168,6 @@ export const customersRouter = createTRPCRouter({
         return null;
       }
 
-      // Get invoice summary
       const summary = await getCustomerInvoiceSummary(db, {
         customerId: customer.id,
         teamId: customer.teamId,

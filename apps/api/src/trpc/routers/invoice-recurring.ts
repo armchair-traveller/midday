@@ -22,7 +22,6 @@ import {
 } from "@midday/db/queries";
 import { calculateNextScheduledDate } from "@midday/db/utils/invoice-recurring";
 import { isDateInFutureUTC } from "@midday/invoice/recurring";
-import { decodeJobId, getQueue } from "@midday/job-client";
 import { createLoggerWithContext } from "@midday/logger";
 import { Notifications } from "@midday/notifications";
 import { TRPCError } from "@trpc/server";
@@ -529,17 +528,8 @@ export const invoiceRecurringRouter = createTRPCRouter({
               eq(invoices.teamId, teamId),
               eq(invoices.status, "scheduled"),
             ),
-          columns: { id: true, scheduledJobId: true },
+          columns: { id: true },
         });
-
-        // Collect job IDs to remove AFTER transaction commits
-        const jobIdsToRemove: string[] = [];
-        for (const invoice of scheduledInvoices) {
-          if (invoice.scheduledJobId) {
-            const { jobId: rawJobId } = decodeJobId(invoice.scheduledJobId);
-            jobIdsToRemove.push(rawJobId);
-          }
-        }
 
         for (const invoice of scheduledInvoices) {
           await updateInvoice(tx, {
@@ -551,17 +541,8 @@ export const invoiceRecurringRouter = createTRPCRouter({
           });
         }
 
-        return { recurring, jobIdsToRemove };
+        return { recurring };
       });
-
-      // Remove BullMQ jobs AFTER the transaction has committed successfully
-      const queue = getQueue("invoices");
-      await Promise.all(
-        result.jobIdsToRemove.map(async (jobId) => {
-          const job = await queue.getJob(jobId);
-          if (job) await job.remove();
-        }),
-      );
 
       return { id: result.recurring.id };
     }),
@@ -599,17 +580,8 @@ export const invoiceRecurringRouter = createTRPCRouter({
               eq(invoices.teamId, teamId),
               eq(invoices.status, "scheduled"),
             ),
-          columns: { id: true, scheduledJobId: true },
+          columns: { id: true },
         });
-
-        // Collect job IDs to remove AFTER transaction commits
-        const jobIdsToRemove: string[] = [];
-        for (const invoice of scheduledInvoices) {
-          if (invoice.scheduledJobId) {
-            const { jobId: rawJobId } = decodeJobId(invoice.scheduledJobId);
-            jobIdsToRemove.push(rawJobId);
-          }
-        }
 
         for (const invoice of scheduledInvoices) {
           await updateInvoice(tx, {
@@ -621,17 +593,8 @@ export const invoiceRecurringRouter = createTRPCRouter({
           });
         }
 
-        return { recurring, jobIdsToRemove };
+        return { recurring };
       });
-
-      // Remove BullMQ jobs AFTER the transaction has committed successfully
-      const queue = getQueue("invoices");
-      await Promise.all(
-        result.jobIdsToRemove.map(async (jobId) => {
-          const job = await queue.getJob(jobId);
-          if (job) await job.remove();
-        }),
-      );
 
       return result.recurring;
     }),

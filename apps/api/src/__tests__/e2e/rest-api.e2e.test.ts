@@ -15,15 +15,10 @@ import { afterAll, describe, expect, test } from "bun:test";
 
 const BASE_URL = process.env.API_BASE_URL || "http://localhost:3003";
 const API_KEY = process.env.MIDDAY_API_KEY;
-
-if (!API_KEY) {
-  throw new Error(
-    "MIDDAY_API_KEY env var is required. Set it to a valid API key for the test team.",
-  );
-}
+const describeE2e = API_KEY ? describe : describe.skip;
 
 const headers = {
-  Authorization: `Bearer ${API_KEY}`,
+  Authorization: `Bearer ${API_KEY ?? ""}`,
   "Content-Type": "application/json",
 };
 
@@ -65,7 +60,7 @@ async function api<T = unknown>(
 // ---------------------------------------------------------------------------
 // Customers CRUD
 // ---------------------------------------------------------------------------
-describe("Customers CRUD", () => {
+describeE2e("Customers CRUD", () => {
   const createdIds: string[] = [];
 
   afterAll(async () => {
@@ -150,7 +145,7 @@ describe("Customers CRUD", () => {
 // ---------------------------------------------------------------------------
 // Tags CRUD
 // ---------------------------------------------------------------------------
-describe("Tags CRUD", () => {
+describeE2e("Tags CRUD", () => {
   const createdIds: string[] = [];
 
   afterAll(async () => {
@@ -215,7 +210,7 @@ describe("Tags CRUD", () => {
 // ---------------------------------------------------------------------------
 // Tracker Projects CRUD
 // ---------------------------------------------------------------------------
-describe("Tracker Projects CRUD", () => {
+describeE2e("Tracker Projects CRUD", () => {
   const createdIds: string[] = [];
 
   afterAll(async () => {
@@ -286,7 +281,7 @@ describe("Tracker Projects CRUD", () => {
 // ---------------------------------------------------------------------------
 // Tracker Entries CRUD (requires a project)
 // ---------------------------------------------------------------------------
-describe("Tracker Entries CRUD", () => {
+describeE2e("Tracker Entries CRUD", () => {
   let projectId: string | null = null;
   const createdEntryIds: string[] = [];
 
@@ -389,7 +384,7 @@ describe("Tracker Entries CRUD", () => {
 // ---------------------------------------------------------------------------
 // Tracker Entries Timer (start/stop cycle with cleanup)
 // ---------------------------------------------------------------------------
-describe("Tracker Entries Timer", () => {
+describeE2e("Tracker Entries Timer", () => {
   let timerProjectId: string | null = null;
   let timerEntryId: string | null = null;
 
@@ -444,7 +439,7 @@ describe("Tracker Entries Timer", () => {
 // ---------------------------------------------------------------------------
 // Tracker Entries Bulk (create + cleanup)
 // ---------------------------------------------------------------------------
-describe("Tracker Entries Bulk", () => {
+describeE2e("Tracker Entries Bulk", () => {
   let bulkProjectId: string | null = null;
   const bulkEntryIds: string[] = [];
 
@@ -501,7 +496,7 @@ describe("Tracker Entries Bulk", () => {
 // ---------------------------------------------------------------------------
 // Users (read + update with restore)
 // ---------------------------------------------------------------------------
-describe("Users", () => {
+describeE2e("Users", () => {
   let originalLocale: string | null = null;
 
   test("GET /users/me -> 200", async () => {
@@ -536,7 +531,7 @@ describe("Users", () => {
 // ---------------------------------------------------------------------------
 // Teams (read + update with restore)
 // ---------------------------------------------------------------------------
-describe("Teams", () => {
+describeE2e("Teams", () => {
   let teamId: string | null = null;
   let originalBaseCurrency: string | null = null;
 
@@ -603,7 +598,7 @@ describe("Teams", () => {
 // ---------------------------------------------------------------------------
 // Bank Accounts CRUD
 // ---------------------------------------------------------------------------
-describe("Bank Accounts CRUD", () => {
+describeE2e("Bank Accounts CRUD", () => {
   let existingAccountId: string | null = null;
   let createdAccountId: string | null = null;
 
@@ -677,7 +672,7 @@ describe("Bank Accounts CRUD", () => {
 // ---------------------------------------------------------------------------
 // Transactions CRUD + Bulk
 // ---------------------------------------------------------------------------
-describe("Transactions CRUD", () => {
+describeE2e("Transactions CRUD", () => {
   let bankAccountId: string | null = null;
   const createdTxnIds: string[] = [];
 
@@ -814,7 +809,7 @@ describe("Transactions CRUD", () => {
 // ---------------------------------------------------------------------------
 // Documents (list + get by ID + presigned-url + delete)
 // ---------------------------------------------------------------------------
-describe("Documents", () => {
+describeE2e("Documents", () => {
   let firstDocId: string | null = null;
 
   test("GET /documents -> 200", async () => {
@@ -862,7 +857,7 @@ describe("Documents", () => {
 // ---------------------------------------------------------------------------
 // Inbox (list + get by ID + patch with restore + presigned-url + delete)
 // ---------------------------------------------------------------------------
-describe("Inbox", () => {
+describeE2e("Inbox", () => {
   let firstInboxId: string | null = null;
   let originalDisplayName: string | null = null;
 
@@ -929,7 +924,7 @@ describe("Inbox", () => {
 // ---------------------------------------------------------------------------
 // Invoices (list + get + summary + payment-status + create + update + delete)
 // ---------------------------------------------------------------------------
-describe("Invoices", () => {
+describeE2e("Invoices", () => {
   let firstInvoiceId: string | null = null;
   let createdInvoiceId: string | null = null;
   let testCustomerId: string | null = null;
@@ -1052,7 +1047,7 @@ describe("Invoices", () => {
 // ---------------------------------------------------------------------------
 // Reports (read-only)
 // ---------------------------------------------------------------------------
-describe("Reports", () => {
+describeE2e("Reports", () => {
   const dateRange = "from=2024-01-01&to=2025-12-31";
 
   test("GET /reports/revenue -> 200", async () => {
@@ -1116,7 +1111,7 @@ describe("Reports", () => {
 // ---------------------------------------------------------------------------
 // Search (read-only)
 // ---------------------------------------------------------------------------
-describe("Search", () => {
+describeE2e("Search", () => {
   test("GET /search -> 200", async () => {
     const { status, data } = await api<any>("GET", "/search?searchTerm=test");
 
@@ -1128,7 +1123,7 @@ describe("Search", () => {
 // ---------------------------------------------------------------------------
 // Notifications (list + status update with restore)
 // ---------------------------------------------------------------------------
-describe("Notifications", () => {
+describeE2e("Notifications", () => {
   let firstNotificationId: string | null = null;
   let originalStatus: string | null = null;
 
@@ -1187,7 +1182,7 @@ describe("Notifications", () => {
 // ---------------------------------------------------------------------------
 // Auth / error handling
 // ---------------------------------------------------------------------------
-describe("Auth & Error Handling", () => {
+describeE2e("Auth & Error Handling", () => {
   test("Missing auth header -> 401", async () => {
     const res = await fetch(`${BASE_URL}/customers`);
     expect(res.status).toBe(401);

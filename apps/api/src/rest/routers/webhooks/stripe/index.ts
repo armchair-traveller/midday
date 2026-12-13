@@ -7,12 +7,22 @@ import {
   updateInvoice,
   updateTeamById,
 } from "@midday/db/queries";
-import { triggerJob } from "@midday/job-client";
 import { logger } from "@midday/logger";
+import { Notifications } from "@midday/notifications";
 import { HTTPException } from "hono/http-exception";
 import Stripe from "stripe";
 
 const app = new OpenAPIHono<Context>();
+
+function getStripeClient(): Stripe {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    throw new HTTPException(500, {
+      message: "STRIPE_SECRET_KEY is not configured",
+    });
+  }
+  return new Stripe(secretKey);
+}
 
 const webhookResponseSchema = z.object({
   received: z.boolean(),
@@ -59,10 +69,10 @@ app.openapi(
       });
     }
 
+    const stripe = getStripeClient();
     let event: Stripe.Event;
 
     try {
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
       const rawBody = await c.req.text();
 
       event = await stripe.webhooks.constructEventAsync(
@@ -82,6 +92,8 @@ app.openapi(
       id: event.id,
     });
 
+    const notifications = new Notifications(db);
+
     try {
       switch (event.type) {
         case "payment_intent.succeeded": {
@@ -98,7 +110,6 @@ app.openapi(
 
           const paidAt = new Date().toISOString();
 
-          // Update invoice to paid status
           const updatedInvoice = await updateInvoice(db, {
             id: invoiceId,
             teamId,
@@ -114,25 +125,23 @@ app.openapi(
               amount: paymentIntent.amount,
             });
 
-            // Fetch full invoice details for notification
             const invoice = await getInvoiceById(db, { id: invoiceId });
 
             if (invoice) {
-              // Trigger notification job
-              await triggerJob(
-                "notification",
+              await notifications.create(
+                "invoice_paid",
+                teamId,
                 {
-                  type: "invoice_paid",
                   invoiceId,
                   invoiceNumber: invoice.invoiceNumber || "",
-                  teamId,
-                  customerName: invoice.customerName || "",
+                  customerName: invoice.customerName || undefined,
                   paidAt,
+                  source: "system",
                 },
-                "notifications",
+                { sendEmail: true },
               );
 
-              logger.info("Invoice paid notification triggered", {
+              logger.info("Invoice paid notification sent", {
                 invoiceId,
                 invoiceNumber: invoice.invoiceNumber,
               });
@@ -160,9 +169,6 @@ app.openapi(
             error: paymentIntent.last_payment_error?.message,
           });
 
-          // Optionally: Send notification to team about failed payment
-          // await tasks.trigger("notification", { ... });
-
           break;
         }
 
@@ -177,7 +183,6 @@ app.openapi(
             break;
           }
 
-          // Find the invoice by payment intent ID
           const invoice = await getInvoiceByPaymentIntentId(
             db,
             paymentIntentId,
@@ -193,7 +198,6 @@ app.openapi(
 
           const refundedAt = new Date().toISOString();
 
-          // Update invoice: set status to refunded, keep payment history, set refundedAt
           const updatedInvoice = await updateInvoice(db, {
             id: invoice.id,
             teamId: invoice.teamId,
@@ -208,21 +212,19 @@ app.openapi(
               paymentIntentId,
             });
 
-            // Trigger refund notification job
-            await triggerJob(
-              "notification",
+            await notifications.create(
+              "invoice_refunded",
+              invoice.teamId,
               {
-                type: "invoice_refunded",
                 invoiceId: invoice.id,
                 invoiceNumber: invoice.invoiceNumber || "",
-                teamId: invoice.teamId,
-                customerName: invoice.customerName || "",
+                customerName: invoice.customerName || undefined,
                 refundedAt,
               },
-              "notifications",
+              { sendEmail: false },
             );
 
-            logger.info("Invoice refund notification triggered", {
+            logger.info("Invoice refund notification created", {
               invoiceId: invoice.id,
               invoiceNumber: invoice.invoiceNumber,
             });
@@ -232,7 +234,6 @@ app.openapi(
         }
 
         case "account.updated": {
-          // Handle connected account status changes
           const account = event.data.object as Stripe.Account;
 
           logger.info("Connected account updated", {
@@ -241,23 +242,18 @@ app.openapi(
             payoutsEnabled: account.payouts_enabled,
           });
 
-          // Find the team associated with this Stripe account
           const team = await getTeamByStripeAccountId(db, account.id);
 
           if (team) {
-            // Determine new status based on account capabilities
             let newStatus: string;
             if (account.charges_enabled && account.payouts_enabled) {
               newStatus = "connected";
             } else if (account.charges_enabled) {
-              // Can accept charges but payouts restricted
               newStatus = "restricted";
             } else {
-              // Cannot accept charges - payments will fail
               newStatus = "disabled";
             }
 
-            // Only update if status changed
             if (team.stripeConnectStatus !== newStatus) {
               await updateTeamById(db, {
                 id: team.id,
@@ -293,8 +289,6 @@ app.openapi(
         eventType: event.type,
         eventId: event.id,
       });
-      // Don't throw - we want to return 200 to Stripe to prevent retries
-      // for events we partially processed
     }
 
     return c.json({ received: true });

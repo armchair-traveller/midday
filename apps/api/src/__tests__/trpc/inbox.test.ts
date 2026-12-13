@@ -155,7 +155,7 @@ describe("tRPC: inbox.create", () => {
         filePath: ["test-team-id", "inbox", "invoice.pdf"],
         contentType: "application/pdf",
         size: 2048,
-        status: "processing",
+        status: "pending",
       }),
     );
   });

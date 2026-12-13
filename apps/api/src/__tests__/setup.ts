@@ -15,30 +15,17 @@ process.env.DATABASE_SJC_URL =
   process.env.DATABASE_SJC_URL || "postgres://test:test@localhost:5432/test";
 process.env.DATABASE_IAD_URL =
   process.env.DATABASE_IAD_URL || "postgres://test:test@localhost:5432/test";
-process.env.MIDDAY_DASHBOARD_URL =
-  process.env.MIDDAY_DASHBOARD_URL || "https://app.midday.ai";
+process.env.NEXT_PUBLIC_URL =
+  process.env.NEXT_PUBLIC_URL || "https://app.example.test";
 process.env.RESEND_API_KEY = process.env.RESEND_API_KEY || "re_test_key";
+process.env.RESEND_FROM_EMAIL =
+  process.env.RESEND_FROM_EMAIL || "noreply@example.test";
 process.env.RESEND_AUDIENCE_ID =
   process.env.RESEND_AUDIENCE_ID || "aud_test_resend_audience";
 process.env.FILE_KEY_SECRET = process.env.FILE_KEY_SECRET || "test-secret";
 process.env.INTERNAL_API_KEY = process.env.INTERNAL_API_KEY || "test-internal";
-process.env.PLAID_CLIENT_ID = process.env.PLAID_CLIENT_ID || "test";
-process.env.PLAID_SECRET = process.env.PLAID_SECRET || "test";
-process.env.GOCARDLESS_SECRET_ID = process.env.GOCARDLESS_SECRET_ID || "test";
-process.env.GOCARDLESS_SECRET_KEY = process.env.GOCARDLESS_SECRET_KEY || "test";
-process.env.ENABLEBANKING_APPLICATION_ID =
-  process.env.ENABLEBANKING_APPLICATION_ID || "test";
-process.env.ENABLE_BANKING_KEY_CONTENT =
-  process.env.ENABLE_BANKING_KEY_CONTENT || "test";
-process.env.ENABLEBANKING_REDIRECT_URL =
-  process.env.ENABLEBANKING_REDIRECT_URL || "https://test.midday.ai/callback";
-process.env.TELLER_CERT_BASE64 = process.env.TELLER_CERT_BASE64 || "dGVzdA==";
-process.env.TELLER_KEY_BASE64 = process.env.TELLER_KEY_BASE64 || "dGVzdA==";
-process.env.R2_ENDPOINT = process.env.R2_ENDPOINT || "https://test.r2.dev";
-process.env.R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID || "test";
-process.env.R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY || "test";
-process.env.R2_BUCKET_NAME = process.env.R2_BUCKET_NAME || "test";
-process.env.LOGO_DEV_TOKEN = process.env.LOGO_DEV_TOKEN || "test";
+process.env.INVOICE_JWT_SECRET =
+  process.env.INVOICE_JWT_SECRET || "test-invoice-jwt-secret";
 process.env.STRIPE_CONNECT_CLIENT_ID =
   process.env.STRIPE_CONNECT_CLIENT_ID || "ca_test_connect_client";
 process.env.STRIPE_SECRET_KEY =
@@ -103,6 +90,9 @@ export const mocks = {
   searchTransactionMatch: mock(() => []) as MockFn,
   getTransactionsReadyForExportCount: mock(() => 0) as MockFn,
   moveTransactionToReview: mock(() => ({})) as MockFn,
+  getTransactionsByIds: mock(() => Promise.resolve([])) as MockFn,
+  markTransactionsAsExported: mock(() => Promise.resolve()) as MockFn,
+  upsertTransactions: mock(() => Promise.resolve([])) as MockFn,
 
   // Invoice queries
   getInvoices: mock(() => ({
@@ -817,6 +807,9 @@ const dbQueriesMock = new Proxy(
     getTransactionsReadyForExportCount:
       mocks.getTransactionsReadyForExportCount,
     moveTransactionToReview: mocks.moveTransactionToReview,
+    getTransactionsByIds: mocks.getTransactionsByIds,
+    markTransactionsAsExported: mocks.markTransactionsAsExported,
+    upsertTransactions: mocks.upsertTransactions,
 
     // Invoice functions
     getInvoices: mocks.getInvoices,
@@ -1183,23 +1176,21 @@ mock.module("@midday/supabase/storage", () => ({
   ),
 }));
 
-// Mock @midday/job-client
-mock.module("@midday/job-client", () => ({
-  triggerJob: mocks.triggerJob,
-  getJobStatus: mocks.getJobStatus,
-  getQueue: mock(() => ({
-    getJob: mock(() => null),
-    getJobs: mock(() => []),
-  })),
-  decodeJobId: mock((id: string) => ({ id, queue: "default" })),
-}));
-
 mock.module("@midday/notifications", () => ({
   Notifications: class {
     create() {
-      return Promise.resolve();
+      return Promise.resolve({
+        type: "mock",
+        activities: 0,
+        emails: { sent: 0, skipped: 0, failed: 0 },
+      });
     }
   },
+  formatFromAddress: mock(
+    (displayName?: string) =>
+      `${displayName ?? "Midday"} <noreply@example.test>`,
+  ),
+  getResendFromEmail: mock(() => "noreply@example.test"),
 }));
 
 mock.module("@midday/documents/embed", () => ({
@@ -1210,15 +1201,6 @@ mock.module("@midday/documents/embed", () => ({
         model: "gemini-embedding-001",
       };
     }
-  },
-}));
-
-mock.module("@trigger.dev/sdk", () => ({
-  tasks: {
-    trigger: mock(() => Promise.resolve({ id: "evt_trigger_test" })),
-  },
-  schedules: {
-    del: mock(() => Promise.resolve()),
   },
 }));
 
@@ -1262,11 +1244,34 @@ mock.module("@midday/invoice/utils", () => ({
 
 mock.module("@midday/invoice/token", () => ({
   verify: mock(() => ({ id: "invoice-123", teamId: "test-team-id" })),
+  generateToken: mock(async (id: string) => `token-${id}`),
 }));
 
 mock.module("@midday/invoice", () => ({
   DEFAULT_TEMPLATE: {},
+  DEFAULT_TEMPLATE_LABELS: {},
+  DEFAULT_TEMPLATE_SETTINGS: {
+    currency: "USD",
+    dateFormat: "dd/MM/yyyy",
+    locale: "en",
+    size: "a4",
+    includeVat: true,
+    includeTax: false,
+    includeDiscount: false,
+    includeDecimals: false,
+    includeUnits: false,
+    includeQr: true,
+    includePdf: false,
+    includeLineItemTax: false,
+    sendCopy: false,
+    paymentEnabled: false,
+    paymentTermsDays: 30,
+    taxRate: 0,
+    vatRate: 0,
+  },
+  isAllowedLogoUrl: mock(() => true),
   PdfTemplate: mock(async () => ({})),
+  renderToBuffer: mock(async () => Buffer.from("%PDF-1.4 mock")),
   renderToStream: mock(() =>
     Promise.resolve(
       new ReadableStream({
@@ -1289,76 +1294,37 @@ mock.module("@api/services/supabase", () => ({
           mocks.supabaseAdminDeleteUser(...args),
       },
     },
+    storage: {
+      from: () => ({
+        upload: mock(async () => ({ data: {}, error: null })),
+        download: mock(async () => ({ data: null, error: null })),
+      }),
+    },
   })),
 }));
 
 mock.module("@api/services/resend", () => ({
-  resend: {
+  getResendClient: () => ({
     emails: {
       send: (...args: unknown[]) => mocks.resendEmailsSend(...args),
     },
     contacts: {
       remove: (...args: unknown[]) => mocks.resendContactsRemove(...args),
     },
-  },
-}));
-
-// Mock @api/utils/auth - needed by tRPC init
-mock.module("@api/utils/polar", () => ({
-  api: {
-    checkouts: {
-      create: mock(() =>
-        Promise.resolve({ url: "https://polar.test/checkout" }),
-      ),
-    },
-    customers: {
-      getExternal: mock(() => Promise.resolve({ id: "polar-customer-id" })),
-      create: mock(() => Promise.resolve({ id: "polar-customer-id" })),
-      list: mock(() =>
-        Promise.resolve({ result: { items: [{ id: "polar-customer-id" }] } }),
-      ),
-    },
-    orders: {
-      list: mock(() => Promise.reject(new Error("polar not configured"))),
-      get: mock(() => Promise.reject(new Error("polar not configured"))),
-      generateInvoice: mock(() => Promise.resolve({})),
-      invoice: mock(() => Promise.reject(new Error("polar not configured"))),
-    },
-    customerSessions: {
-      create: mock(() =>
-        Promise.resolve({ customerPortalUrl: "https://polar.test/portal" }),
-      ),
-    },
-    subscriptions: {
-      list: mocks.polarSubscriptionsList,
-      update: mocks.polarSubscriptionsUpdate,
-    },
-  },
-}));
-
-mock.module("@api/utils/auth", () => ({
-  verifyAccessToken: mock(async () => ({
-    user: {
-      id: "test-user-id",
-      email: "test@example.com",
-      user_metadata: {},
-      app_metadata: {},
-      aud: "authenticated",
-      created_at: new Date().toISOString(),
-    },
-    access_token: "test-access-token",
-    token_type: "bearer",
-    expires_in: 3600,
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
-    refresh_token: "test-refresh-token",
-  })),
+  }),
 }));
 
 // Mock @midday/db/client
 mock.module("@midday/db/client", () => ({
   db: mockDb,
   primaryDb: mockDb,
+  getDb: mock(() => mockDb),
   connectDb: mock(async () => mockDb),
+  getPoolStats: mock(() => ({
+    primary: { total: 0, idle: 0, waiting: 0 },
+    replica: null,
+  })),
+  closeDb: mock(async () => {}),
 }));
 
 // Mock @midday/cache/team-cache
@@ -1367,74 +1333,5 @@ mock.module("@midday/cache/team-cache", () => ({
     get: mock(async () => true), // Always return cached access = true
     set: mock(async () => {}),
     invalidateForUser: mock(async () => {}),
-  },
-}));
-
-mock.module("@midday/accounting", () => ({
-  getAccountingProvider: mock(() => ({
-    getAccounts: mock(() => Promise.resolve([])),
-  })),
-  getOrgId: mock((config: any) => config?.tenantId ?? "org-1"),
-  getOrgName: mock((config: any) => config?.tenantName ?? null),
-  AccountingProviderConfigSchema: {
-    parse: mock((v: any) => v),
-  },
-  parseProviderConfig: mock((v: any) => v),
-}));
-
-mock.module("@midday/banking", () => ({
-  getRates: mocks.getRates,
-  getProviderErrorDetails: mock((error: unknown) => ({
-    message: error instanceof Error ? error.message : String(error),
-  })),
-  ProviderError: class ProviderError extends Error {
-    code: string;
-    constructor(message: string, code = "unknown") {
-      super(message);
-      this.name = "ProviderError";
-      this.code = code;
-    }
-  },
-  PlaidApi: class PlaidApi {
-    linkTokenCreate = mock(() =>
-      Promise.reject(new Error("PlaidApi not mocked")),
-    );
-    itemPublicTokenExchange = mock(() =>
-      Promise.reject(new Error("PlaidApi not mocked")),
-    );
-  },
-  GoCardLessApi: class GoCardLessApi {
-    buildLink = mock(() =>
-      Promise.reject(new Error("GoCardLessApi not mocked")),
-    );
-    createEndUserAgreement = mock(() =>
-      Promise.reject(new Error("GoCardLessApi not mocked")),
-    );
-    getRequisitionByReference = mock(() =>
-      Promise.reject(new Error("GoCardLessApi not mocked")),
-    );
-  },
-  EnableBankingApi: class EnableBankingApi {
-    authenticate = mock(() =>
-      Promise.reject(new Error("EnableBankingApi not mocked")),
-    );
-    exchangeCode = mock(() =>
-      Promise.reject(new Error("EnableBankingApi not mocked")),
-    );
-  },
-  Provider: class Provider {
-    getConnectionStatus = mock(() =>
-      Promise.reject(new Error("Provider not mocked")),
-    );
-    deleteConnection = mock(() =>
-      Promise.reject(new Error("Provider not mocked")),
-    );
-    getAccounts = mock(() => Promise.reject(new Error("Provider not mocked")));
-    getAccountBalance = mock(() =>
-      Promise.reject(new Error("Provider not mocked")),
-    );
-    getTransactions = mock(() =>
-      Promise.reject(new Error("Provider not mocked")),
-    );
   },
 }));

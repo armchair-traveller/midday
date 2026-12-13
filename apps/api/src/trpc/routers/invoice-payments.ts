@@ -6,9 +6,21 @@ import {
   updateTeamById,
 } from "@midday/db/queries";
 import { logger } from "@midday/logger";
+import { getApiUrl } from "@midday/utils/envs";
 import { TRPCError } from "@trpc/server";
 import Stripe from "stripe";
 import { z } from "zod";
+
+function getStripeClient(): Stripe {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Stripe is not configured",
+    });
+  }
+  return new Stripe(secretKey);
+}
 
 export const invoicePaymentsRouter = createTRPCRouter({
   // Get Stripe Connect status for the current team
@@ -47,7 +59,7 @@ export const invoicePaymentsRouter = createTRPCRouter({
     }
 
     // Return the REST endpoint URL that handles the OAuth flow
-    const apiUrl = process.env.MIDDAY_API_URL || "https://api.midday.ai";
+    const apiUrl = getApiUrl();
     return `${apiUrl}/invoice-payments/connect-stripe`;
   }),
 
@@ -65,7 +77,7 @@ export const invoicePaymentsRouter = createTRPCRouter({
 
       if (team?.stripeAccountId) {
         try {
-          const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+          const stripe = getStripeClient();
 
           // Deauthorize the connected account
           await stripe.oauth.deauthorize({
@@ -143,7 +155,7 @@ export const invoicePaymentsRouter = createTRPCRouter({
       }
 
       try {
-        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+        const stripe = getStripeClient();
 
         // Create refund on the connected account
         const refund = await stripe.refunds.create(

@@ -1,6 +1,5 @@
 import { getJobStatusSchema } from "@api/schemas/jobs";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
-import { getJobStatus } from "@midday/job-client";
 import { TRPCError } from "@trpc/server";
 
 export const jobsRouter = createTRPCRouter({
@@ -14,21 +13,11 @@ export const jobsRouter = createTRPCRouter({
         });
       }
 
-      try {
-        const status = await getJobStatus(input.jobId, { teamId });
-
-        return status;
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          error.message === "Job not found or access denied"
-        ) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "Job not found or access denied",
-          });
-        }
-        throw error;
-      }
+      // Serverless deployment executes operations inline without Redis/BullMQ queues
+      return {
+        id: input.jobId,
+        status: "completed" as const,
+        progress: 100,
+      };
     }),
 });

@@ -1,4 +1,3 @@
-import { anthropic } from "@ai-sdk/anthropic";
 import {
   createTransactionSchema,
   deleteTransactionsSchema,
@@ -14,7 +13,10 @@ import {
   updateTransactionSchema,
   updateTransactionsSchema,
 } from "@api/schemas/transactions";
+import { createAdminClient } from "@api/services/supabase";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { parseCsvObjects, serializeCsv } from "@api/utils/csv";
+import { generateStructuredObject, isAIConfigured } from "@midday/ai";
 import {
   createTransaction,
   deleteTransactions,
@@ -22,12 +24,15 @@ import {
   getSimilarTransactions,
   getTransactionById,
   getTransactions,
+  getTransactionsByIds,
   getTransactionsReadyForExportCount,
+  markTransactionsAsExported,
   moveTransactionToReview,
   searchTransactionMatch,
   updateBankAccount,
   updateTransaction,
   updateTransactions,
+  upsertTransactions,
 } from "@midday/db/queries";
 import {
   buildCsvMappingPrompt,
@@ -35,9 +40,14 @@ import {
   formatAmountValue,
   selectPromptColumns,
 } from "@midday/import";
-import { triggerJob } from "@midday/job-client";
+import { mapTransactions } from "@midday/import/mappings";
+import { transform } from "@midday/import/transform";
+import { validateTransactions } from "@midday/import/validate";
+import { createLoggerWithContext } from "@midday/logger";
 import { TRPCError } from "@trpc/server";
-import { generateObject } from "ai";
+
+const logger = createLoggerWithContext("trpc:transactions");
+const IMPORT_BATCH_SIZE = 500;
 
 const csvMappingInFlight = new Map<
   string,
@@ -130,54 +140,97 @@ export const transactionsRouter = createTRPCRouter({
   create: protectedProcedure
     .input(createTransactionSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
-      const transaction = await createTransaction(db, {
+      return createTransaction(db, {
         ...input,
         teamId: teamId!,
       });
-
-      if (transaction?.id) {
-        await triggerJob(
-          "enrich-transactions",
-          {
-            transactionIds: [transaction.id],
-            teamId: teamId!,
-          },
-          "transactions",
-        );
-
-        await triggerJob(
-          "match-transactions-bidirectional",
-          {
-            teamId: teamId!,
-            newTransactionIds: [transaction.id],
-          },
-          "inbox",
-        );
-      }
-
-      return transaction;
     }),
 
   export: protectedProcedure
     .input(exportTransactionsSchema)
-    .mutation(async ({ input, ctx: { teamId, session } }) => {
+    .mutation(async ({ input, ctx: { db, teamId } }) => {
       if (!teamId) {
         throw new Error("Team not found");
       }
 
-      return triggerJob(
-        "export-transactions",
-        {
+      const rows = await getTransactionsByIds(db, {
+        ids: input.transactionIds,
+        teamId,
+      });
+
+      const headers = [
+        "Date",
+        "Name",
+        "Description",
+        "Amount",
+        "Currency",
+        "Base Amount",
+        "Base Currency",
+        "Category",
+        "Bank Account",
+        "Counterparty",
+        "Tax Type",
+        "Tax Rate",
+        "Tax Amount",
+        "Status",
+        "Note",
+      ];
+
+      const csvRows = rows.map((row) => [
+        row.date,
+        row.name,
+        row.description ?? "",
+        row.amount,
+        row.currency,
+        row.base_amount ?? "",
+        row.base_currency ?? "",
+        row.category?.name ?? "",
+        row.bank_account?.name ?? "",
+        row.counterparty_name ?? "",
+        row.tax_type ?? "",
+        row.tax_rate ?? "",
+        row.tax_amount ?? "",
+        row.status ?? "",
+        row.note ?? "",
+      ]);
+
+      const csvContent = serializeCsv(headers, csvRows);
+      const fileName = `transactions-${Date.now()}.csv`;
+      const fullPath = `${teamId}/exports/${fileName}`;
+
+      try {
+        const supabase = await createAdminClient();
+        if (supabase?.storage?.from) {
+          await supabase.storage
+            .from("vault")
+            .upload(fullPath, Buffer.from(csvContent, "utf-8"), {
+              contentType: "text/csv; charset=utf-8",
+              upsert: true,
+            });
+        }
+      } catch (error) {
+        logger.warn("Failed to upload exported CSV to storage", {
           teamId,
-          userId: session.user.id,
-          userEmail: session.user.email ?? undefined,
-          locale: input.locale,
-          transactionIds: input.transactionIds,
-          dateFormat: input.dateFormat,
-          exportSettings: input.exportSettings,
+          fullPath,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+
+      if (input.transactionIds.length > 0) {
+        await markTransactionsAsExported(db, input.transactionIds, teamId);
+      }
+
+      return {
+        id: `export-${Date.now()}`,
+        status: "completed" as const,
+        result: {
+          filePath: [teamId, "exports", fileName],
+          fullPath,
+          fileName,
+          totalItems: rows.length,
+          csv: csvContent,
         },
-        "transactions",
-      );
+      };
     }),
 
   import: protectedProcedure
@@ -187,7 +240,6 @@ export const transactionsRouter = createTRPCRouter({
         throw new Error("Team not found");
       }
 
-      // Only update balance/currency for manual accounts (backfill into connected accounts keeps bank-synced balance)
       const account = await getBankAccountById(db, {
         id: input.bankAccountId,
         teamId,
@@ -218,18 +270,99 @@ export const transactionsRouter = createTRPCRouter({
         });
       }
 
-      return triggerJob(
-        "import-transactions",
-        {
-          filePath: input.filePath,
-          bankAccountId: input.bankAccountId,
-          currency: input.currency,
-          mappings: input.mappings,
-          teamId,
-          inverted: input.inverted,
-        },
-        "transactions",
+      if (!input.filePath?.length) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "File path is required",
+        });
+      }
+
+      const supabase = await createAdminClient();
+      const storagePath = input.filePath.join("/");
+      const { data: fileData, error: downloadError } = await supabase.storage
+        .from("vault")
+        .download(storagePath);
+
+      if (downloadError || !fileData) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: `Failed to download import file: ${downloadError?.message ?? storagePath}`,
+        });
+      }
+
+      const content = await fileData.text();
+      if (!content.trim()) {
+        return {
+          id: `import-${Date.now()}`,
+          status: "completed" as const,
+          importedCount: 0,
+          skippedCount: 0,
+          invalidCount: 0,
+        };
+      }
+
+      const parsedRows = parseCsvObjects(content);
+      const mapped = mapTransactions(
+        parsedRows,
+        input.mappings,
+        input.currency,
+        teamId,
+        input.bankAccountId,
       );
+
+      const transformed = mapped.map((transaction) =>
+        transform({ transaction, inverted: input.inverted }),
+      );
+
+      const { validTransactions, invalidTransactions } = validateTransactions(
+        transformed as unknown as Parameters<typeof validateTransactions>[0],
+      );
+
+      let importedCount = 0;
+
+      for (let i = 0; i < validTransactions.length; i += IMPORT_BATCH_SIZE) {
+        const batch = validTransactions.slice(i, i + IMPORT_BATCH_SIZE);
+        const upsertRows = batch.map((t) => ({
+          name: t.name,
+          date: t.date,
+          amount: t.amount,
+          currency: t.currency,
+          method: (t.method === "card"
+            ? "card_purchase"
+            : t.method === "bank"
+              ? "transfer"
+              : "other") as "other" | "card_purchase" | "transfer",
+          internalId: t.internal_id,
+          bankAccountId: t.bank_account_id,
+          teamId: t.team_id,
+          status: t.status,
+          manual: t.manual,
+          categorySlug: t.category_slug,
+          counterpartyName: t.counterparty_name ?? null,
+          notified: true,
+        }));
+
+        const inserted = await upsertTransactions(db, {
+          teamId,
+          transactions: upsertRows,
+        });
+
+        importedCount += inserted.length;
+      }
+
+      const skippedCount = Math.max(
+        0,
+        validTransactions.length - importedCount,
+      );
+      const invalidCount = invalidTransactions.length;
+
+      return {
+        id: `import-${Date.now()}`,
+        status: "completed" as const,
+        importedCount,
+        skippedCount,
+        invalidCount,
+      };
     }),
 
   moveToReview: protectedProcedure
@@ -250,6 +383,13 @@ export const transactionsRouter = createTRPCRouter({
   generateCsvMapping: protectedProcedure
     .input(generateCsvMappingSchema)
     .mutation(async ({ input, ctx: { teamId } }) => {
+      if (!isAIConfigured()) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Configure an AI API key to use AI CSV column mapping.",
+        });
+      }
+
       const requestStartedAt = Date.now();
       const promptColumns = selectPromptColumns(input.fieldColumns);
       const sampleRows = compactSampleRows(input.firstRows, promptColumns);
@@ -262,28 +402,22 @@ export const transactionsRouter = createTRPCRouter({
 
       const inFlight = csvMappingInFlight.get(requestKey);
       if (inFlight) {
-        console.info("CSV mapping reusing in-flight request", {
-          mode: "object",
-          columnsCount: promptColumns.length,
-          sampleRowsCount: sampleRows.length,
-        });
         return inFlight;
       }
 
       const mappingPromise = (async () => {
         try {
-          const { object } = await generateObject({
-            model: anthropic("claude-3-haiku-20240307"),
+          const { output } = await generateStructuredObject({
+            tier: "fast",
             schema: generateCsvMappingResponseSchema,
             prompt,
           });
 
-          return generateCsvMappingResponseSchema.parse(object);
+          return generateCsvMappingResponseSchema.parse(output);
         } catch (error) {
-          console.error("Error generating CSV mapping:", {
-            mode: "object",
+          logger.error("Error generating CSV mapping", {
             durationMs: Date.now() - requestStartedAt,
-            error,
+            error: error instanceof Error ? error.message : String(error),
           });
           throw error;
         } finally {

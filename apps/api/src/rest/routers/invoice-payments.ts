@@ -11,8 +11,19 @@ import { decryptOAuthState, encryptOAuthState } from "@midday/encryption";
 import { toStripeAmount } from "@midday/invoice/currency";
 import { verify as verifyInvoiceToken } from "@midday/invoice/token";
 import { logger } from "@midday/logger";
+import { getApiUrl, getAppUrl } from "@midday/utils/envs";
 import { HTTPException } from "hono/http-exception";
 import Stripe from "stripe";
+
+function getStripeClient(): Stripe {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    throw new HTTPException(500, {
+      message: "Stripe is not configured",
+    });
+  }
+  return new Stripe(secretKey);
+}
 
 const app = new OpenAPIHono<Context>();
 
@@ -99,9 +110,7 @@ app.openapi(
       source: "invoice-settings",
     });
 
-    const _dashboardUrl =
-      process.env.MIDDAY_DASHBOARD_URL || "https://app.midday.ai";
-    const redirectUri = `${process.env.MIDDAY_API_URL || "https://api.midday.ai"}/invoice-payments/connect-stripe/callback`;
+    const redirectUri = `${getApiUrl()}/invoice-payments/connect-stripe/callback`;
 
     // Build Stripe Connect OAuth URL (Standard accounts)
     const params = new URLSearchParams({
@@ -182,8 +191,7 @@ app.openapi(
   async (c) => {
     const db = c.get("db");
     const { code, state, error, error_description } = c.req.valid("query");
-    const dashboardUrl =
-      process.env.MIDDAY_DASHBOARD_URL || "https://app.midday.ai";
+    const dashboardUrl = getAppUrl();
 
     // Handle OAuth errors
     if (error || !code) {
@@ -207,7 +215,7 @@ app.openapi(
     }
 
     try {
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+      const stripe = getStripeClient();
 
       // Exchange authorization code for connected account ID
       const response = await stripe.oauth.token({
@@ -302,7 +310,7 @@ app.openapi(
 
     if (team?.stripeAccountId) {
       try {
-        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+        const stripe = getStripeClient();
 
         // Deauthorize the connected account
         await stripe.oauth.deauthorize({
@@ -455,7 +463,7 @@ app.openapi(
     }
 
     try {
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+      const stripe = getStripeClient();
 
       // Check if there's an existing payment intent for this invoice
       if (invoice.paymentIntentId) {

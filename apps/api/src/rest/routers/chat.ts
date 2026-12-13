@@ -1,22 +1,13 @@
 import { streamMiddayAssistant } from "@api/chat/assistant-runtime";
-import type { MentionedApp } from "@api/chat/prompt";
 import { buildSystemPrompt } from "@api/chat/prompt";
-import {
-  decodeDataUrl,
-  stripFileAndImageParts,
-  writeChatTitle,
-} from "@api/chat/utils";
-import type { McpContext } from "@api/mcp/types";
+import type { ChatToolContext } from "@api/chat/tools";
+import { stripFileAndImageParts, writeChatTitle } from "@api/chat/utils";
 import type { Context } from "@api/rest/types";
 import { getGeoContext } from "@api/utils/geo";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import {
-  formatProcessedUploadSummary,
-  getPlatformInstructions,
-  isSupportedInboxUploadMediaType,
-  processInboxUpload,
-} from "@midday/bot";
+import { isAIConfigured } from "@midday/ai";
 import { logger } from "@midday/logger";
+import { getApiUrl } from "@midday/utils/envs";
 import {
   convertToModelMessages,
   createUIMessageStream,
@@ -46,6 +37,17 @@ app.use(
 );
 
 app.post("/", async (c) => {
+  if (!isAIConfigured()) {
+    return c.json(
+      {
+        code: "AI_NOT_CONFIGURED",
+        error:
+          "Configure GOOGLE_GENERATIVE_AI_API_KEY or OPENAI_API_KEY to enable AI chat.",
+      },
+      503,
+    );
+  }
+
   try {
     const db = c.get("db");
     const teamId = c.get("teamId");
@@ -56,83 +58,37 @@ app.post("/", async (c) => {
 
     const body = await c.req.json();
     const uiMessages = body.messages as any[];
-    const latestUserMessage = [...uiMessages]
-      .reverse()
-      .find((message) => message?.role === "user");
 
     const clientTimezone = (body.timezone as string) || null;
     const clientLocalTime = (body.localTime as string) || null;
     const resolvedTimezone =
       user?.timezone || clientTimezone || geo.timezone || "UTC";
 
-    const mcpCtx: McpContext = {
+    const chatCtx: ChatToolContext = {
       db,
       teamId,
       userId: user?.id ?? session.user.id,
       userEmail: user?.email ?? session.user.email ?? null,
       scopes,
-      apiUrl: process.env.MIDDAY_API_URL || "https://api.midday.ai",
+      apiUrl: getApiUrl(),
       timezone: resolvedTimezone,
-      locale: user?.locale || geo.locale,
+      locale: user?.locale || geo.locale || "en",
       countryCode: geo.country,
       dateFormat: user?.dateFormat ?? null,
       timeFormat: user?.timeFormat ?? null,
     };
 
-    const mentionedApps =
-      (body.mentionedApps as MentionedApp[] | undefined) ?? [];
-
-    const recentUploadSummaries: string[] = [];
-
-    if (latestUserMessage?.parts) {
-      const fileParts = latestUserMessage.parts.filter(
-        (part: any) =>
-          part?.type === "file" &&
-          typeof part?.url === "string" &&
-          isSupportedInboxUploadMediaType(part?.mediaType),
-      );
-
-      for (const [index, part] of fileParts.entries()) {
-        try {
-          const decoded = decodeDataUrl(new URL(part.url));
-
-          if (!decoded) continue;
-
-          const result = await processInboxUpload({
-            db,
-            teamId,
-            userId: user?.id ?? session.user.id,
-            fileData: decoded.data,
-            mimeType: part.mediaType || decoded.mediaType,
-            fileName: part.filename,
-            referenceId: `dashboard_${latestUserMessage.id ?? "latest"}_${index}`,
-            platform: "dashboard",
-          });
-
-          recentUploadSummaries.push(formatProcessedUploadSummary(result));
-        } catch (error) {
-          logger.warn("[chat] Failed to process uploaded file", {
-            error: error instanceof Error ? error.message : String(error),
-            filename: part?.filename,
-          });
-        }
-      }
-    }
-
-    const systemPrompt =
-      buildSystemPrompt({
-        fullName: user?.fullName ?? null,
-        locale: user?.locale || geo.locale || "en",
-        timezone: resolvedTimezone,
-        dateFormat: user?.dateFormat ?? null,
-        timeFormat: user?.timeFormat ?? 24,
-        baseCurrency: user?.team?.baseCurrency ?? "USD",
-        teamName: user?.team?.name ?? null,
-        countryCode: user?.team?.countryCode ?? geo.country,
-        localTime: clientLocalTime,
-        mentionedApps,
-        recentUploadSummaries,
-      }) + getPlatformInstructions("dashboard");
+    const systemPrompt = buildSystemPrompt({
+      fullName: user?.fullName ?? null,
+      locale: user?.locale || geo.locale || "en",
+      timezone: resolvedTimezone,
+      dateFormat: user?.dateFormat ?? null,
+      timeFormat: user?.timeFormat ?? 24,
+      baseCurrency: user?.team?.baseCurrency ?? "USD",
+      teamName: user?.team?.name ?? null,
+      countryCode: user?.team?.countryCode ?? geo.country,
+      localTime: clientLocalTime,
+    });
 
     const modelMessages = await convertToModelMessages(uiMessages);
     stripFileAndImageParts(modelMessages);
@@ -154,7 +110,7 @@ app.post("/", async (c) => {
 
         const titlePromise = writeChatTitle(writer, uiMessages);
         const result = await streamMiddayAssistant({
-          mcpCtx,
+          chatCtx,
           systemPrompt,
           modelMessages,
         });

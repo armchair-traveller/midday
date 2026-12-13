@@ -275,15 +275,24 @@ describe("tRPC: invoice.draft", () => {
 describe("tRPC: invoice.create", () => {
   beforeEach(() => {
     mocks.updateInvoice.mockReset();
-    mocks.triggerJob.mockReset();
-    mocks.triggerJob.mockImplementation(() => ({ id: "job-123" }));
+    mocks.getInvoiceById.mockReset();
     mocks.updateInvoice.mockImplementation(() => ({
       id: INVOICE_ID,
       invoiceNumber: "INV-100",
     }));
+    mocks.getInvoiceById.mockImplementation(() => ({
+      id: INVOICE_ID,
+      teamId: "test-team-id",
+      invoiceNumber: "INV-100",
+      token: "test-token",
+      template: { includePdf: false },
+      customer: { name: "Acme Corp", email: "billing@acme.test" },
+      team: { email: "owner@example.test" },
+      user: { email: "owner@example.test" },
+    }));
   });
 
-  test("finalizes draft: updateInvoice to unpaid and enqueue generate-invoice", async () => {
+  test("finalizes draft inline: updateInvoice to unpaid and generates PDF", async () => {
     const caller = createCaller(createTestContext());
     const result = await caller.create({
       id: INVOICE_ID,
@@ -300,14 +309,9 @@ describe("tRPC: invoice.create", () => {
         userId: "test-user-id",
       }),
     );
-    expect(mocks.triggerJob).toHaveBeenCalledWith(
-      "generate-invoice",
-      expect.objectContaining({
-        invoiceId: INVOICE_ID,
-        deliveryType: "create",
-      }),
-      "invoices",
-    );
+    expect(mocks.getInvoiceById).toHaveBeenCalledWith(expect.anything(), {
+      id: INVOICE_ID,
+    });
   });
 });
 

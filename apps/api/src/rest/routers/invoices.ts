@@ -14,6 +14,7 @@ import {
   updateInvoiceRequestSchema,
   updateInvoiceResponseSchema,
 } from "@api/schemas/invoice";
+import { generateAndDeliverInvoice } from "@api/services/invoices";
 import { validateResponse } from "@api/utils/validate-response";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
@@ -31,8 +32,9 @@ import {
 } from "@midday/db/queries";
 import { calculateTotal } from "@midday/invoice/calculate";
 import { transformCustomerToContent } from "@midday/invoice/utils";
-import { decodeJobId, getQueue, triggerJob } from "@midday/job-client";
 import { createLoggerWithContext } from "@midday/logger";
+import { Notifications } from "@midday/notifications";
+import { getAppUrl } from "@midday/utils/envs";
 import { addDays } from "date-fns";
 import { HTTPException } from "hono/http-exception";
 import { v4 as uuidv4 } from "uuid";
@@ -120,14 +122,10 @@ app.openapi(
         return {
           ...invoiceWithoutToken,
           ...calculatedAmounts,
-          pdfUrl:
-            token && process.env.MIDDAY_DASHBOARD_URL
-              ? `${process.env.MIDDAY_DASHBOARD_URL}/api/download/invoice?token=${token}`
-              : null,
-          previewUrl:
-            token && process.env.MIDDAY_DASHBOARD_URL
-              ? `${process.env.MIDDAY_DASHBOARD_URL}/i/${token}`
-              : null,
+          pdfUrl: token
+            ? `${getAppUrl()}/api/files/download/invoice?token=${token}`
+            : null,
+          previewUrl: token ? `${getAppUrl()}/i/${token}` : null,
         };
       }),
     };
@@ -299,14 +297,10 @@ app.openapi(
       bottomBlock: result.bottomBlock
         ? JSON.stringify(result.bottomBlock)
         : null,
-      pdfUrl:
-        token && process.env.MIDDAY_DASHBOARD_URL
-          ? `${process.env.MIDDAY_DASHBOARD_URL}/api/download/invoice?token=${token}`
-          : null,
-      previewUrl:
-        token && process.env.MIDDAY_DASHBOARD_URL
-          ? `${process.env.MIDDAY_DASHBOARD_URL}/i/${token}`
-          : null,
+      pdfUrl: token
+        ? `${getAppUrl()}/api/files/download/invoice?token=${token}`
+        : null,
+      previewUrl: token ? `${getAppUrl()}/i/${token}` : null,
     };
 
     return c.json(validateResponse(response, invoiceResponseSchema));
@@ -483,7 +477,6 @@ app.openapi(
       input.deliveryType === "create" ||
       input.deliveryType === "create_and_send"
     ) {
-      // Update invoice status to unpaid (similar to tRPC)
       const updatedInvoice = await updateInvoice(db, {
         id: result.id,
         status: "unpaid",
@@ -495,24 +488,17 @@ app.openapi(
         finalResult = updatedInvoice;
       }
 
-      // Trigger invoice generation (and sending if create_and_send)
-      await triggerJob(
-        "generate-invoice",
-        {
-          invoiceId: result.id,
-          deliveryType: input.deliveryType,
-        },
-        "invoices",
-      );
+      await generateAndDeliverInvoice(db, {
+        invoiceId: result.id,
+        deliveryType: input.deliveryType,
+      });
     } else if (input.deliveryType === "scheduled") {
-      // Handle scheduled invoices
       if (!input.scheduledAt) {
         throw new HTTPException(400, {
           message: "scheduledAt is required for scheduled delivery",
         });
       }
 
-      // Convert to Date object and validate it's in the future
       const scheduledDate = new Date(input.scheduledAt);
       const now = new Date();
 
@@ -522,53 +508,16 @@ app.openapi(
         });
       }
 
-      // Calculate delay in milliseconds from now
-      const delayMs = scheduledDate.getTime() - now.getTime();
-
-      // Create a scheduled job with delay
-      const scheduledRun = await triggerJob(
-        "schedule-invoice",
-        {
-          invoiceId: result.id,
-        },
-        "invoices",
-        {
-          delay: delayMs,
-        },
-      );
-
-      if (!scheduledRun?.id) {
-        throw new HTTPException(500, {
-          message: "Failed to create scheduled job - no job ID returned",
-        });
-      }
-
-      // Update the invoice with scheduling information
       const updatedInvoice = await updateInvoice(db, {
         id: result.id,
         status: "scheduled",
         scheduledAt: input.scheduledAt,
-        scheduledJobId: scheduledRun.id,
+        scheduledJobId: null,
         teamId,
         userId,
       });
 
       if (!updatedInvoice) {
-        // Clean up the orphaned job before throwing
-        try {
-          const queue = getQueue("invoices");
-          const { jobId: rawJobId } = decodeJobId(scheduledRun.id);
-          const job = await queue.getJob(rawJobId);
-          if (job) {
-            await job.remove();
-          }
-        } catch {
-          // Best effort cleanup - log but don't fail on cleanup errors
-          logger.error("Failed to clean up orphaned scheduled job", {
-            jobId: scheduledRun.id,
-          });
-        }
-
         throw new HTTPException(404, {
           message: "Invoice not found",
         });
@@ -576,21 +525,25 @@ app.openapi(
 
       finalResult = updatedInvoice;
 
-      // Send notification (fire and forget)
-      triggerJob(
-        "notification",
-        {
-          type: "invoice_scheduled",
+      try {
+        const notifications = new Notifications(db);
+        await notifications.create(
+          "invoice_scheduled",
           teamId,
+          {
+            invoiceId: result.id,
+            invoiceNumber: finalResult.invoiceNumber!,
+            scheduledAt: input.scheduledAt,
+            customerName: finalResult.customerName ?? undefined,
+          },
+          { sendEmail: false },
+        );
+      } catch (error) {
+        logger.warn("Failed to create invoice_scheduled notification", {
           invoiceId: result.id,
-          invoiceNumber: finalResult.invoiceNumber!,
-          scheduledAt: input.scheduledAt,
-          customerName: finalResult.customerName ?? undefined,
-        },
-        "notifications",
-      ).catch(() => {
-        // Ignore notification errors - invoice was scheduled successfully
-      });
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     // Add PDF download and preview URLs and serialize objects like tRPC does with superjson
@@ -613,14 +566,10 @@ app.openapi(
       bottomBlock: result.bottomBlock
         ? JSON.stringify(result.bottomBlock)
         : null,
-      pdfUrl:
-        token && process.env.MIDDAY_DASHBOARD_URL
-          ? `${process.env.MIDDAY_DASHBOARD_URL}/api/download/invoice?token=${token}`
-          : null,
-      previewUrl:
-        token && process.env.MIDDAY_DASHBOARD_URL
-          ? `${process.env.MIDDAY_DASHBOARD_URL}/i/${token}`
-          : null,
+      pdfUrl: token
+        ? `${getAppUrl()}/api/files/download/invoice?token=${token}`
+        : null,
+      previewUrl: token ? `${getAppUrl()}/i/${token}` : null,
     };
 
     return c.json(validateResponse(response, draftInvoiceResponseSchema), 201);
@@ -699,14 +648,10 @@ app.openapi(
       bottomBlock: result.bottomBlock
         ? JSON.stringify(result.bottomBlock)
         : null,
-      pdfUrl:
-        token && process.env.MIDDAY_DASHBOARD_URL
-          ? `${process.env.MIDDAY_DASHBOARD_URL}/api/download/invoice?token=${token}`
-          : null,
-      previewUrl:
-        token && process.env.MIDDAY_DASHBOARD_URL
-          ? `${process.env.MIDDAY_DASHBOARD_URL}/i/${token}`
-          : null,
+      pdfUrl: token
+        ? `${getAppUrl()}/api/files/download/invoice?token=${token}`
+        : null,
+      previewUrl: token ? `${getAppUrl()}/i/${token}` : null,
     };
 
     return c.json(validateResponse(response, updateInvoiceResponseSchema));

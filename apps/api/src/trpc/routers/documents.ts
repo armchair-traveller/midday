@@ -8,20 +8,178 @@ import {
   signedUrlSchema,
   signedUrlsSchema,
 } from "@api/schemas/documents";
+import { createAdminClient } from "@api/services/supabase";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
+import { isAIConfigured } from "@midday/ai";
+import type { Database } from "@midday/db/client";
 import {
   checkDocumentAttachments,
   deleteDocument,
   getDocumentById,
   getDocuments,
   getRelatedDocuments,
+  updateDocumentByFileName,
   updateDocumentProcessingStatus,
   updateDocuments,
 } from "@midday/db/queries";
-import { isMimeTypeSupportedForProcessing } from "@midday/documents/utils";
-import { triggerJob } from "@midday/job-client";
+import { DocumentClassifier } from "@midday/documents/classifier";
+import { loadDocument } from "@midday/documents/loader";
+import {
+  getContentSample,
+  isMimeTypeSupportedForProcessing,
+} from "@midday/documents/utils";
+import { createLoggerWithContext } from "@midday/logger";
 import { remove, signedUrl } from "@midday/supabase/storage";
 import { TRPCError } from "@trpc/server";
+
+const logger = createLoggerWithContext("trpc:documents");
+
+async function processDocumentInline(
+  db: Database,
+  {
+    teamId,
+    filePath,
+    mimetype,
+  }: {
+    teamId: string;
+    filePath: string[];
+    mimetype: string;
+  },
+): Promise<void> {
+  const fileName = filePath.join("/");
+
+  try {
+    const supabase = await createAdminClient();
+    if (!supabase?.storage?.from) {
+      await updateDocumentByFileName(db, {
+        fileName,
+        teamId,
+        processingStatus: "completed",
+      });
+      return;
+    }
+
+    const { data: fileData, error: downloadError } = await supabase.storage
+      .from("vault")
+      .download(fileName);
+
+    if (downloadError || !fileData) {
+      logger.warn("Document download failed during inline processing", {
+        teamId,
+        fileName,
+        error: downloadError?.message,
+      });
+      await updateDocumentByFileName(db, {
+        fileName,
+        teamId,
+        processingStatus: "completed",
+      });
+      return;
+    }
+
+    if (mimetype.startsWith("image/")) {
+      if (isAIConfigured()) {
+        try {
+          const arrayBuffer = await fileData.arrayBuffer();
+          const classifier = new DocumentClassifier();
+          const result = await classifier.classifyImage({
+            content: arrayBuffer,
+          });
+
+          if (result) {
+            await updateDocumentByFileName(db, {
+              fileName,
+              teamId,
+              title: result.title ?? undefined,
+              summary: result.summary ?? undefined,
+              date: result.date ?? undefined,
+              language: result.language ?? undefined,
+              processingStatus: "completed",
+            });
+            return;
+          }
+        } catch (error) {
+          logger.warn("Image classification failed, marking completed", {
+            teamId,
+            fileName,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+
+      await updateDocumentByFileName(db, {
+        fileName,
+        teamId,
+        processingStatus: "completed",
+      });
+      return;
+    }
+
+    let extractedContent: string | null = null;
+    try {
+      extractedContent = await loadDocument({
+        content: fileData,
+        metadata: { mimetype },
+      });
+    } catch (error) {
+      logger.warn("Document text extraction failed, marking completed", {
+        teamId,
+        fileName,
+        mimetype,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    let title: string | undefined;
+    let summary: string | undefined;
+    let date: string | undefined;
+    let language: string | undefined;
+
+    if (extractedContent && isAIConfigured()) {
+      try {
+        const sample = getContentSample(extractedContent);
+        const classifier = new DocumentClassifier();
+        const classified = await classifier.classifyDocument({
+          content: sample,
+        });
+        if (classified) {
+          title = classified.title ?? undefined;
+          summary = classified.summary ?? undefined;
+          date = classified.date ?? undefined;
+          language = classified.language ?? undefined;
+        }
+      } catch (error) {
+        logger.warn("Document classification failed, saving extracted text", {
+          teamId,
+          fileName,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    await updateDocumentByFileName(db, {
+      fileName,
+      teamId,
+      title,
+      summary,
+      body: extractedContent ?? undefined,
+      date,
+      language,
+      processingStatus: "completed",
+    });
+  } catch (error) {
+    logger.error("Unexpected error in inline document processing", {
+      teamId,
+      fileName,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    await updateDocumentByFileName(db, {
+      fileName,
+      teamId,
+      processingStatus: "failed",
+    }).catch(() => {});
+  }
+}
 
 export const documentsRouter = createTRPCRouter({
   get: protectedProcedure
@@ -79,7 +237,6 @@ export const documentsRouter = createTRPCRouter({
         });
       }
 
-      // Delete from storage
       await remove(supabase, {
         bucket: "vault",
         path: document.pathTokens,
@@ -115,32 +272,26 @@ export const documentsRouter = createTRPCRouter({
         return;
       }
 
-      // Trigger BullMQ jobs for each supported document
-      // Use deterministic jobId based on teamId:filePath for deduplication
-      const jobResults = await Promise.all(
+      await Promise.all(
         supportedDocuments.map((item) =>
-          triggerJob(
-            "process-document",
-            {
-              filePath: item.filePath,
-              mimetype: item.mimetype,
-              teamId: teamId!,
-            },
-            "documents",
-            { jobId: `process-doc_${teamId}_${item.filePath.join("/")}` },
-          ),
+          processDocumentInline(db, {
+            teamId: teamId!,
+            filePath: item.filePath,
+            mimetype: item.mimetype,
+          }),
         ),
       );
 
       return {
-        jobs: jobResults.map((result) => ({ id: result.id })),
+        jobs: supportedDocuments.map((item) => ({
+          id: `process-doc_${teamId}_${item.filePath.join("/")}`,
+        })),
       };
     }),
 
   reprocessDocument: protectedProcedure
     .input(reprocessDocumentSchema)
     .mutation(async ({ ctx: { teamId, db }, input }) => {
-      // Get the document to reprocess
       const document = await getDocumentById(db, {
         id: input.id,
         teamId: teamId!,
@@ -153,12 +304,10 @@ export const documentsRouter = createTRPCRouter({
         });
       }
 
-      // Get mimetype from metadata
       const mimetype =
         (document.metadata as { mimetype?: string })?.mimetype ??
         "application/octet-stream";
 
-      // Validate pathTokens exists - required for job processing
       if (!document.pathTokens || document.pathTokens.length === 0) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -166,9 +315,7 @@ export const documentsRouter = createTRPCRouter({
         });
       }
 
-      // Check if it's a supported file type
       if (!isMimeTypeSupportedForProcessing(mimetype)) {
-        // Mark unsupported files as completed
         await updateDocumentProcessingStatus(db, {
           id: input.id,
           processingStatus: "completed",
@@ -180,34 +327,21 @@ export const documentsRouter = createTRPCRouter({
         };
       }
 
-      // Reset status to pending
       await updateDocumentProcessingStatus(db, {
         id: input.id,
         processingStatus: "pending",
       });
 
-      // Trigger reprocessing with unique jobId (includes timestamp)
-      // Unlike initial processing which uses deterministic IDs to prevent duplicate uploads,
-      // reprocessing MUST use unique IDs because BullMQ won't create a new job if an ID exists.
-      // Completed jobs are retained for 24h and failed for 7 days, so deterministic IDs
-      // would cause retries within these windows to silently fail (returns existing job).
-      const jobResult = await triggerJob(
-        "process-document",
-        {
-          filePath: document.pathTokens,
-          mimetype,
-          teamId: teamId!,
-        },
-        "documents",
-        {
-          jobId: `reprocess-doc_${teamId}_${document.pathTokens.join("/")}_${Date.now()}`,
-        },
-      );
+      await processDocumentInline(db, {
+        teamId: teamId!,
+        filePath: document.pathTokens,
+        mimetype,
+      });
 
       return {
         success: true,
-        jobId: jobResult.id,
-        document: { id: input.id, processingStatus: "pending" as const },
+        jobId: `reprocess-doc_${teamId}_${document.pathTokens.join("/")}_${Date.now()}`,
+        document: { id: input.id, processingStatus: "completed" as const },
       };
     }),
 

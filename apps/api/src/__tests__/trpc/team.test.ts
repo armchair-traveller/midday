@@ -368,8 +368,6 @@ describe("tRPC: team.delete", () => {
         stripeConnectStatus: null,
       }),
     );
-    mocks.getBankConnections.mockReset();
-    mocks.getBankConnections.mockImplementation(() => Promise.resolve([]));
     mocks.deleteTeam.mockReset();
     mocks.deleteTeam.mockImplementation(() =>
       Promise.resolve({
@@ -377,8 +375,6 @@ describe("tRPC: team.delete", () => {
         memberUserIds: ["test-user-id"],
       }),
     );
-    mocks.triggerJob.mockReset();
-    mocks.triggerJob.mockImplementation(() => ({ id: "job-del" }));
   });
 
   test("deletes team after access checks and calls deleteTeam", async () => {
@@ -393,17 +389,6 @@ describe("tRPC: team.delete", () => {
     expect(mocks.getTeamById).toHaveBeenCalledWith(
       expect.anything(),
       deleteTeamId,
-    );
-    expect(mocks.getBankConnections).toHaveBeenCalledWith(expect.anything(), {
-      teamId: deleteTeamId,
-    });
-    expect(mocks.triggerJob).toHaveBeenCalledWith(
-      "delete-team",
-      expect.objectContaining({
-        teamId: deleteTeamId,
-        connections: [],
-      }),
-      "teams",
     );
     expect(mocks.deleteTeam).toHaveBeenCalledWith(
       expect.anything(),
@@ -578,35 +563,8 @@ describe("tRPC: team.deleteInvite", () => {
   });
 });
 
-describe("tRPC: team.availablePlans", () => {
-  beforeEach(() => {
-    mocks.getAvailablePlans.mockReset();
-    mocks.getAvailablePlans.mockImplementation(() =>
-      Promise.resolve({ starter: true, pro: true }),
-    );
-  });
-
-  test("returns available plans from getAvailablePlans", async () => {
-    const caller = createCaller(createTestContext());
-    const result = await caller.availablePlans();
-
-    expect(result).toEqual({ starter: true, pro: true });
-    expect(mocks.getAvailablePlans).toHaveBeenCalledWith(
-      expect.anything(),
-      "test-team-id",
-    );
-  });
-});
-
 describe("tRPC: team.connectionStatus", () => {
-  beforeEach(() => {
-    mocks.getBankConnections.mockReset();
-    mocks.getBankConnections.mockImplementation(() => Promise.resolve([]));
-    mocks.getInboxAccounts.mockReset();
-    mocks.getInboxAccounts.mockImplementation(() => Promise.resolve([]));
-  });
-
-  test("returns empty connection lists from getBankConnections and getInboxAccounts", async () => {
+  test("returns empty connection lists in personal serverless mode", async () => {
     const caller = createCaller(createTestContext());
     const result = await caller.connectionStatus();
 
@@ -614,12 +572,5 @@ describe("tRPC: team.connectionStatus", () => {
       bankConnections: [],
       inboxAccounts: [],
     });
-    expect(mocks.getBankConnections).toHaveBeenCalledWith(expect.anything(), {
-      teamId: "test-team-id",
-    });
-    expect(mocks.getInboxAccounts).toHaveBeenCalledWith(
-      expect.anything(),
-      "test-team-id",
-    );
   });
 });
