@@ -2,8 +2,9 @@
 
 import { Button } from "@midday/ui/button";
 import { Icons } from "@midday/ui/icons";
-import { AddAccountButton } from "@/components/add-account-button";
+import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
 import { useTransactionFilterParamsWithPersistence } from "@/hooks/use-transaction-filter-params-with-persistence";
+import { useTransactionParams } from "@/hooks/use-transaction-params";
 
 export function NoResults() {
   const { clearAllFilters } = useTransactionFilterParamsWithPersistence();
@@ -28,17 +29,34 @@ export function NoResults() {
 }
 
 export function NoTransactions() {
+  const { setParams: setTransactionParams } = useTransactionParams();
+  const [, setImportParams] = useQueryStates({
+    step: parseAsString,
+    hide: parseAsBoolean,
+  });
+
   return (
     <div className="absolute w-full h-[calc(100vh-300px)] top-0 left-0 flex items-center justify-center z-20">
       <div className="text-center max-w-sm mx-auto flex flex-col items-center justify-center">
         <h2 className="text-xl font-medium mb-2">No transactions</h2>
         <p className="text-sm text-[#878787] mb-6">
-          Connect your bank account to automatically import transactions and
-          unlock powerful financial insights to help you make smarter money
-          decisions.
+          Add a transaction manually or import a CSV statement to start tracking
+          your finances.
         </p>
 
-        <AddAccountButton />
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setImportParams({ step: "import", hide: true })}
+          >
+            Import CSV
+          </Button>
+          <Button
+            onClick={() => setTransactionParams({ createTransaction: true })}
+          >
+            Create transaction
+          </Button>
+        </div>
       </div>
     </div>
   );

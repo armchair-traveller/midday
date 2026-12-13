@@ -41,9 +41,7 @@ import { FormatAmount } from "./format-amount";
 import { EditBankAccountModal } from "./modals/edit-bank-account-modal";
 
 type Props = {
-  data: NonNullable<
-    RouterOutputs["bankConnections"]["get"]
-  >[number]["bankAccounts"][number];
+  data: RouterOutputs["bankAccounts"]["get"][number];
   provider?: string | null;
 };
 
@@ -122,7 +120,14 @@ export function BankAccount({ data, provider }: Props) {
     sortCode,
     availableBalance,
     creditLimit,
-  } = data;
+  } = data as typeof data & {
+    bic?: string | null;
+    routingNumber?: string | null;
+    wireRoutingNumber?: string | null;
+    sortCode?: string | null;
+    availableBalance?: number | null;
+    creditLimit?: number | null;
+  };
 
   // Determine if this is a US or EU account based on provider
   const isUSAccount = provider === "teller" || provider === "plaid";
@@ -153,9 +158,6 @@ export function BankAccount({ data, provider }: Props) {
           queryKey: trpc.bankAccounts.get.queryKey(),
         });
         queryClient.invalidateQueries({
-          queryKey: trpc.bankConnections.get.queryKey(),
-        });
-        queryClient.invalidateQueries({
           queryKey: trpc.overview.summary.queryKey(),
         });
         setDeleteValue("");
@@ -169,9 +171,6 @@ export function BankAccount({ data, provider }: Props) {
       onSuccess: () => {
         queryClient.invalidateQueries({
           queryKey: trpc.bankAccounts.get.queryKey(),
-        });
-        queryClient.invalidateQueries({
-          queryKey: trpc.bankConnections.get.queryKey(),
         });
         queryClient.invalidateQueries({
           queryKey: trpc.overview.summary.queryKey(),

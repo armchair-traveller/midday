@@ -35,8 +35,8 @@ export function TaxRateAssistant({
     onSuccess: ({ data }) => {
       setLoading(false);
 
-      if (data) {
-        setResult(data);
+      if (data && !data.disabled && typeof data.taxRate === "number") {
+        setResult({ taxRate: data.taxRate, country: data.country });
         onSelect?.(data.taxRate);
       }
     },

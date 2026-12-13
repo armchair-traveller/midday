@@ -7,7 +7,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { SelectCurrency as SelectCurrencyBase } from "@/components/select-currency";
 import { useInvalidateTransactionQueries } from "@/hooks/use-invalidate-transaction-queries";
-import { useJobStatus } from "@/hooks/use-job-status";
+import {
+  extractInlineJobPayload,
+  type InlineJobStatus,
+  useJobStatus,
+} from "@/hooks/use-job-status";
 import { useTeamMutation, useTeamQuery } from "@/hooks/use-team";
 import { useTRPC } from "@/trpc/client";
 
@@ -17,6 +21,9 @@ export function SelectCurrency() {
   const { toast, update, dismiss } = useToast();
   const [isSyncing, setSyncing] = useState(false);
   const [jobId, setJobId] = useState<string | undefined>();
+  const [inlineStatus, setInlineStatus] = useState<
+    InlineJobStatus | undefined
+  >();
   const [toastId, setToastId] = useState<string | null>(null);
   const toastIdRef = useRef<string | null>(null);
   const lastProgressRef = useRef<number | undefined>(undefined);
@@ -30,8 +37,25 @@ export function SelectCurrency() {
         setSyncing(true);
       },
       onSuccess: (data) => {
-        if (data?.id) {
-          setJobId(data.id);
+        const inline = extractInlineJobPayload(data);
+        if (inline.status === "completed") {
+          setSyncing(false);
+          setJobId(undefined);
+          setInlineStatus(undefined);
+          invalidateTransactionQueries();
+          queryClient.invalidateQueries({
+            queryKey: trpc.bankAccounts.get.queryKey(),
+          });
+          toast({
+            duration: 3500,
+            variant: "success",
+            title: "Transactions and account balances updated.",
+          });
+          return;
+        }
+        if (inline.id) {
+          setInlineStatus(inline.status);
+          setJobId(inline.id);
         }
       },
       onError: () => {
@@ -55,6 +79,7 @@ export function SelectCurrency() {
   const { status, progress } = useJobStatus({
     jobId,
     enabled: !!jobId,
+    initialStatus: inlineStatus,
   });
 
   const handleChange = async (baseCurrency: string) => {

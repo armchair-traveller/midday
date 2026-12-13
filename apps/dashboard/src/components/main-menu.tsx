@@ -15,7 +15,6 @@ const icons = {
   "/customers": () => <Icons.Customers size={20} />,
   "/vault": () => <Icons.Vault size={20} />,
   "/settings": () => <Icons.Settings size={20} />,
-  "/apps": () => <Icons.Apps size={20} />,
   "/inbox": () => <Icons.Inbox2 size={20} />,
 } as const;
 
@@ -37,10 +36,6 @@ const items = [
         name: "Categories",
       },
       {
-        path: "/transactions?step=connect",
-        name: "Connect bank",
-      },
-      {
         path: "/transactions?step=import&hide=true",
         name: "Import",
       },
@@ -50,7 +45,6 @@ const items = [
   {
     path: "/inbox",
     name: "Inbox",
-    children: [{ path: "/inbox/settings", name: "Settings" }],
   },
   {
     path: "/invoices",
@@ -75,20 +69,11 @@ const items = [
     name: "Vault",
   },
   {
-    path: "/apps",
-    name: "Apps",
-    children: [
-      { path: "/apps", name: "All" },
-      { path: "/apps?tab=installed", name: "Installed" },
-    ],
-  },
-  {
     path: "/settings",
     name: "Settings",
     children: [
       { path: "/settings", name: "General" },
-      { path: "/settings/billing", name: "Billing" },
-      { path: "/settings/accounts", name: "Bank Connections" },
+      { path: "/settings/accounts", name: "Accounts" },
       { path: "/settings/members", name: "Members" },
       { path: "/settings/notifications", name: "Notifications" },
       { path: "/settings/developer", name: "Developer" },

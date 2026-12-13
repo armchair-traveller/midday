@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
 import {
   Accordion,
@@ -29,11 +30,10 @@ import { Separator } from "@midday/ui/separator";
 import { Spinner } from "@midday/ui/spinner";
 import { Switch } from "@midday/ui/switch";
 import NumberFlow from "@number-flow/react";
-import { useOpenPanel } from "@openpanel/nextjs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { z } from "zod/v3";
-import { useJobStatus } from "@/hooks/use-job-status";
+import { extractInlineJobPayload, useJobStatus } from "@/hooks/use-job-status";
 import { useTeamMutation, useTeamQuery } from "@/hooks/use-team";
 import { useUserQuery } from "@/hooks/use-user";
 import { useZodForm } from "@/hooks/use-zod-form";
@@ -108,6 +108,8 @@ export function ExportTransactionsModal({
   const { status: jobStatus } = useJobStatus({
     jobId: exportData?.runId,
     enabled: !!exportData?.runId && isOpen,
+    initialStatus: exportData?.status,
+    initialResult: exportData?.result,
   });
 
   // Handle job completion/failure
@@ -165,10 +167,25 @@ export function ExportTransactionsModal({
   const exportMutation = useMutation(
     trpc.transactions.export.mutationOptions({
       onSuccess: (data) => {
-        if (data?.id) {
-          setExportData({ runId: data.id, exportType: "file" });
+        const inline = extractInlineJobPayload(data);
+        if (inline.id) {
+          setExportData({
+            runId: inline.id,
+            exportType: "file",
+            status: inline.status,
+            result: inline.result,
+          });
           setRowSelection("review", {});
-          // Close modal immediately - toast will show progress
+          if (inline.status === "completed") {
+            setIsExporting(false);
+            queryClient.invalidateQueries({
+              queryKey: trpc.transactions.get.infiniteQueryKey(),
+            });
+            queryClient.invalidateQueries({
+              queryKey: trpc.transactions.getReviewCount.queryKey(),
+            });
+          }
+          // Close modal immediately - toast will show progress/completion
           onOpenChange(false);
         }
       },

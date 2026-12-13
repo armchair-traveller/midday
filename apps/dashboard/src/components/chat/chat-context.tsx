@@ -1,8 +1,8 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
-import { useOpenPanel } from "@openpanel/nextjs";
 import { DefaultChatTransport } from "ai";
 import type { ReactNode } from "react";
 import {
@@ -13,6 +13,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { isAINotConfiguredError } from "@/store/chat";
+import { buildApiUrl } from "@/utils/environment";
 import { getAccessToken } from "@/utils/session";
 
 export type RateLimitInfo = { limit: number; remaining: number };
@@ -30,6 +32,7 @@ export type ChatState = ReturnType<typeof useChat> & {
   setChatTitle: (v: string | null) => void;
   rateLimit: RateLimitInfo | null;
   rateLimitExceeded: boolean;
+  aiNotConfigured: boolean;
   mentionedApps: ConnectedApp[];
   addMentionedApp: (app: ConnectedApp) => void;
   removeMentionedApp: (slug: string) => void;
@@ -51,6 +54,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [chatTitle, setChatTitle] = useState<string | null>(null);
   const [rateLimit, setRateLimit] = useState<RateLimitInfo | null>(null);
   const [rateLimitExceeded, setRateLimitExceeded] = useState(false);
+  const [aiNotConfigured, setAiNotConfigured] = useState(false);
   const [mentionedApps, setMentionedApps] = useState<ConnectedApp[]>([]);
 
   const mentionedAppsRef = useRef(mentionedApps);
@@ -74,7 +78,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const chatTransport = useMemo(
     () =>
       new DefaultChatTransport({
-        api: `${process.env.NEXT_PUBLIC_API_URL}/chat`,
+        api: buildApiUrl("/chat"),
         headers: async () => {
           const token = await getAccessToken();
           const timezone =
@@ -108,6 +112,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       }
     },
     onError: (err) => {
+      if (isAINotConfiguredError(err)) {
+        setAiNotConfigured(true);
+        return;
+      }
       if (err.message?.includes("RATE_LIMIT_EXCEEDED")) {
         setRateLimitExceeded(true);
         return;
@@ -118,6 +126,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const trackedSendMessage: typeof chat.sendMessage = useCallback(
     (...args) => {
+      setAiNotConfigured(false);
       track(LogEvents.AssistantMessageSent.name);
       return chat.sendMessage(...args);
     },
@@ -135,6 +144,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setChatTitle,
         rateLimit,
         rateLimitExceeded,
+        aiNotConfigured,
         mentionedApps,
         addMentionedApp,
         removeMentionedApp,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
 import { uniqueCurrencies } from "@midday/location/currencies";
 import { AnimatedSizeContainer } from "@midday/ui/animated-size-container";
@@ -10,16 +11,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@midday/ui/dialog";
-import { Icons } from "@midday/ui/icons";
 import { SubmitButtonMorph } from "@midday/ui/submit-button-morph";
 import { useToast } from "@midday/ui/use-toast";
 import { stripSpecialCharacters } from "@midday/utils";
-import { useOpenPanel } from "@openpanel/nextjs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { useInvalidateTransactionQueries } from "@/hooks/use-invalidate-transaction-queries";
-import { useJobStatus } from "@/hooks/use-job-status";
+import {
+  extractInlineJobPayload,
+  type InlineJobStatus,
+  useJobStatus,
+} from "@/hooks/use-job-status";
 import { useTeamQuery } from "@/hooks/use-team";
 import { useUpload } from "@/hooks/use-upload";
 import { useUserQuery } from "@/hooks/use-user";
@@ -40,6 +43,10 @@ export function ImportModal() {
   const queryClient = useQueryClient();
   const invalidateTransactionQueries = useInvalidateTransactionQueries();
   const [jobId, setJobId] = useState<string | undefined>();
+  const [inlineStatus, setInlineStatus] = useState<
+    InlineJobStatus | undefined
+  >();
+  const [inlineResult, setInlineResult] = useState<unknown>();
   const [isImporting, setIsImporting] = useState(false);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stepTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -73,14 +80,19 @@ export function ImportModal() {
   const { status, progressStep, progress, result } = useJobStatus({
     jobId,
     enabled: !!jobId && isOpen,
+    initialStatus: inlineStatus,
+    initialResult: inlineResult,
     refetchInterval: 300,
   });
 
   const importTransactions = useMutation(
     trpc.transactions.import.mutationOptions({
       onSuccess: (data) => {
-        if (data?.id) {
-          setJobId(data.id);
+        const inline = extractInlineJobPayload(data);
+        if (inline.id || inline.status === "completed") {
+          setInlineStatus(inline.status);
+          setInlineResult(inline.result);
+          setJobId(inline.id ?? "inline-import");
         } else {
           setIsImporting(false);
           toast({
@@ -93,6 +105,8 @@ export function ImportModal() {
       onError: () => {
         setIsImporting(false);
         setJobId(undefined);
+        setInlineStatus(undefined);
+        setInlineResult(undefined);
 
         toast({
           duration: 3500,
@@ -141,6 +155,8 @@ export function ImportModal() {
     setFirstRows(null);
     setPageNumber(0);
     setJobId(undefined);
+    setInlineStatus(undefined);
+    setInlineResult(undefined);
     reset();
   };
 
@@ -233,10 +249,6 @@ export function ImportModal() {
       // Also invalidate bank-related queries
       queryClient.invalidateQueries({
         queryKey: trpc.bankAccounts.get.queryKey(),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: trpc.bankConnections.get.queryKey(),
       });
 
       const jobResult = result as
@@ -343,15 +355,6 @@ export function ImportModal() {
         <div className="p-4 pb-0 max-h-[calc(100svh-10vw)] overflow-y-auto overflow-x-visible">
           <DialogHeader>
             <div className="flex space-x-4 items-center mb-4">
-              {!params.hide && (
-                <button
-                  type="button"
-                  className="items-center border bg-accent p-1"
-                  onClick={() => setParams({ step: "connect" })}
-                >
-                  <Icons.ArrowBack />
-                </button>
-              )}
               <DialogTitle className="m-0 p-0">
                 {page === "select-file" && "Select file"}
                 {page === "confirm-import" && "Confirm import"}

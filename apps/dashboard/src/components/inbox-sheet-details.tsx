@@ -12,6 +12,7 @@ import { InboxActions } from "@/components/inbox/inbox-actions";
 import { useInboxParams } from "@/hooks/use-inbox-params";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
+import { buildApiUrl } from "@/utils/environment";
 import { getWebsiteLogo } from "@/utils/logos";
 
 export function InboxSheetDetails() {
@@ -121,7 +122,9 @@ export function InboxSheetDetails() {
           <div className="h-full flex items-center justify-center">
             <FileViewer
               mimeType={data.contentType}
-              url={`${process.env.NEXT_PUBLIC_API_URL}/files/proxy?filePath=vault/${data.filePath.join("/")}`}
+              url={buildApiUrl("/files/proxy", {
+                filePath: `vault/${data.filePath.join("/")}`,
+              })}
               maxWidth={565}
             />
           </div>

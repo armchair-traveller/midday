@@ -23,6 +23,7 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useOnClickOutside } from "usehooks-ts";
 import { useSuccessSound } from "@/hooks/use-success-sound";
 import { downloadFile } from "@/lib/download";
+import { buildApiUrl } from "@/utils/environment";
 
 function StripeLogo({ className }: { className?: string }) {
   return (
@@ -338,10 +339,8 @@ export function PaymentModal({
     setError(null);
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://api.midday.ai";
-
       const response = await fetch(
-        `${apiUrl}/invoice-payments/payment-intent`,
+        buildApiUrl("/invoice-payments/payment-intent"),
         {
           method: "POST",
           headers: {
@@ -431,7 +430,10 @@ export function PaymentModal({
       setIsDownloading(true);
       try {
         await downloadFile(
-          `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice?token=${invoiceToken}&type=receipt`,
+          buildApiUrl("/files/download/invoice", {
+            token: invoiceToken,
+            type: "receipt",
+          }),
           `receipt-${invoiceNumber}.pdf`,
         );
         // Add minimum delay to show spinner

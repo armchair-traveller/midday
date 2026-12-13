@@ -1,7 +1,5 @@
 "use client";
 
-import { emit, invoke, listen, Window } from "@midday/desktop-client/core";
-import { isDesktopApp } from "@midday/desktop-client/platform";
 import {
   Command,
   CommandEmpty,
@@ -32,6 +30,7 @@ import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useSearchStore } from "@/store/search";
 import { useTRPC } from "@/trpc/client";
+import { buildApiUrl } from "@/utils/environment";
 import { FilePreviewIcon } from "../file-preview-icon";
 import { TrackerTimer } from "../tracker-timer";
 
@@ -105,7 +104,7 @@ function DownloadButton({
   let invoiceId: string | null = null;
   if (isInvoiceDownload) {
     try {
-      invoiceId = new URL(href).searchParams.get("id");
+      invoiceId = new URL(href, "http://localhost").searchParams.get("id");
     } catch {
       // Invalid URL, will fall back to url type
     }
@@ -174,48 +173,6 @@ const formatGroupName = (name: string): string | null => {
   }
 };
 
-// Add desktop navigation function
-const handleDesktopNavigation = async (
-  path: string,
-  params?: Record<string, any>,
-) => {
-  if (!isDesktopApp()) return false;
-
-  try {
-    // Step 1: Get the main window first to check its current path
-    const mainWindow = await Window.getByLabel("main");
-
-    if (!mainWindow) {
-      console.error("Main window not found for navigation");
-      return false;
-    }
-
-    // Step 2: Close search window
-    await emit("search-window-close-requested");
-
-    // Step 3: Show and focus main window
-    await invoke("show_window");
-
-    // Step 4: Navigate in main window context
-    // If we have params, we need to use the main window's current path
-    // If it's a full path (like /inbox?inboxId=...), use it directly
-    if (params && Object.keys(params).length > 0) {
-      // For param navigation, we want to stay on the current main window page
-      // but we can't easily get the main window's current path from here
-      // So let's send a special signal to navigate with params on current page
-      await mainWindow.emit("desktop-navigate-with-params", { params });
-    } else {
-      // For full path navigation, use the path directly
-      await mainWindow.emit("desktop-navigate", { path, params });
-    }
-
-    return true;
-  } catch (error) {
-    console.error("Failed to handle desktop navigation:", error);
-    return false;
-  }
-};
-
 const useSearchNavigation = () => {
   const router = useRouter();
   const { setOpen } = useSearchStore();
@@ -225,50 +182,17 @@ const useSearchNavigation = () => {
   const { setParams: setTransactionParams } = useTransactionParams();
   const { setParams: setDocumentParams } = useDocumentParams();
 
-  const shouldUseWebNavigation = async () => {
-    if (!isDesktopApp()) {
-      return true;
-    }
-
-    try {
-      const currentWindow = await Window.getCurrent();
-      const currentLabel = currentWindow.label;
-      return currentLabel === "main";
-    } catch (error) {
-      console.error("Failed to get current window label:", error);
-      return false;
-    }
-  };
-
   const navigateWithParams = async (
     params: Record<string, any>,
     paramSetter: (params: any) => void,
   ) => {
-    const useWebNav = await shouldUseWebNavigation();
-
-    if (useWebNav) {
-      // Web mode - use traditional navigation
-      setOpen();
-      paramSetter(params);
-      return;
-    }
-
-    // Desktop mode - use params-only navigation to stay on current main window page
-    await handleDesktopNavigation("", params);
+    setOpen();
+    paramSetter(params);
   };
 
   const navigateToPath = async (path: string) => {
-    const useWebNav = await shouldUseWebNavigation();
-
-    if (useWebNav) {
-      // Web mode - use traditional navigation
-      setOpen();
-      router.push(path);
-      return;
-    }
-
-    // Desktop mode - use full path navigation
-    await handleDesktopNavigation(path);
+    setOpen();
+    router.push(path);
   };
 
   return {
@@ -373,11 +297,12 @@ const SearchResultItemDisplay = ({
             <div className="flex items-center gap-2 invisible group-hover/item:visible group-focus/item:visible group-aria-selected/item:visible">
               <CopyButton path={`?documentId=${item.id}`} />
               <DownloadButton
-                href={`${process.env.NEXT_PUBLIC_API_URL}/files/download/file?path=${item.data?.path_tokens?.join("/")}&filename=${
-                  (item.data?.title ||
+                href={buildApiUrl("/files/download/file", {
+                  path: item.data?.path_tokens?.join("/"),
+                  filename: (item.data?.title ||
                     (item.data?.name as string)?.split("/").at(-1) ||
-                    "") as string
-                }`}
+                    "") as string,
+                })}
                 filename={
                   (item.data?.title ||
                     (item.data?.name as string)?.split("/").at(-1) ||
@@ -430,7 +355,10 @@ const SearchResultItemDisplay = ({
             <div className="flex items-center gap-2 invisible group-hover/item:visible group-focus/item:visible group-aria-selected/item:visible">
               <CopyButton path={`?invoiceId=${item.id}&invoiceType=details`} />
               <DownloadButton
-                href={`${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice?id=${item.id}&size=${item?.data?.template?.size}`}
+                href={buildApiUrl("/files/download/invoice", {
+                  id: item.id,
+                  size: item?.data?.template?.size,
+                })}
                 filename={`${item.data.invoice_number || "invoice"}.pdf`}
               />
               <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
@@ -470,7 +398,10 @@ const SearchResultItemDisplay = ({
             <div className="flex items-center gap-2 invisible group-hover/item:visible group-focus/item:visible group-aria-selected/item:visible">
               <CopyButton path={`/inbox?inboxId=${item.id}`} />
               <DownloadButton
-                href={`${process.env.NEXT_PUBLIC_API_URL}/files/download/file?path=${item.data?.file_path?.join("/")}&filename=${item.data?.file_name || ""}`}
+                href={buildApiUrl("/files/download/file", {
+                  path: item.data?.file_path?.join("/"),
+                  filename: item.data?.file_name || "",
+                })}
                 filename={item.data?.file_name || "download"}
               />
               <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
@@ -578,38 +509,13 @@ export function Search() {
     "esc",
     () => {
       setDebouncedSearch("");
-      emit("search-window-close-requested");
     },
     {
       enableOnFormTags: true,
     },
   );
 
-  useEffect(() => {
-    if (!isDesktopApp()) {
-      return;
-    }
-
-    const unlistenPromise = listen("search-window-open", (event) => {
-      const isOpen = event.payload as boolean;
-      if (isOpen) {
-        // Refetch timer status to get the most up-to-date information
-        refetchTimerStatus();
-
-        // Focus the search input field when window opens
-        setTimeout(() => {
-          searchInputRef.current?.focus();
-        }, 100); // Small delay to ensure window is fully rendered
-      }
-    });
-
-    // Cleanup function
-    return () => {
-      unlistenPromise.then((unlisten) => unlisten());
-    };
-  }, [refetchTimerStatus]);
-
-  // Refetch timer status when search component mounts (for both desktop and web)
+  // Refetch timer status when search component mounts
   useEffect(() => {
     refetchTimerStatus();
   }, [refetchTimerStatus]);
@@ -805,7 +711,7 @@ export function Search() {
   ]);
 
   useEffect(() => {
-    if (height.current && ref.current && !isDesktopApp()) {
+    if (height.current && ref.current) {
       const el = height.current;
       const wrapper = ref.current;
       let animationFrame: number;

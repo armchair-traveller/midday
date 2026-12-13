@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import { useState } from "react";
 import { useUserQuery } from "@/hooks/use-user";
 import { saveFile } from "@/lib/save-file";
+import { buildApiUrl } from "@/utils/environment";
 
 type Invoice = {
   id: string;
@@ -23,7 +24,6 @@ export function useDownloadInvoicesZip() {
 
     try {
       const zip = new JSZip();
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
       // Track used filenames to avoid duplicates
       const usedFilenames = new Set<string>();
@@ -31,11 +31,12 @@ export function useDownloadInvoicesZip() {
       // Fetch each invoice PDF and add to zip
       const filePromises = invoices.map(async (invoice, index) => {
         try {
-          const url = new URL(`${apiUrl}/files/download/invoice`);
-          url.searchParams.set("id", invoice.id);
-          url.searchParams.set("fk", user.fileKey!);
+          const url = buildApiUrl("/files/download/invoice", {
+            id: invoice.id,
+            fk: user.fileKey!,
+          });
 
-          const response = await fetch(url.toString());
+          const response = await fetch(url);
           if (!response.ok) {
             throw new Error(
               `Failed to fetch invoice ${invoice.id}: ${response.statusText}`,

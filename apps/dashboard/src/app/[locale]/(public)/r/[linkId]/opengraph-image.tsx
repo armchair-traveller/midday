@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 import { getChartDisplayName } from "@/components/metrics/utils/chart-types";
 import { getQueryClient, trpc } from "@/trpc/server";
+import { loadOgFonts } from "@/utils/og-fonts";
 
 export const contentType = "image/png";
 
@@ -32,14 +33,6 @@ export default async function Image({ params }: Props) {
     notFound();
   }
 
-  const hedvigSerifFont = fetch(
-    "https://cdn.midday.ai/fonts/HedvigSerif/HedvigLettersSerif-Regular.ttf?c=1",
-  ).then((res) => res.arrayBuffer());
-
-  const hedvigSansFont = fetch(
-    "https://cdn.midday.ai/fonts/HedvigSans/HedvigLettersSans-Regular.ttf",
-  ).then((res) => res.arrayBuffer());
-
   const chartName = getChartDisplayName(report.type as any);
   const fromDate = parseISO(report.from!);
   const toDate = parseISO(report.to!);
@@ -50,7 +43,14 @@ export default async function Image({ params }: Props) {
 
   const teamName = report.teamName || "Company";
   const logoUrl = report.teamLogoUrl;
-  const isValidLogo = logoUrl ? await isValidLogoUrl(logoUrl) : false;
+
+  const [isValidLogo, fonts] = await Promise.all([
+    logoUrl ? isValidLogoUrl(logoUrl) : Promise.resolve(false),
+    loadOgFonts(["hedvig-sans", "hedvig-serif"]),
+  ]);
+
+  const hasSerif = fonts?.some((f) => f.name === "hedvig-serif") ?? false;
+  const hasSans = fonts?.some((f) => f.name === "hedvig-sans") ?? false;
 
   return new ImageResponse(
     <ReportOgTemplate
@@ -59,24 +59,13 @@ export default async function Image({ params }: Props) {
       dateRangeDisplay={dateRangeDisplay}
       logoUrl={logoUrl}
       isValidLogo={isValidLogo}
+      serifFontFamily={hasSerif ? "hedvig-serif" : undefined}
+      sansFontFamily={hasSans ? "hedvig-sans" : undefined}
     />,
     {
       width: 1200,
       height: 630,
-      fonts: [
-        {
-          name: "hedvig-sans",
-          data: await hedvigSansFont,
-          style: "normal",
-          weight: 400,
-        },
-        {
-          name: "hedvig-serif",
-          data: await hedvigSerifFont,
-          style: "normal",
-          weight: 400,
-        },
-      ],
+      ...(fonts ? { fonts } : {}),
     },
   );
 }
@@ -87,12 +76,16 @@ function ReportOgTemplate({
   dateRangeDisplay,
   logoUrl,
   isValidLogo,
+  serifFontFamily,
+  sansFontFamily,
 }: {
   teamName: string;
   chartName: string;
   dateRangeDisplay: string;
   logoUrl?: string | null;
   isValidLogo: boolean;
+  serifFontFamily?: string;
+  sansFontFamily?: string;
 }) {
   return (
     <div tw="h-full w-full flex flex-col bg-[#0C0C0C] font-sans p-16 py-8">
@@ -117,7 +110,7 @@ function ReportOgTemplate({
         {/* Report Type */}
         <h1
           tw="text-[80px] text-white mb-6 text-center"
-          style={{ fontFamily: "hedvig-serif" }}
+          style={serifFontFamily ? { fontFamily: serifFontFamily } : undefined}
         >
           {chartName}
         </h1>
@@ -125,7 +118,7 @@ function ReportOgTemplate({
         {/* Company Name */}
         <h2
           tw="text-[36px] text-white mb-8 text-center"
-          style={{ fontFamily: "hedvig-sans" }}
+          style={sansFontFamily ? { fontFamily: sansFontFamily } : undefined}
         >
           {teamName}
         </h2>
@@ -133,7 +126,7 @@ function ReportOgTemplate({
         {/* Date Range */}
         <p
           tw="text-[28px] text-[#858585] text-center"
-          style={{ fontFamily: "hedvig-sans" }}
+          style={sansFontFamily ? { fontFamily: sansFontFamily } : undefined}
         >
           {dateRangeDisplay}
         </p>

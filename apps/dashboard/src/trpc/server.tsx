@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createApiApp } from "@midday/api/app";
 import type { AppRouter } from "@midday/api/trpc/routers/_app";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { createTRPCClient, httpLink, loggerLink } from "@trpc/client";
@@ -20,25 +21,24 @@ import {
 //            will return the same client during the same request.
 export const getQueryClient = cache(makeQueryClient);
 
-// Server-side: prefer Railway private networking (skips DNS + TLS + Cloudflare)
-// Falls back to public URL for local dev / non-Railway environments
-const API_BASE_URL =
-  process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL;
+const INTERNAL_TRPC_URL = "http://internal/api/trpc";
 
-const SSR_FETCH_TIMEOUT_MS = 8_000;
+let inProcessApiApp: ReturnType<typeof createApiApp> | null = null;
 
-function fetchWithTimeout(
+function getInProcessApiApp() {
+  if (!inProcessApiApp) {
+    inProcessApiApp = createApiApp({ basePath: "/api" });
+  }
+  return inProcessApiApp;
+}
+
+function fetchInProcess(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
-  const timeoutSignal = AbortSignal.timeout(SSR_FETCH_TIMEOUT_MS);
-  const signal = init?.signal
-    ? AbortSignal.any([init.signal, timeoutSignal])
-    : timeoutSignal;
-
-  const headers = new Headers(init?.headers);
-
-  return fetch(input, { ...init, signal, headers });
+  const request =
+    input instanceof Request && !init ? input : new Request(input, init);
+  return Promise.resolve(getInProcessApiApp().fetch(request));
 }
 
 export const trpc = createTRPCOptionsProxy<AppRouter>({
@@ -46,13 +46,12 @@ export const trpc = createTRPCOptionsProxy<AppRouter>({
   client: createTRPCClient({
     links: [
       httpLink({
-        url: `${API_BASE_URL}/trpc`,
+        url: INTERNAL_TRPC_URL,
         transformer: superjson,
-        fetch: fetchWithTimeout,
+        fetch: fetchInProcess,
         async headers() {
           const requestContext = await getServerRequestContext();
 
-          // Pass force-primary cookie as header to API for replication lag handling
           const forcePrimary = getForcePrimaryFromCookies(
             requestContext.cookieStore,
           );
@@ -119,14 +118,9 @@ export function batchPrefetch<T extends ReturnType<TRPCQueryOptions<any>>>(
 }
 
 /**
- * Get a tRPC client for server-side API routes
- * Use this when you need to call mutations from API routes (e.g., webhooks, callbacks)
- * For queries, use the `trpc` proxy with `queryOptions` instead
- *
- * @param options.forcePrimary - Force all reads to use the primary database,
- *   bypassing replicas. Use this in auth callbacks and other flows where
- *   read-after-write consistency is critical (e.g., reading a user that was
- *   just created). This is more reliable than depending on the cookie alone.
+ * Get a tRPC client for server-side API routes and actions.
+ * Delegates directly to the in-process Hono app to avoid HTTP loopback
+ * and Vercel Preview Protection 401 errors.
  */
 export async function getTRPCClient(options?: { forcePrimary?: boolean }) {
   const requestContext = await getServerRequestContext();
@@ -138,9 +132,9 @@ export async function getTRPCClient(options?: { forcePrimary?: boolean }) {
   return createTRPCClient<AppRouter>({
     links: [
       httpLink({
-        url: `${API_BASE_URL}/trpc`,
+        url: INTERNAL_TRPC_URL,
         transformer: superjson,
-        fetch: fetchWithTimeout,
+        fetch: fetchInProcess,
         headers: buildTRPCRequestHeaders({
           session: requestContext.session,
           forcePrimary: shouldForcePrimary,

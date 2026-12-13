@@ -1,8 +1,10 @@
 import { decrypt } from "@midday/encryption";
 import { HtmlTemplate } from "@midday/invoice/templates/html";
 import { createClient } from "@midday/supabase/server";
+import { isAllowedOwnerEmail } from "@midday/utils/owner-auth";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import type { SearchParams } from "nuqs";
 import { InvoiceViewWrapper } from "@/components/invoice-view-wrapper";
 import { getQueryClient, trpc } from "@/trpc/server";
@@ -79,14 +81,17 @@ async function updateInvoiceViewedAt(id: string) {
 
 export default async function Page(props: Props) {
   const params = await props.params;
-  const supabase = await createClient({ admin: true });
+  const supabase = await createClient();
   const searchParams = await props.searchParams;
   const viewerParam = searchParams?.viewer as string | undefined;
   const viewer = viewerParam ? decodeURIComponent(viewerParam) : undefined;
 
   const {
-    data: { session },
-  } = await supabase.auth.getSession();
+    data: { user: authUser },
+  } = await supabase.auth.getUser();
+  const isOwnerAuthenticated = Boolean(
+    authUser && isAllowedOwnerEmail(authUser.email),
+  );
 
   const queryClient = getQueryClient();
 
@@ -100,23 +105,27 @@ export default async function Page(props: Props) {
     notFound();
   }
 
-  if (viewer && viewer.trim().length > 0) {
+  if (viewer && viewer.trim().length > 0 && invoice.id) {
     try {
       const decryptedEmail = decrypt(viewer);
 
       if (decryptedEmail === invoice?.customer?.email) {
-        // Only update the invoice viewed_at if the user is a viewer
-        // Fire and forget - don't block the page render
-        updateInvoiceViewedAt(invoice.id!).catch(() => {});
+        const invoiceId = invoice.id;
+        after(async () => {
+          try {
+            await updateInvoiceViewedAt(invoiceId);
+          } catch {
+            // Non-blocking best-effort view timestamp update
+          }
+        });
       }
     } catch (_error) {
-      // Silently fail if decryption fails - viewer might be invalid or malformed
-      // This is expected when accessing the invoice without a valid viewer parameter
+      // Silently ignore invalid/malformed viewer query tokens
     }
   }
 
-  // If the invoice is draft and the user is not logged in, return 404 or if the invoice is not found
-  if (!invoice || (invoice.status === "draft" && !session)) {
+  // Only allow the authenticated owner to preview draft invoices
+  if (invoice.status === "draft" && !isOwnerAuthenticated) {
     notFound();
   }
 
@@ -128,39 +137,24 @@ export default async function Page(props: Props) {
     invoice.template.paymentEnabled && invoice.team?.stripeConnected === true;
 
   return (
-    <>
-      <InvoiceViewWrapper
-        token={invoice.token}
-        invoiceNumber={invoice.invoiceNumber || "invoice"}
-        paymentEnabled={paymentEnabled}
-        amount={invoice.amount ?? undefined}
-        currency={invoice.currency ?? undefined}
-        initialStatus={invoice.status}
-        customerName={
-          invoice.customerName || (invoice.customer?.name as string)
-        }
-        customerWebsite={invoice.customer?.website}
-        customerPortalEnabled={invoice.customer?.portalEnabled ?? false}
-        customerPortalId={invoice.customer?.portalId ?? undefined}
-        invoiceWidth={width}
-      >
-        <div className="pb-24 md:pb-0">
-          <div className="shadow-[0_24px_48px_-12px_rgba(0,0,0,0.3)] dark:shadow-[0_24px_48px_-12px_rgba(0,0,0,0.6)]">
-            <HtmlTemplate data={invoice} width={width} height={height} />
-          </div>
+    <InvoiceViewWrapper
+      token={invoice.token}
+      invoiceNumber={invoice.invoiceNumber || "invoice"}
+      paymentEnabled={paymentEnabled}
+      amount={invoice.amount ?? undefined}
+      currency={invoice.currency ?? undefined}
+      initialStatus={invoice.status}
+      customerName={invoice.customerName || (invoice.customer?.name as string)}
+      customerWebsite={invoice.customer?.website}
+      customerPortalEnabled={invoice.customer?.portalEnabled ?? false}
+      customerPortalId={invoice.customer?.portalId ?? undefined}
+      invoiceWidth={width}
+    >
+      <div className="pb-24 md:pb-0">
+        <div className="shadow-[0_24px_48px_-12px_rgba(0,0,0,0.3)] dark:shadow-[0_24px_48px_-12px_rgba(0,0,0,0.6)]">
+          <HtmlTemplate data={invoice} width={width} height={height} />
         </div>
-      </InvoiceViewWrapper>
-
-      <div className="fixed bottom-4 right-4 hidden md:block">
-        <a
-          href="https://midday.ai?utm_source=invoice"
-          target="_blank"
-          rel="noreferrer"
-          className="text-[9px] text-[#878787]"
-        >
-          Powered by <span className="text-primary">midday</span>
-        </a>
       </div>
-    </>
+    </InvoiceViewWrapper>
   );
 }

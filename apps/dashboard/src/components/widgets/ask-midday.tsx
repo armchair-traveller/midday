@@ -1,15 +1,12 @@
 "use client";
 
+import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
-import { useOpenPanel } from "@openpanel/nextjs";
-import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { flushSync } from "react-dom";
 import { useChatState } from "@/components/chat/chat-context";
 import { InputBar } from "@/components/chat/chat-view";
 import { filesToUIParts } from "@/components/chat/file-utils";
-import { useTRPC } from "@/trpc/client";
-import { ConnectorsBar } from "./connectors-bar";
 
 export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
   const {
@@ -20,18 +17,9 @@ export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
     inputValue,
     setInputValue,
     setChatTitle,
-    mentionedApps,
-    addMentionedApp,
-    removeMentionedApp,
     clearMentionedApps,
   } = useChatState();
   const { track } = useOpenPanel();
-  const trpc = useTRPC();
-  const { data: connectedApps } = useQuery(
-    trpc.connectors.connections.queryOptions(undefined, {
-      staleTime: 5 * 60 * 1000,
-    }),
-  );
 
   const isStreaming = status === "streaming" || status === "submitted";
 
@@ -87,13 +75,8 @@ export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
           onSubmit={handleSubmit}
           onStop={stop}
           onSuggestion={handleSuggestion}
-          connectedApps={connectedApps}
-          mentionedApps={mentionedApps}
-          onMentionApp={addMentionedApp}
-          onRemoveMention={removeMentionedApp}
         />
       </div>
-      <ConnectorsBar />
     </div>
   );
 }

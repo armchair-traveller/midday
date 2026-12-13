@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
 import {
   AlertDialog,
@@ -24,7 +25,6 @@ import {
   DropdownMenuTrigger,
 } from "@midday/ui/dropdown-menu";
 import { useToast } from "@midday/ui/use-toast";
-import { useOpenPanel } from "@openpanel/nextjs";
 import { DotsHorizontalIcon } from "@radix-ui/react-icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -35,7 +35,7 @@ import { useInvoiceParams } from "@/hooks/use-invoice-params";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useTRPC } from "@/trpc/client";
-import { getUrl } from "@/utils/environment";
+import { buildApiUrl, getUrl } from "@/utils/environment";
 import type { Invoice } from "./columns";
 
 type Props = {
@@ -284,15 +284,11 @@ export function ActionsMenu({ row }: Props) {
                   console.error("File key not available");
                   return;
                 }
-                const url = new URL(
-                  `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice`,
-                );
-                url.searchParams.set("id", row.id);
-                url.searchParams.set("fk", user.fileKey);
-                downloadFile(
-                  url.toString(),
-                  `${row.invoiceNumber || "invoice"}.pdf`,
-                );
+                const url = buildApiUrl("/files/download/invoice", {
+                  id: row.id,
+                  fk: user.fileKey,
+                });
+                downloadFile(url, `${row.invoiceNumber || "invoice"}.pdf`);
               }}
             >
               Download
@@ -318,7 +314,7 @@ export function ActionsMenu({ row }: Props) {
             Duplicate
           </DropdownMenuItem>
 
-          {row.status === "scheduled" && row.scheduledJobId && (
+          {row.status === "scheduled" && (
             <DropdownMenuItem
               onClick={() => cancelScheduleMutation.mutate({ id: row.id })}
               className="text-[#FF3638]"

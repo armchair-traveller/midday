@@ -36,7 +36,7 @@ import { useInboxParams } from "@/hooks/use-inbox-params";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useTRPC } from "@/trpc/client";
-import { getUrl } from "@/utils/environment";
+import { buildApiUrl, getUrl } from "@/utils/environment";
 import { getWebsiteLogo } from "@/utils/logos";
 import { EditInboxModal } from "../modals/edit-inbox-modal";
 import { DeleteInboxDialog } from "./delete-inbox-dialog";
@@ -537,7 +537,9 @@ export function InboxDetails() {
                         ? "image/jpeg"
                         : data.contentType
                     }
-                    url={`${process.env.NEXT_PUBLIC_API_URL}/files/proxy?filePath=vault/${data?.filePath.join("/")}`}
+                    url={buildApiUrl("/files/proxy", {
+                      filePath: `vault/${data?.filePath.join("/")}`,
+                    })}
                     // Include contentType in key to remount after HEIC conversion (busts browser cache)
                     key={`${params.inboxOrder}-${JSON.stringify(filterParams)}-${data.contentType}-primary`}
                   />
@@ -566,7 +568,9 @@ export function InboxDetails() {
                               ? "image/jpeg"
                               : relatedItem.contentType
                           }
-                          url={`${process.env.NEXT_PUBLIC_API_URL}/files/proxy?filePath=vault/${relatedItem.filePath.join("/")}`}
+                          url={buildApiUrl("/files/proxy", {
+                            filePath: `vault/${relatedItem.filePath.join("/")}`,
+                          })}
                           // Include contentType in key to remount after HEIC conversion
                           key={`${relatedItem.id}-${params.inboxOrder}-${JSON.stringify(filterParams)}-${relatedItem.contentType}`}
                         />

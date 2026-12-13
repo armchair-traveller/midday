@@ -1,8 +1,7 @@
 "use client";
 
+import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
-import { useOpenPanel } from "@openpanel/nextjs";
-import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import type React from "react";
 import { useCallback, useEffect } from "react";
@@ -18,8 +17,8 @@ import {
 } from "@/components/chat/conversation";
 import { filesToUIParts } from "@/components/chat/file-utils";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
+import { isAINotConfiguredError } from "@/store/chat";
 import { useInvoiceEditorStore } from "@/store/invoice-editor";
-import { useTRPC } from "@/trpc/client";
 
 export function InputBar({
   isActive,
@@ -32,10 +31,6 @@ export function InputBar({
   onEscape,
   onSuggestion,
   menuPosition,
-  connectedApps,
-  mentionedApps,
-  onMentionApp,
-  onRemoveMention,
 }: {
   isActive?: boolean;
   hasMessages?: boolean;
@@ -65,10 +60,6 @@ export function InputBar({
         onEscape={onEscape}
         onSuggestion={onSuggestion}
         menuPosition={menuPosition}
-        connectedApps={connectedApps}
-        mentionedApps={mentionedApps}
-        onMentionApp={onMentionApp}
-        onRemoveMention={onRemoveMention}
       />
     </div>
   );
@@ -85,19 +76,10 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
     setInputValue,
     rateLimit,
     rateLimitExceeded,
-    mentionedApps,
-    addMentionedApp,
-    removeMentionedApp,
+    aiNotConfigured,
     clearMentionedApps,
   } = useChatState();
   const { track } = useOpenPanel();
-
-  const trpc = useTRPC();
-  const { data: connectedApps } = useQuery(
-    trpc.connectors.connections.queryOptions(undefined, {
-      staleTime: 5 * 60 * 1000,
-    }),
-  );
 
   const { canvas, setParams: setInvoiceParams } = useInvoiceParams();
   const isCanvasOpen = canvas === true;
@@ -120,6 +102,8 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
   );
 
   const isStreaming = status === "streaming" || status === "submitted";
+  const showAINotConfigured =
+    aiNotConfigured || (error ? isAINotConfiguredError(error) : false);
   const showLimitWarning =
     rateLimitExceeded || (rateLimit && rateLimit.remaining <= 10);
 
@@ -165,7 +149,21 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
           />
         </Conversation>
 
-        {error && !rateLimitExceeded && (
+        {showAINotConfigured && (
+          <div className="max-w-[680px] mx-auto w-full px-4 py-3 mb-2 border border-border bg-muted/40 text-center">
+            <p className="text-xs text-muted-foreground">
+              AI chat is not configured yet. Set{" "}
+              <code className="font-mono text-foreground">
+                GOOGLE_GENERATIVE_AI_API_KEY
+              </code>{" "}
+              or{" "}
+              <code className="font-mono text-foreground">OPENAI_API_KEY</code>{" "}
+              in your environment variables to enable the assistant.
+            </p>
+          </div>
+        )}
+
+        {error && !rateLimitExceeded && !showAINotConfigured && (
           <p className="text-xs text-destructive text-center py-2">
             Something went wrong. Please try again.
           </p>
@@ -208,10 +206,6 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
             onSubmit={handleSubmit}
             onStop={stop}
             menuPosition="above"
-            connectedApps={connectedApps}
-            mentionedApps={mentionedApps}
-            onMentionApp={addMentionedApp}
-            onRemoveMention={removeMentionedApp}
             onSuggestion={(text) => {
               track(LogEvents.AssistantSuggestionUsed.name, {
                 suggestion: text,
@@ -220,7 +214,8 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
             }}
           />
           <p className="text-center text-[11px] text-[#878787]/50 pt-1.5">
-            Midday AI can make mistakes. Please double-check responses.
+            AI responses can make mistakes. Please double-check important
+            numbers.
           </p>
         </div>
       </motion.div>

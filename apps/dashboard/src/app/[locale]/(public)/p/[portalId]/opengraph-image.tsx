@@ -1,6 +1,7 @@
 import { formatAmount } from "@midday/utils/format";
 import { ImageResponse } from "next/og";
 import { getQueryClient, trpc } from "@/trpc/server";
+import { loadOgFonts } from "@/utils/og-fonts";
 
 export const contentType = "image/png";
 
@@ -23,15 +24,12 @@ export default async function Image({ params }: Props) {
   }
 
   const { customer, summary } = data;
-
-  const hedvigSansFont = fetch(
-    "https://cdn.midday.ai/fonts/HedvigSans/HedvigLettersSans-Regular.ttf",
-  ).then((res) => res.arrayBuffer());
+  const fonts = await loadOgFonts(["hedvig-sans"]);
 
   return new ImageResponse(
     <div
       tw="h-full w-full flex flex-col bg-[#0C0C0C] p-16"
-      style={{ fontFamily: "hedvig-sans" }}
+      style={fonts ? { fontFamily: "hedvig-sans" } : undefined}
     >
       {/* Header with logo */}
       <div tw="flex items-center justify-between mb-12">
@@ -97,14 +95,7 @@ export default async function Image({ params }: Props) {
     {
       width: 1200,
       height: 630,
-      fonts: [
-        {
-          name: "hedvig-sans",
-          data: await hedvigSansFont,
-          style: "normal",
-          weight: 400,
-        },
-      ],
+      ...(fonts ? { fonts } : {}),
     },
   );
 }

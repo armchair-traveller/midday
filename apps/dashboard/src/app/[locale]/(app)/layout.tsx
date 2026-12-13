@@ -1,6 +1,6 @@
 import { createClient } from "@midday/supabase/server";
+import { isAllowedOwnerEmail } from "@midday/utils/owner-auth";
 import { redirect } from "next/navigation";
-import { isBlockedNewUser } from "@/utils/new-user-gate";
 
 export default async function AppLayout({
   children,
@@ -10,11 +10,15 @@ export default async function AppLayout({
   const supabase = await createClient();
   const {
     data: { user: authUser },
+    error,
   } = await supabase.auth.getUser();
 
-  if (authUser && isBlockedNewUser(authUser.created_at)) {
-    await supabase.auth.signOut();
-    redirect("/login?waitlist=1");
+  if (error || !authUser) {
+    redirect("/login");
+  }
+
+  if (!isAllowedOwnerEmail(authUser.email)) {
+    redirect("/login?error=unauthorized");
   }
 
   return children;

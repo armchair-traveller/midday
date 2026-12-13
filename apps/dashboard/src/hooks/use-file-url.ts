@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useUserQuery } from "@/hooks/use-user";
+import { buildApiUrl } from "@/utils/environment";
 
 type FileUrlOptions =
   | {
@@ -46,7 +47,7 @@ export function useFileUrl(options: FileUrlOptions | null) {
         }
         const queryString = params.toString();
         return {
-          url: queryString ? `${pathname}?${queryString}` : pathname,
+          url: queryString ? `${pathname}?${queryString}` : (pathname ?? null),
           isLoading: false,
           hasFileKey: !!user?.fileKey,
         };
@@ -75,16 +76,12 @@ export function useFileUrl(options: FileUrlOptions | null) {
     }
 
     if (options.type === "invoice") {
-      // Build invoice download URL
-      const baseUrl = `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice`;
-      const url = new URL(baseUrl);
-      url.searchParams.set("id", options.invoiceId);
-      url.searchParams.set("fk", user.fileKey);
-      if (options.isReceipt) {
-        url.searchParams.set("type", "receipt");
-      }
       return {
-        url: url.toString(),
+        url: buildApiUrl("/files/download/invoice", {
+          id: options.invoiceId,
+          fk: user.fileKey,
+          type: options.isReceipt ? "receipt" : undefined,
+        }),
         isLoading: false,
         hasFileKey: true,
       };
@@ -93,22 +90,20 @@ export function useFileUrl(options: FileUrlOptions | null) {
     // Build URL from file path
     const { type, filePath, filename } = options;
     const endpointPath = type === "download" ? `${type}/file` : type;
-    const baseUrl = `${process.env.NEXT_PUBLIC_API_URL}/files/${endpointPath}`;
-    const url = new URL(baseUrl);
-
-    if (type === "download") {
-      url.searchParams.set("path", filePath);
-      if (filename) {
-        url.searchParams.set("filename", filename);
-      }
-    } else {
-      url.searchParams.set("filePath", filePath);
-    }
-
-    url.searchParams.set("fk", user.fileKey);
+    const url =
+      type === "download"
+        ? buildApiUrl(`/files/${endpointPath}`, {
+            path: filePath,
+            filename,
+            fk: user.fileKey,
+          })
+        : buildApiUrl(`/files/${endpointPath}`, {
+            filePath,
+            fk: user.fileKey,
+          });
 
     return {
-      url: url.toString(),
+      url,
       isLoading: false,
       hasFileKey: true,
     };
