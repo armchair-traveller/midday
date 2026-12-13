@@ -1,11 +1,14 @@
 import type { ApiKey } from "@midday/db/queries";
-import { RedisCache } from "./redis-client";
 
-// Redis-based cache for API keys shared across all server instances
-const cache = new RedisCache("api-key", 30 * 60); // 30 minutes TTL
-
+/**
+ * Fail-closed no-op cache adapter for API keys.
+ *
+ * In a serverless multi-instance deployment without shared Redis, caching API keys
+ * in per-instance memory could allow a revoked key to stay valid on warm lambdas.
+ * Always returning a cache miss guarantees immediate revocation via Postgres.
+ */
 export const apiKeyCache = {
-  get: (key: string): Promise<ApiKey | undefined> => cache.get<ApiKey>(key),
-  set: (key: string, value: ApiKey): Promise<void> => cache.set(key, value),
-  delete: (key: string): Promise<void> => cache.delete(key),
+  get: async (_key: string): Promise<ApiKey | undefined> => undefined,
+  set: async (_key: string, _value: ApiKey): Promise<void> => {},
+  delete: async (_key: string): Promise<void> => {},
 };

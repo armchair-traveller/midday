@@ -1,11 +1,8 @@
-import {
-  CASH_ACCOUNT_TYPES,
-  CREDIT_ACCOUNT_TYPE,
-} from "@midday/banking/account";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Database } from "../client";
 import { bankAccounts, teams } from "../schema";
+import { CASH_ACCOUNT_TYPES, CREDIT_ACCOUNT_TYPE } from "../utils/account";
 
 export type CreateBankAccountParams = {
   name: string;

@@ -1,42 +1,17 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createMistral } from "@ai-sdk/mistral";
+import {
+  type AIModelTier,
+  generateStructuredObject,
+  getAIConfig,
+  isAIConfigured,
+} from "@midday/ai";
 import { createLoggerWithContext } from "@midday/logger";
-import { generateObject } from "ai";
 import type { z } from "zod/v4";
-import type {
-  ExtractionConfig,
-  ModelConfig,
-} from "../config/extraction-config";
+import type { ExtractionConfig } from "../config/extraction-config";
 import type { PromptComponents } from "../prompts/factory";
 import { createFieldSpecificPrompt } from "../prompts/field-specific";
 import type { DocumentFormat } from "../utils/format-detection";
 import { extractTextFromPdf } from "../utils/pdf-text-extract";
 import { retryCall } from "../utils/retry";
-
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,
-});
-
-const mistral = createMistral({
-  apiKey: process.env.MISTRAL_API_KEY!,
-});
-
-/**
- * Check if an error is a rate limit error
- */
-function isRateLimitError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-
-  const message = error.message.toLowerCase();
-  return (
-    message.includes("rate limit") ||
-    message.includes("rate_limit") ||
-    message.includes("too many requests") ||
-    message.includes("quota") ||
-    message.includes("429") ||
-    message.includes("resource_exhausted")
-  );
-}
 
 export interface ExtractionResult<T> {
   data: T;
@@ -76,12 +51,12 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
   }
 
   /**
-   * Extract data using a specific provider and model
+   * Extract data using the active BYOK AI provider and requested model tier
    */
-  protected async extractWithProvider(
+  protected async extractWithTier(
     documentUrl: string,
     prompt: string,
-    modelConfig: ModelConfig,
+    tier: AIModelTier,
   ): Promise<z.infer<T>> {
     const contentField =
       this.config.contentType === "file"
@@ -95,25 +70,10 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
             image: documentUrl,
           };
 
-    const model =
-      modelConfig.provider === "mistral"
-        ? mistral(modelConfig.model)
-        : google(modelConfig.model);
-
-    // Provider-specific options
-    const providerOptions =
-      modelConfig.provider === "mistral"
-        ? {
-            mistral: {
-              documentPageLimit: 10,
-            },
-          }
-        : undefined;
-
     const result = await retryCall(
       () =>
-        generateObject({
-          model,
+        generateStructuredObject<z.infer<T>>({
+          tier,
           schema: this.config.schema,
           temperature: 0.1,
           abortSignal: AbortSignal.timeout(this.config.timeout),
@@ -127,118 +87,47 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
               content: [contentField],
             },
           ],
-          ...(providerOptions && { providerOptions }),
         }),
       this.config.retries,
       2000, // Start with 2s delay
     );
 
-    return result.object as z.infer<T>;
+    return result.output;
   }
 
   /**
-   * Extract with cascading fallback across providers
-   * Tries primary -> secondary -> tertiary with rate limit detection
-   */
-  protected async extractWithCascadingFallback(
-    documentUrl: string,
-    prompt: string,
-  ): Promise<{ result: z.infer<T>; usedModel: ModelConfig }> {
-    const models = [
-      { config: this.config.models.primary, name: "primary" },
-      { config: this.config.models.secondary, name: "secondary" },
-      { config: this.config.models.tertiary, name: "tertiary" },
-    ];
-
-    let lastError: Error | null = null;
-
-    for (const { config: modelConfig, name } of models) {
-      try {
-        this.logger.info(`Attempting extraction with ${name} model`, {
-          provider: modelConfig.provider,
-          model: modelConfig.model,
-        });
-
-        const result = await this.extractWithProvider(
-          documentUrl,
-          prompt,
-          modelConfig,
-        );
-
-        this.logger.info(`Extraction succeeded with ${name} model`, {
-          provider: modelConfig.provider,
-          model: modelConfig.model,
-        });
-
-        return { result, usedModel: modelConfig };
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error(String(error));
-
-        const isRateLimit = isRateLimitError(error);
-        this.logger.warn(`${name} model extraction failed`, {
-          provider: modelConfig.provider,
-          model: modelConfig.model,
-          isRateLimit,
-          error: lastError.message,
-        });
-        // Continue to next model on rate limit or any error
-      }
-    }
-
-    // All models failed
-    throw lastError || new Error("All extraction models failed");
-  }
-
-  /**
-   * Extract with primary model (uses cascading fallback)
+   * Extract with primary tier
    */
   protected async extractWithPrimaryModel(
     documentUrl: string,
     prompt: string,
   ): Promise<z.infer<T>> {
-    const { result } = await this.extractWithCascadingFallback(
-      documentUrl,
-      prompt,
-    );
-    return result;
+    return this.extractWithTier(documentUrl, prompt, this.config.tiers.primary);
   }
 
   /**
-   * Extract with secondary/fallback model (skips primary)
+   * Extract with fallback tier
    */
   protected async extractWithFallbackModel(
     documentUrl: string,
     prompt: string,
   ): Promise<z.infer<T>> {
-    // Try secondary first, then tertiary
-    try {
-      return await this.extractWithProvider(
-        documentUrl,
-        prompt,
-        this.config.models.secondary,
-      );
-    } catch (error) {
-      this.logger.warn("Secondary model failed, trying tertiary", {
-        error: error instanceof Error ? error.message : "Unknown error",
-      });
-      return await this.extractWithProvider(
-        documentUrl,
-        prompt,
-        this.config.models.tertiary,
-      );
-    }
+    return this.extractWithTier(
+      documentUrl,
+      prompt,
+      this.config.tiers.fallback,
+    );
   }
 
   /**
    * Extract using text fallback - extracts text from PDF and sends as text input
-   * Used as last resort when PDF processing times out
+   * Used as last resort when direct PDF processing fails or times out
    */
   protected async extractWithTextFallback(
     documentUrl: string,
     prompt: string,
-    modelConfig: ModelConfig,
+    tier: AIModelTier,
   ): Promise<z.infer<T>> {
-    // Extract text from PDF
     const extractedText = await extractTextFromPdf(documentUrl);
 
     if (!extractedText) {
@@ -247,19 +136,12 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
       );
     }
 
-    // Modify prompt to indicate text was extracted from PDF
     const modifiedPrompt = `${prompt}\n\nNOTE: The document content below was extracted as text from a PDF. Some formatting, layout, or visual elements may be missing. Please extract the requested information from the text content.`;
 
-    const model =
-      modelConfig.provider === "mistral"
-        ? mistral(modelConfig.model)
-        : google(modelConfig.model);
-
-    // Send extracted text as text content (not file)
     const result = await retryCall(
       () =>
-        generateObject({
-          model,
+        generateStructuredObject<z.infer<T>>({
+          tier,
           schema: this.config.schema,
           temperature: 0.1,
           abortSignal: AbortSignal.timeout(this.config.timeout),
@@ -280,10 +162,10 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
           ],
         }),
       this.config.retries,
-      2000, // Start with 2s delay
+      2000,
     );
 
-    return result.object as z.infer<T>;
+    return result.output;
   }
 
   /**
@@ -389,17 +271,10 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
                 fieldPrompt = `${fieldPrompt}\n\n${formatHints}`;
               }
             }
-            // Use secondary model (Google) for field re-extraction for reliability
-            const modelConfig = this.config.models.secondary;
-            const model =
-              modelConfig.provider === "mistral"
-                ? mistral(modelConfig.model)
-                : google(modelConfig.model);
-
             const result = await retryCall(
               () =>
-                generateObject({
-                  model,
+                generateStructuredObject<z.infer<T>>({
+                  tier: this.config.tiers.fieldReExtraction,
                   schema: this.config.schema,
                   temperature: 0.1,
                   abortSignal: AbortSignal.timeout(90000),
@@ -429,7 +304,9 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
               1000,
             );
 
-            const fieldValue = (result.object as any)[field];
+            const fieldValue = (result.output as Record<string, unknown>)[
+              field
+            ];
             if (fieldValue !== null && fieldValue !== undefined) {
               return { field, value: fieldValue };
             }
@@ -477,17 +354,10 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
               }
             }
 
-            // Use secondary model (Google) for field re-extraction for reliability
-            const modelConfig = this.config.models.secondary;
-            const model =
-              modelConfig.provider === "mistral"
-                ? mistral(modelConfig.model)
-                : google(modelConfig.model);
-
             const result = await retryCall(
               () =>
-                generateObject({
-                  model,
+                generateStructuredObject<z.infer<T>>({
+                  tier: this.config.tiers.fieldReExtraction,
                   schema: this.config.schema,
                   temperature: 0.1,
                   abortSignal: AbortSignal.timeout(30000),
@@ -517,7 +387,9 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
               1000,
             );
 
-            const fieldValue = (result.object as any)[field];
+            const fieldValue = (result.output as Record<string, unknown>)[
+              field
+            ];
             if (fieldValue !== null && fieldValue !== undefined) {
               return { field, value: fieldValue };
             }
@@ -557,6 +429,39 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
       throw new Error("Document URL is required");
     }
 
+    const isPdfFile =
+      this.config.contentType === "file" &&
+      this.config.mediaType === "application/pdf";
+
+    // Graceful no-AI-key degradation: skip LLM calls cleanly and fall back to local PDF text extraction
+    if (!isAIConfigured()) {
+      logger.warn(
+        "AI provider is not configured; returning fallback extraction result",
+        {
+          documentType: this.getDocumentType(),
+        },
+      );
+
+      const extractedText = isPdfFile
+        ? await extractTextFromPdf(documentUrl)
+        : null;
+
+      return {
+        data: this.createFallbackData(extractedText),
+        qualityScore: {
+          score: 0,
+          issues: ["AI extraction skipped: no AI provider configured"],
+          missingCriticalFields: [...this.config.criticalFields],
+          invalidFields: [],
+        },
+      };
+    }
+
+    const aiConfig = getAIConfig();
+    const activeModelLabel = aiConfig
+      ? `${aiConfig.provider}:${aiConfig.model}`
+      : "unknown";
+
     // Get prompt factory
     const promptFactory = this.config.promptFactory;
 
@@ -568,9 +473,9 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
       const promptComponents = promptFactory(companyName);
       const prompt = this.composePrompt(promptComponents, false);
 
-      logger.info("Pass 1: Extracting with cascading fallback", {
+      logger.info("Pass 1: Extracting with active BYOK AI model", {
         pass: 1,
-        primaryModel: `${this.config.models.primary.provider}:${this.config.models.primary.model}`,
+        primaryModel: activeModelLabel,
       });
 
       result = await this.extractWithPrimaryModel(documentUrl, prompt);
@@ -582,10 +487,6 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
           (error.name === "TimeoutError" ||
             error.message.includes("timeout") ||
             error.message.includes("timed out")));
-
-      const isPdfFile =
-        this.config.contentType === "file" &&
-        this.config.mediaType === "application/pdf";
 
       // If timeout error on PDF, try text extraction fallback as last resort
       if (isTimeoutError && isPdfFile) {
@@ -603,7 +504,7 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
           result = await this.extractWithTextFallback(
             documentUrl,
             prompt,
-            this.config.models.secondary,
+            this.config.tiers.fallback,
           );
 
           logger.info("Text extraction fallback succeeded", {
@@ -626,10 +527,10 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
         }
       }
 
-      logger.warn("Pass 1 failed, trying fallback model immediately", {
+      logger.warn("Pass 1 failed, trying fallback pass immediately", {
         error: error instanceof Error ? error.message : "Unknown error",
       });
-      // If primary fails completely, try fallback model immediately
+      // If primary fails completely, try fallback pass with chain-of-thought prompt
       const fallbackPromptComponents = promptFactory(companyName, undefined);
       const fallbackPrompt = this.composePrompt(fallbackPromptComponents, true);
       result = await this.extractWithFallbackModel(documentUrl, fallbackPrompt);
@@ -653,12 +554,12 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
       return { data: result, qualityScore };
     }
 
-    // Pass 2: Re-extract with fallback model and chain-of-thought prompt
+    // Pass 2: Re-extract with chain-of-thought prompt
     logger.info(
-      "Pass 1 quality poor, running Pass 2 with fallback model and chain-of-thought",
+      "Pass 1 quality poor, running Pass 2 with chain-of-thought prompt",
       {
         pass: 2,
-        model: `${this.config.models.secondary.provider}:${this.config.models.secondary.model}`,
+        model: activeModelLabel,
       },
     );
     try {
@@ -961,5 +862,12 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
   protected abstract mergeResults(
     primary: z.infer<T>,
     secondary: Partial<z.infer<T>>,
+  ): z.infer<T>;
+
+  /**
+   * Create a safe schema-conforming fallback result when AI is not configured.
+   */
+  protected abstract createFallbackData(
+    extractedText: string | null,
   ): z.infer<T>;
 }

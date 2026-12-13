@@ -2,7 +2,7 @@ import { createLoggerWithContext } from "@midday/logger";
 import type { z } from "zod/v4";
 import { invoiceConfig } from "../../config/extraction-config";
 import type { GetDocumentRequest } from "../../types";
-import { extractWebsite } from "../../utils";
+import { extractWebsite, limitWords } from "../../utils";
 import {
   applyInvoiceFixes,
   validateInvoiceConsistency,
@@ -101,6 +101,30 @@ export class InvoiceProcessor extends BaseExtractionEngine<
       primaryConfidence,
       secondaryConfidence,
     );
+  }
+
+  protected createFallbackData(extractedText: string | null): InvoiceData {
+    return {
+      document_type: "invoice",
+      invoice_number: null,
+      invoice_date: null,
+      due_date: null,
+      currency: null,
+      total_amount: null,
+      tax_amount: null,
+      tax_rate: null,
+      tax_type: null,
+      vendor_name: null,
+      vendor_address: null,
+      customer_name: null,
+      customer_address: null,
+      website: null,
+      email: null,
+      line_items: [],
+      payment_instructions: null,
+      notes: extractedText ? limitWords(extractedText, 200) : null,
+      language: null,
+    };
   }
 
   async #getWebsite({

@@ -1,52 +1,48 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { embed, embedMany } from "ai";
+import { embedTextSafe, embedTextsSafe } from "@midday/ai";
 
-const GOOGLE_API_KEY = process.env.GOOGLE_GENERATIVE_AI_API_KEY!;
+export interface CategoryEmbeddingResult {
+  embedding: number[];
+  model: string;
+}
 
-const google = createGoogleGenerativeAI({
-  apiKey: GOOGLE_API_KEY,
-});
-
-const EMBEDDING_CONFIG = {
-  model: google.textEmbedding("gemini-embedding-001"),
-  providerOptions: {
-    google: {
-      outputDimensionality: 768,
-      taskType: "SEMANTIC_SIMILARITY",
-    },
-  },
-  modelName: "gemini-embedding-001",
-};
+export interface CategoryEmbeddingsResult {
+  embeddings: number[][];
+  model: string;
+}
 
 /**
- * Generate a single embedding for a category name
+ * Generate a single embedding for a category name.
+ * Returns `null` cleanly when no AI provider/key is configured.
  */
-export async function generateCategoryEmbedding(categoryName: string) {
-  const { embedding } = await embed({
-    model: EMBEDDING_CONFIG.model,
-    value: categoryName,
-    providerOptions: EMBEDDING_CONFIG.providerOptions,
-  });
+export async function generateCategoryEmbedding(
+  categoryName: string,
+): Promise<CategoryEmbeddingResult | null> {
+  const result = await embedTextSafe(categoryName);
+  if (!result) {
+    return null;
+  }
 
   return {
-    embedding,
-    model: EMBEDDING_CONFIG.modelName,
+    embedding: result.embedding,
+    model: result.model,
   };
 }
 
 /**
- * Generate embeddings for multiple category names
+ * Generate embeddings for multiple category names.
+ * Returns `null` cleanly when no AI provider/key is configured.
  */
-export async function generateCategoryEmbeddings(categoryNames: string[]) {
-  const { embeddings } = await embedMany({
-    model: EMBEDDING_CONFIG.model,
-    values: categoryNames,
-    providerOptions: EMBEDDING_CONFIG.providerOptions,
-  });
+export async function generateCategoryEmbeddings(
+  categoryNames: string[],
+): Promise<CategoryEmbeddingsResult | null> {
+  const result = await embedTextsSafe(categoryNames);
+  if (!result) {
+    return null;
+  }
 
   return {
-    embeddings,
-    model: EMBEDDING_CONFIG.modelName,
+    embeddings: result.embeddings,
+    model: result.model,
   };
 }
 
@@ -58,14 +54,18 @@ export class CategoryEmbeddings {
   /**
    * Generate embedding for a single category
    */
-  public async embed(categoryName: string) {
+  public async embed(
+    categoryName: string,
+  ): Promise<CategoryEmbeddingResult | null> {
     return generateCategoryEmbedding(categoryName);
   }
 
   /**
    * Generate embeddings for multiple categories
    */
-  public async embedMany(categoryNames: string[]) {
+  public async embedMany(
+    categoryNames: string[],
+  ): Promise<CategoryEmbeddingsResult | null> {
     return generateCategoryEmbeddings(categoryNames);
   }
 }

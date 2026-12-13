@@ -4,28 +4,27 @@ import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import { Pool } from "pg";
+import {
+  buildPoolConfig,
+  type DatabaseSslConfig,
+  resolveDatabaseSsl,
+  resolveDatabaseUrl,
+} from "./client-config";
 import { createDrizzleLogger, instrumentPool } from "./instrument";
-import { withReplicas } from "./replicas";
+import { type ReplicatedDatabase, withReplicas } from "./replicas";
 import * as schema from "./schema";
+
+export {
+  buildPoolConfig,
+  type DatabaseSslConfig,
+  resolveDatabaseSsl,
+  resolveDatabaseUrl,
+};
 
 const logger = createLoggerWithContext("db");
 
-const isDevelopment = process.env.NODE_ENV === "development";
-const isProduction = process.env.RAILWAY_ENVIRONMENT_NAME === "production";
 const DEBUG_PERF = process.env.DEBUG_PERF === "true";
 const DB_POOL_EVENT_LOGGING = process.env.DB_POOL_EVENT_LOGGING === "true";
-
-const connectionConfig = {
-  max: isDevelopment ? 8 : isProduction ? 40 : 6,
-  min: isDevelopment ? 0 : isProduction ? 8 : 1,
-  idleTimeoutMillis: isDevelopment ? 5000 : isProduction ? 30000 : 10000,
-  connectionTimeoutMillis: 5000,
-  maxUses: isDevelopment ? 100 : 7500,
-  allowExitOnIdle: !isProduction,
-  keepAlive: true,
-  keepAliveInitialDelayMillis: 10_000,
-  ssl: isDevelopment ? false : { rejectUnauthorized: false },
-};
 
 const drizzleLogger = DEBUG_PERF ? createDrizzleLogger() : undefined;
 
@@ -65,10 +64,10 @@ function getSinglePoolStats(pool: Pool) {
   };
 }
 
-function attachPoolMonitoring(pool: Pool, poolName: "primary" | "replica") {
+function attachPoolMonitoring(pool: Pool) {
   pool.on("error", (err) => {
-    logger.error(`${poolName} pool: idle client error`, {
-      pool: poolName,
+    logger.error("primary pool: idle client error", {
+      pool: "primary",
       ...getPgErrorDetails(err),
       stats: getSinglePoolStats(pool),
     });
@@ -79,105 +78,95 @@ function attachPoolMonitoring(pool: Pool, poolName: "primary" | "replica") {
   }
 
   pool.on("connect", () => {
-    logger.info(`${poolName} pool: client connected`, {
-      pool: poolName,
+    logger.info("primary pool: client connected", {
+      pool: "primary",
       stats: getSinglePoolStats(pool),
     });
   });
 
   pool.on("acquire", () => {
-    logger.info(`${poolName} pool: client acquired`, {
-      pool: poolName,
+    logger.info("primary pool: client acquired", {
+      pool: "primary",
       stats: getSinglePoolStats(pool),
     });
   });
 
   pool.on("remove", () => {
-    logger.info(`${poolName} pool: client removed`, {
-      pool: poolName,
+    logger.info("primary pool: client removed", {
+      pool: "primary",
       stats: getSinglePoolStats(pool),
     });
   });
 }
 
-// Primary pool — DATABASE_PRIMARY_URL
-const primaryPool = new Pool({
-  connectionString: process.env.DATABASE_PRIMARY_URL!,
-  ...connectionConfig,
-});
+function createDrizzleClient(pool: Pool) {
+  return drizzle(pool, {
+    schema,
+    casing: "snake_case",
+    logger: drizzleLogger,
+  });
+}
 
-if (DEBUG_PERF) instrumentPool(primaryPool, "primary");
-attachPoolMonitoring(primaryPool, "primary");
+type PrimaryDrizzle = ReturnType<typeof createDrizzleClient>;
 
-export const primaryDb = drizzle(primaryPool, {
-  schema,
-  casing: "snake_case",
-  logger: drizzleLogger,
-});
+let primaryPool: Pool | null = null;
+let primaryDbInstance: PrimaryDrizzle | null = null;
+let dbInstance: ReplicatedDatabase<PrimaryDrizzle> | null = null;
+
+function getOrCreatePrimaryPool(): Pool {
+  if (!primaryPool) {
+    primaryPool = new Pool(buildPoolConfig());
+    if (DEBUG_PERF) instrumentPool(primaryPool, "primary");
+    attachPoolMonitoring(primaryPool);
+  }
+
+  return primaryPool;
+}
+
+function getPrimaryDbInstance(): PrimaryDrizzle {
+  if (!primaryDbInstance) {
+    primaryDbInstance = createDrizzleClient(getOrCreatePrimaryPool());
+  }
+
+  return primaryDbInstance;
+}
 
 /**
- * Map Railway region → replica URL
+ * Get the singleton Drizzle database client (single primary pool, serverless-friendly).
  */
-const replicaUrlForRegion: Record<string, string | undefined> = {
-  "europe-west4-drams3a": process.env.DATABASE_FRA_URL,
-  "us-east4-eqdc4a": process.env.DATABASE_IAD_URL,
-  "us-west2": process.env.DATABASE_SJC_URL,
-};
-
-const currentRegion = process.env.RAILWAY_REPLICA_REGION;
-const rawReplicaUrl = currentRegion
-  ? replicaUrlForRegion[currentRegion]
-  : undefined;
-
-const replicaUrl =
-  rawReplicaUrl && rawReplicaUrl !== process.env.DATABASE_PRIMARY_URL
-    ? rawReplicaUrl
-    : undefined;
-
-if (!isDevelopment) {
-  if (!currentRegion) {
-    logger.warn(
-      "RAILWAY_REPLICA_REGION not set — all reads will use the primary database",
-    );
-  } else if (!rawReplicaUrl) {
-    logger.warn(
-      `RAILWAY_REPLICA_REGION="${currentRegion}" but no matching DATABASE_*_URL found — falling back to primary`,
-    );
-  } else if (!replicaUrl) {
-    logger.info(
-      `Region "${currentRegion}" replica URL matches primary — sharing pool`,
-    );
+export function getDb(): ReplicatedDatabase<PrimaryDrizzle> {
+  if (!dbInstance) {
+    const primary = getPrimaryDbInstance();
+    dbInstance = withReplicas(primary, [primary], (replicas) => replicas[0]!);
   }
+
+  return dbInstance;
 }
 
-const replicaPool = replicaUrl
-  ? new Pool({ connectionString: replicaUrl, ...connectionConfig })
-  : null;
+export const primaryDb: PrimaryDrizzle = new Proxy({} as PrimaryDrizzle, {
+  get(_target, prop) {
+    const instance = getPrimaryDbInstance();
+    const value = Reflect.get(instance, prop, instance);
+    return typeof value === "function" ? value.bind(instance) : value;
+  },
+});
 
-if (DEBUG_PERF && replicaPool) instrumentPool(replicaPool, "replica");
-if (replicaPool) {
-  attachPoolMonitoring(replicaPool, "replica");
-}
-
-const replicaDb = replicaPool
-  ? drizzle(replicaPool, {
-      schema,
-      casing: "snake_case",
-      logger: drizzleLogger,
-    })
-  : primaryDb;
-
-export const db = withReplicas(
-  primaryDb,
-  [replicaDb],
-  (replicas) => replicas[0]!,
+export const db: ReplicatedDatabase<PrimaryDrizzle> = new Proxy(
+  {} as ReplicatedDatabase<PrimaryDrizzle>,
+  {
+    get(_target, prop) {
+      const instance = getDb();
+      const value = Reflect.get(instance, prop, instance);
+      return typeof value === "function" ? value.bind(instance) : value;
+    },
+  },
 );
 
 export const connectDb = async () => {
-  return db;
+  return getDb();
 };
 
-export type Database = Awaited<ReturnType<typeof connectDb>>;
+export type Database = ReplicatedDatabase<PrimaryDrizzle>;
 
 export type TransactionClient = PgTransaction<
   NodePgQueryResultHKT,
@@ -195,24 +184,22 @@ export type DatabaseWithPrimary = Database & {
 
 export function getPoolStats() {
   return {
-    primary: {
-      total: primaryPool.totalCount,
-      idle: primaryPool.idleCount,
-      waiting: primaryPool.waitingCount,
-    },
-    replica: replicaPool
-      ? {
-          total: replicaPool.totalCount,
-          idle: replicaPool.idleCount,
-          waiting: replicaPool.waitingCount,
-        }
-      : null,
+    primary: primaryPool
+      ? getSinglePoolStats(primaryPool)
+      : { total: 0, idle: 0, waiting: 0 },
+    replica: null,
   };
 }
 
 /**
- * Close all database pools gracefully
+ * Close the database pool gracefully
  */
 export const closeDb = async (): Promise<void> => {
-  await Promise.all([primaryPool.end(), replicaPool?.end()]);
+  if (primaryPool) {
+    const pool = primaryPool;
+    primaryPool = null;
+    primaryDbInstance = null;
+    dbInstance = null;
+    await pool.end();
+  }
 };

@@ -13,11 +13,91 @@ import { nanoid } from "nanoid";
 import { type CreateEmailOptions, Resend } from "resend";
 import type { EmailInput } from "../base";
 
-export class EmailService {
-  private client: Resend;
+export class EmailConfigError extends Error {
+  readonly code = "EMAIL_NOT_CONFIGURED";
 
-  constructor(private db: Database) {
-    this.client = new Resend(process.env.RESEND_API_KEY!);
+  constructor(message: string) {
+    super(message);
+    this.name = "EmailConfigError";
+  }
+}
+
+export function getResendFromEmail(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const from = env.RESEND_FROM_EMAIL?.trim();
+
+  if (!from) {
+    throw new EmailConfigError(
+      "RESEND_FROM_EMAIL environment variable is required to send emails (e.g. invoices@yourdomain.com).",
+    );
+  }
+
+  return from;
+}
+
+/**
+ * Formats an RFC 5322 `From` header using `RESEND_FROM_EMAIL`.
+ *
+ * Accepts either a bare email address (`invoices@example.com`) or a named
+ * address (`My Business <invoices@example.com>`). When `displayName` is
+ * supplied, it replaces the display name while keeping the verified email.
+ */
+export function formatFromAddress(
+  displayName?: string,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const configured = getResendFromEmail(env);
+  const angleMatch = /<([^<>]+)>/.exec(configured);
+  const emailAddress = (angleMatch ? angleMatch[1] : configured)?.trim();
+
+  if (!emailAddress?.includes("@")) {
+    throw new EmailConfigError(
+      "RESEND_FROM_EMAIL must contain a valid email address.",
+    );
+  }
+
+  const sanitizedName = displayName?.replace(/[\r\n<>"]/g, "").trim();
+
+  if (sanitizedName) {
+    return `${sanitizedName} <${emailAddress}>`;
+  }
+
+  return configured;
+}
+
+export interface EmailServiceOptions {
+  client?: Resend;
+  env?: Record<string, string | undefined>;
+}
+
+export class EmailService {
+  private client: Resend | null;
+  private readonly env: Record<string, string | undefined>;
+
+  constructor(
+    private db: Database,
+    options: EmailServiceOptions = {},
+  ) {
+    // Lazy initialization: never instantiate Resend at import/constructor time
+    this.client = options.client ?? null;
+    this.env = options.env ?? process.env;
+  }
+
+  #getClient(): Resend {
+    if (this.client) {
+      return this.client;
+    }
+
+    const apiKey = this.env.RESEND_API_KEY?.trim();
+    if (!apiKey) {
+      throw new EmailConfigError(
+        "RESEND_API_KEY environment variable is required to send emails.",
+      );
+    }
+
+    this.client = new Resend(apiKey);
+    return this.client;
   }
 
   async sendBulk(emails: EmailInput[], notificationType: string) {
@@ -42,11 +122,13 @@ export class EmailService {
       };
     }
 
-    try {
-      const emailPayloads = await Promise.all(
-        eligibleEmails.map((email) => this.#buildEmailPayload(email)),
-      );
+    // Validate Resend API key & sender config upfront so missing env fails loudly
+    const client = this.#getClient();
+    const emailPayloads = await Promise.all(
+      eligibleEmails.map((email) => this.#buildEmailPayload(email)),
+    );
 
+    try {
       // Check if any emails have attachments - batch send doesn't support attachments
       const hasAttachments = emailPayloads.some(
         (payload) => payload.attachments && payload.attachments.length > 0,
@@ -58,7 +140,7 @@ export class EmailService {
         // Send emails individually when attachments are present
         for (const payload of emailPayloads) {
           try {
-            const response = await this.client.emails.send(payload);
+            const response = await client.emails.send(payload);
             if (response.error) {
               console.error("Failed to send email:", response.error);
               failed++;
@@ -72,7 +154,7 @@ export class EmailService {
         }
       } else {
         // Use batch send when no attachments
-        const response = await this.client.batch.send(emailPayloads);
+        const response = await client.batch.send(emailPayloads);
 
         if (response.error) {
           console.error("Failed to send emails:", response.error);
@@ -88,6 +170,10 @@ export class EmailService {
         failed,
       };
     } catch (error) {
+      if (error instanceof EmailConfigError) {
+        throw error;
+      }
+
       console.error("Failed to send emails:", error);
       return {
         sent: 0,
@@ -138,7 +224,7 @@ export class EmailService {
     const recipients = email.to || [email.user.email];
 
     const payload: CreateEmailOptions = {
-      from: email.from || "Midday <middaybot@midday.ai>",
+      from: email.from || formatFromAddress(undefined, this.env),
       to: recipients,
       subject: email.subject,
       html,

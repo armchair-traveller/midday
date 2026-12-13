@@ -11,12 +11,12 @@
     "clean": "rm -rf .turbo node_modules",
     "lint": "biome check .",
     "lint:fix": "biome check --fix .",
+    "test": "bun test --exit src",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@midday/db": "workspace:*",
     "@midday/email": "workspace:*",
-    "@midday/inbox": "workspace:*",
     "nanoid": "catalog:",
     "resend": "catalog:",
     "zod": "catalog:"

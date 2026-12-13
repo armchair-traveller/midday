@@ -1,8 +1,11 @@
-import { RedisCache } from "./redis-client";
+import { MemoryTtlCache } from "./memory-cache";
 import { teamPermissionsCache } from "./team-permissions-cache";
 
-// Redis-based cache to check if a user has access to a team, shared across all server instances
-const cache = new RedisCache("team", 30 * 60); // 30 minutes TTL
+// Short-TTL in-memory cache for team membership checks (single-owner deployment)
+const cache = new MemoryTtlCache("team", {
+  defaultTTLSeconds: 60,
+  maxSize: 500,
+});
 
 export const teamCache = {
   get: (key: string): Promise<boolean | undefined> => cache.get<boolean>(key),

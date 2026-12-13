@@ -1,15 +1,12 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { TextLoader } from "@langchain/classic/document_loaders/fs/text";
 import { CSVLoader } from "@langchain/community/document_loaders/fs/csv";
 import { PPTXLoader } from "@langchain/community/document_loaders/fs/pptx";
+import { getLanguageModel, isAIConfigured } from "@midday/ai";
 import { generateText } from "ai";
 import { parseOfficeAsync } from "officeparser";
 import { cleanText, extractTextFromRtf } from "../utils";
+import { extractTextFromPdf } from "../utils/pdf-text-extract";
 import { retryCall } from "../utils/retry";
-
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY!,
-});
 
 export async function loadDocument({
   content,
@@ -23,60 +20,57 @@ export async function loadDocument({
   switch (metadata.mimetype) {
     case "application/pdf":
     case "application/x-pdf": {
-      if (!google) {
-        throw new Error(
-          "GOOGLE_GENERATIVE_AI_API_KEY environment variable is required for PDF extraction",
-        );
+      const arrayBuffer = await content.arrayBuffer();
+
+      if (isAIConfigured()) {
+        try {
+          const base64Content = Buffer.from(arrayBuffer).toString("base64");
+
+          const result = await retryCall(
+            () =>
+              generateText({
+                model: getLanguageModel("default"),
+                abortSignal: AbortSignal.timeout(60000),
+                messages: [
+                  {
+                    role: "user",
+                    content: [
+                      {
+                        type: "text",
+                        text: "Extract all text from this PDF document. Return only the extracted text, preserving the structure and formatting as much as possible.",
+                      },
+                      {
+                        type: "file",
+                        data: base64Content,
+                        mediaType: "application/pdf",
+                      },
+                    ],
+                  },
+                ],
+              }),
+            2,
+            2000,
+          );
+
+          document = result.text || null;
+        } catch (error) {
+          const errorDetails: Record<string, unknown> = {
+            error: error instanceof Error ? error.message : String(error),
+            errorName: error instanceof Error ? error.name : typeof error,
+          };
+          if (error instanceof Error && error.stack) {
+            errorDetails.errorStack = error.stack;
+          }
+          console.error(
+            "AI PDF extraction failed after retries; falling back to local unpdf:",
+            errorDetails,
+          );
+          document = null;
+        }
       }
 
-      try {
-        const arrayBuffer = await content.arrayBuffer();
-        const base64Content = Buffer.from(arrayBuffer).toString("base64");
-
-        // Use retry logic to handle transient failures (503 errors, timeouts)
-        const result = await retryCall(
-          () =>
-            generateText({
-              model: google("gemini-3-flash-preview"),
-              abortSignal: AbortSignal.timeout(60000), // 60s timeout for PDF extraction
-              messages: [
-                {
-                  role: "user",
-                  content: [
-                    {
-                      type: "text",
-                      text: "Extract all text from this PDF document. Return only the extracted text, preserving the structure and formatting as much as possible.",
-                    },
-                    {
-                      type: "file",
-                      data: base64Content,
-                      mediaType: "application/pdf",
-                    },
-                  ],
-                },
-              ],
-            }),
-          2, // 2 retries (3 total attempts)
-          2000, // Start with 2s delay
-        );
-
-        document = result.text ?? null;
-      } catch (error) {
-        // Log detailed error information for debugging
-        const errorDetails: Record<string, unknown> = {
-          error: error instanceof Error ? error.message : String(error),
-          errorName: error instanceof Error ? error.name : typeof error,
-        };
-        if (error instanceof Error && error.stack) {
-          errorDetails.errorStack = error.stack;
-        }
-        console.error(
-          "Gemini PDF extraction failed after retries:",
-          errorDetails,
-        );
-        // Return null instead of throwing to allow the process to continue
-        // The upstream code will handle null documents appropriately
-        document = null;
+      if (!document) {
+        document = await extractTextFromPdf("", arrayBuffer);
       }
 
       break;

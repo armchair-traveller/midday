@@ -1,5 +1,4 @@
 import { UTCDate } from "@date-fns/utc";
-import { CASH_ACCOUNT_TYPES } from "@midday/banking/account";
 import {
   CONTRA_REVENUE_CATEGORIES,
   REVENUE_CATEGORIES,
@@ -46,6 +45,7 @@ import {
   transactionCategories,
   transactions,
 } from "../schema";
+import { CASH_ACCOUNT_TYPES } from "../utils/account";
 import { dedupeByDb } from "../utils/dedupe";
 import { getCashBalance } from "./bank-accounts";
 import { getExchangeRatesBatch } from "./exhange-rates";

@@ -103,6 +103,26 @@ export class ReceiptProcessor extends BaseExtractionEngine<
     );
   }
 
+  protected createFallbackData(_extractedText: string | null): ReceiptData {
+    return {
+      document_type: "receipt",
+      date: null,
+      currency: null,
+      total_amount: null,
+      subtotal_amount: null,
+      tax_amount: null,
+      tax_type: null,
+      store_name: null,
+      website: null,
+      payment_method: null,
+      items: [],
+      cashier_name: null,
+      email: null,
+      register_number: null,
+      language: null,
+    };
+  }
+
   async #getWebsite({
     website,
     email,

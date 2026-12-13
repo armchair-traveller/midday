@@ -1,8 +1,8 @@
+import { getAppUrl } from "@midday/utils/envs";
 import {
   Body,
   Container,
   Heading,
-  Link,
   Preview,
   Section,
   Text,
@@ -72,31 +72,8 @@ export const TrialActivationEmail = ({ fullName = "" }: Props) => {
             reports update automatically. No spreadsheets, no manual entry.
           </Text>
           <Section className="text-center mt-[50px] mb-[50px]">
-            <Button href="https://app.midday.ai">Connect your bank</Button>
+            <Button href={getAppUrl()}>Open dashboard</Button>
           </Section>
-          <Text
-            className={`text-[14px] ${themeClasses.text}`}
-            style={{ color: lightStyles.text.color }}
-          >
-            It takes about 30 seconds, and you'll immediately see your
-            transactions flow in. If you need help getting set up,{" "}
-            <Link
-              href="https://cal.com/pontus-midday/15min"
-              className={`underline ${themeClasses.link}`}
-              style={{ color: lightStyles.text.color }}
-            >
-              book a quick call
-            </Link>{" "}
-            — we'll walk you through it.
-          </Text>
-          <Text
-            className={`text-[14px] ${themeClasses.text}`}
-            style={{ color: lightStyles.text.color }}
-          >
-            Best,
-            <br />
-            Pontus & Viktor
-          </Text>
 
           <br />
 
