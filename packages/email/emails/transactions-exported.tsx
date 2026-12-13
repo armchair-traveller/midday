@@ -1,3 +1,4 @@
+import { getAppUrl } from "@midday/utils/envs";
 import {
   Body,
   Container,
@@ -21,9 +22,9 @@ interface Props {
 }
 
 export const TransactionsExportedEmail = ({
-  teamName = "Midday",
+  teamName = "Your Team",
   transactionCount = 100,
-  downloadLink = "https://app.midday.ai/s/abc123",
+  downloadLink = `${getAppUrl()}/s/abc123`,
 }: Props) => {
   const preview = `${transactionCount} transaction${transactionCount !== 1 ? "s" : ""} ready to download`;
   const themeClasses = getEmailThemeClasses();

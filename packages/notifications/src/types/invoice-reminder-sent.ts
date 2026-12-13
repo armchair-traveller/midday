@@ -3,6 +3,7 @@ import { encrypt } from "@midday/encryption";
 import { getAppUrl } from "@midday/utils/envs";
 import type { NotificationHandler } from "../base";
 import { invoiceReminderSentSchema } from "../schemas";
+import { formatFromAddress } from "../services/email-service";
 
 export const invoiceReminderSent: NotificationHandler = {
   schema: invoiceReminderSentSchema,
@@ -34,7 +35,7 @@ export const invoiceReminderSent: NotificationHandler = {
       subject: t("invoice.reminder.subject", {
         invoiceNumber: data.invoiceNumber,
       }),
-      from: `${team.name} <middaybot@midday.ai>`,
+      from: formatFromAddress(team.name),
       data: {
         companyName: data.customerName,
         teamName: team.name,

@@ -1,5 +1,6 @@
 import type { NotificationHandler } from "../base";
 import { transactionsExportedSchema } from "../schemas";
+import { formatFromAddress } from "../services/email-service";
 
 export const transactionsExported: NotificationHandler = {
   schema: transactionsExportedSchema,
@@ -25,7 +26,7 @@ export const transactionsExported: NotificationHandler = {
     to: data.accountantEmail ? [data.accountantEmail] : [],
     bcc: data.sendCopyToMe && data.userEmail ? [data.userEmail] : undefined,
     subject: `${team.name} shared an export`,
-    from: `${team.name} <middaybot@midday.ai>`,
+    from: formatFromAddress(team.name),
     data: {
       teamName: team.name,
       transactionCount: data.transactionCount,

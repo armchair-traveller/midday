@@ -4,18 +4,7 @@ import {
   getTaxTypeForCountry,
 } from "@midday/categories";
 import { createLoggerWithContext } from "@midday/logger";
-import { subDays } from "date-fns";
-import {
-  and,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import {
   bankConnections,
@@ -257,6 +246,7 @@ export const createTeam = async (db: Database, params: CreateTeamParams) => {
           email: params.email,
           companyType: params.companyType,
           heardAbout: params.heardAbout,
+          plan: "pro",
         })
         .returning({ id: teams.id });
 
@@ -600,39 +590,10 @@ export async function getTeamsForInsights(
   db: Database,
   params: GetTeamsForInsightsParams = {},
 ): Promise<InsightEligibleTeam[]> {
-  const {
-    enabledTeamIds,
-    cursor,
-    limit = 100,
-    trialEligibilityDays = 30,
-    targetLocalHour,
-  } = params;
+  const { enabledTeamIds, cursor, limit = 100, targetLocalHour } = params;
 
-  // Calculate trial eligibility cutoff
-  const trialCutoffDate = subDays(
-    new Date(),
-    trialEligibilityDays,
-  ).toISOString();
-
-  // Build plan condition:
-  // - Paying: plan is 'starter' or 'pro'
-  // - Active trial: plan is 'trial' AND not canceled AND created within eligibility period
-  const planCondition = or(
-    eq(teams.plan, "starter"),
-    eq(teams.plan, "pro"),
-    and(
-      eq(teams.plan, "trial"),
-      isNull(teams.canceledAt),
-      gte(teams.createdAt, trialCutoffDate),
-    ),
-  )!;
-
-  // Build where conditions
-  const conditions: (typeof planCondition)[] = [
-    // Must have base currency set (indicates they have financial data)
-    isNotNull(teams.baseCurrency),
-    planCondition,
-  ];
+  // Personal deployment: all non-canceled teams with baseCurrency are eligible (no plan/trial caps)
+  const conditions = [isNotNull(teams.baseCurrency), isNull(teams.canceledAt)];
 
   // Filter by enabled team IDs if specified
   if (enabledTeamIds !== undefined) {
@@ -723,22 +684,12 @@ export async function isTeamStillCanceled(db: Database, teamId: string) {
 }
 
 export async function getTeamsWithBankConnections(db: Database) {
-  const fourteenDaysAgo = subDays(new Date(), 14).toISOString();
-
+  // Personal deployment: no plan/trial gating
   return db
     .selectDistinct({ id: teams.id })
     .from(teams)
     .innerJoin(bankConnections, eq(bankConnections.teamId, teams.id))
-    .where(
-      or(
-        inArray(teams.plan, ["pro", "starter"]),
-        and(
-          eq(teams.plan, "trial"),
-          isNull(teams.canceledAt),
-          gte(teams.createdAt, fourteenDaysAgo),
-        ),
-      ),
-    );
+    .where(isNull(teams.canceledAt));
 }
 
 export async function hasTeamData(db: Database, teamId: string) {

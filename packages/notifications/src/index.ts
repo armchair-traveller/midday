@@ -431,3 +431,9 @@ export {
   transactionsCreatedSchema,
   transactionsExportedSchema,
 } from "./schemas";
+export {
+  EmailConfigError,
+  EmailService,
+  formatFromAddress,
+  getResendFromEmail,
+} from "./services/email-service";

@@ -2,6 +2,7 @@
   "name": "@midday/db",
   "private": true,
   "scripts": {
+    "db:push": "drizzle-kit push",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "bun test --exit",
@@ -28,6 +29,7 @@
     "./errors": "./src/errors.ts",
     "./schema": "./src/schema.ts",
     "./sql": "./src/sql.ts",
+    "./utils/account": "./src/utils/account.ts",
     "./utils/api-keys": "./src/utils/api-keys.ts",
     "./utils/search-query": "./src/utils/search-query.ts",
     "./utils/health": "./src/utils/health.ts",
@@ -39,7 +41,6 @@
   "dependencies": {
     "@date-fns/tz": "catalog:",
     "@date-fns/utc": "^2.1.1",
-    "@midday/banking": "workspace:*",
     "@midday/categories": "workspace:*",
     "@midday/encryption": "workspace:*",
     "@midday/invoice": "workspace:*",

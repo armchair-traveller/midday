@@ -1,24 +1,27 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import type { Database } from "./client";
+import {
+  type Database,
+  resolveDatabaseSsl,
+  resolveDatabaseUrl,
+} from "./client";
 import * as schema from "./schema";
 
-const isDevelopment = process.env.NODE_ENV === "development";
-
 /**
- * Creates a new job-optimized database instance.
- *
- * - Single connection per job (max: 1) to avoid flooding Supabase pooler
- * - Separate disconnect function for lifecycle management
+ * Creates a single-connection database instance for short-lived tasks.
  */
 export const createJobDb = () => {
+  const connectionString =
+    process.env.DATABASE_PRIMARY_POOLER_URL?.trim() || resolveDatabaseUrl();
+
   const jobPool = new Pool({
-    connectionString: process.env.DATABASE_PRIMARY_POOLER_URL!,
+    connectionString,
     max: 1,
-    idleTimeoutMillis: isDevelopment ? 5000 : 60000,
-    connectionTimeoutMillis: 15000,
-    maxUses: 0,
+    min: 0,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 15_000,
     allowExitOnIdle: true,
+    ssl: resolveDatabaseSsl(connectionString),
   });
 
   const db = drizzle(jobPool, {
@@ -27,7 +30,7 @@ export const createJobDb = () => {
   });
 
   return {
-    db: db as Database,
+    db: db as unknown as Database,
     disconnect: () => jobPool.end(),
   };
 };

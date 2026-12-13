@@ -1,10 +1,13 @@
-import { RedisCache } from "./redis-client";
+import { MemoryTtlCache } from "./memory-cache";
 
-// Redis-based cache for users shared across all server instances
-const cache = new RedisCache("user", 30 * 60); // 30 minutes TTL
+// Short-TTL in-memory cache for user records
+const cache = new MemoryTtlCache("user", {
+  defaultTTLSeconds: 60,
+  maxSize: 500,
+});
 
 export const userCache = {
-  get: (key: string): Promise<any | undefined> => cache.get(key),
-  set: (key: string, value: any): Promise<void> => cache.set(key, value),
+  get: <T = any>(key: string): Promise<T | undefined> => cache.get<T>(key),
+  set: (key: string, value: unknown): Promise<void> => cache.set(key, value),
   delete: (key: string): Promise<void> => cache.delete(key),
 };

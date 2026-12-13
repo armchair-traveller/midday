@@ -1,3 +1,4 @@
+import { getAppUrl } from "@midday/utils/envs";
 import {
   Body,
   Container,
@@ -65,8 +66,8 @@ function formatInvoiceDueDate(dueDate: string, dateFormat: string) {
 
 export const InvoiceEmail = ({
   customerName = "Customer",
-  teamName = "Midday",
-  link = "https://app.midday.ai/i/1234567890",
+  teamName = "Your Team",
+  link = `${getAppUrl()}/i/1234567890`,
   invoiceNumber,
   amount,
   currency,

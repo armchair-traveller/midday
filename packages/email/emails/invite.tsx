@@ -27,16 +27,15 @@ interface Props {
   locale: string;
 }
 
-const baseAppUrl = getAppUrl();
-
 export const InviteEmail = ({
-  invitedByEmail = "bukinoshita@example.com",
-  invitedByName = "Pontus Abrahamsson",
-  email = "pontus@lostisland.co",
-  teamName = "Acme Co",
+  invitedByEmail = "owner@example.com",
+  invitedByName = "Owner",
+  email = "member@example.com",
+  teamName = "Your Team",
   ip = "204.13.186.218",
   locale = "en",
 }: Props) => {
+  const baseAppUrl = getAppUrl();
   const { t } = getI18n({ locale });
   const inviteLink = `${baseAppUrl}/teams`;
   const themeClasses = getEmailThemeClasses();

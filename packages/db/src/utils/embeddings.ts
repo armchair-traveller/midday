@@ -36,8 +36,20 @@ export async function generateCategoryEmbedding(
 
     const embedService = new CategoryEmbeddings();
 
-    // Generate the embedding using Vercel AI SDK
-    const { embedding, model: embeddingModel } = await embedService.embed(name);
+    // Generate the embedding using configured AI provider (null when AI is not configured)
+    const embedResult = (await embedService.embed(name)) as {
+      embedding: number[];
+      model: string;
+    } | null;
+
+    if (!embedResult) {
+      logger.info(
+        `Skipping embedding generation for category "${name}" (AI not configured)`,
+      );
+      return { success: true, existed: false, skipped: true };
+    }
+
+    const { embedding, model: embeddingModel } = embedResult;
 
     // Upsert the embedding (create or update)
     await upsertCategoryEmbedding(db, {
@@ -48,7 +60,7 @@ export async function generateCategoryEmbedding(
     });
 
     logger.info(`Generated embedding for category: "${name}"`);
-    return { success: true, existed: false };
+    return { success: true, existed: false, skipped: false };
   } catch (error) {
     logger.error(`Failed to generate embedding for "${name}":`, { error });
     return {
@@ -106,9 +118,27 @@ export async function generateCategoryEmbeddingsBatch(
     const embedService = new CategoryEmbeddings();
     const newCategoryNames = categoriesToProcess.map((cat) => cat.name);
 
-    // Generate all embeddings at once using the batch API
-    const { embeddings, model: embeddingModel } =
-      await embedService.embedMany(newCategoryNames);
+    // Generate all embeddings at once using the batch API (null / empty when AI is not configured)
+    const batchEmbedResult = (await embedService.embedMany(
+      newCategoryNames,
+    )) as { embeddings: number[][]; model: string } | null;
+
+    if (
+      !batchEmbedResult ||
+      !Array.isArray(batchEmbedResult.embeddings) ||
+      batchEmbedResult.embeddings.length === 0
+    ) {
+      logger.info(
+        "Skipping batch category embedding generation (AI not configured)",
+      );
+      for (const cat of categoriesToProcess) {
+        results.push({ name: cat.name, success: true });
+        skipped++;
+      }
+      return { processed: 0, skipped, errors: 0, results };
+    }
+
+    const { embeddings, model: embeddingModel } = batchEmbedResult;
 
     // Store all embeddings in parallel
     const promises = categoriesToProcess.map(async (category, index) => {

@@ -1,3 +1,4 @@
+import { getAppUrl } from "@midday/utils/envs";
 import {
   Body,
   Container,
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export const TrialExpiringEmail = ({ fullName = "" }: Props) => {
+  const appUrl = getAppUrl();
   const firstName = fullName ? fullName.split(" ").at(0) : "";
   const text = `${firstName ? `Hi ${firstName}, ` : ""}Your Midday trial ends tomorrow — your subscription will begin automatically.`;
   const themeClasses = getEmailThemeClasses();
@@ -73,7 +75,7 @@ export const TrialExpiringEmail = ({ fullName = "" }: Props) => {
             interruption.
           </Text>
           <Section className="text-center mt-[50px] mb-[50px]">
-            <Button href="https://app.midday.ai/settings/billing">
+            <Button href={`${appUrl}/settings/billing`}>
               Manage subscription
             </Button>
           </Section>
@@ -81,32 +83,16 @@ export const TrialExpiringEmail = ({ fullName = "" }: Props) => {
             className={`text-[14px] ${themeClasses.text}`}
             style={{ color: lightStyles.text.color }}
           >
-            If you'd like to cancel before your trial ends, you can do so from
-            your{" "}
+            If you'd like to update your settings before your trial ends, you
+            can do so from your{" "}
             <Link
-              href="https://app.midday.ai/settings/billing"
+              href={`${appUrl}/settings/billing`}
               className={`underline ${themeClasses.link}`}
               style={{ color: lightStyles.text.color }}
             >
               billing settings
             </Link>
-            . Have questions? Reply to this email or{" "}
-            <Link
-              href="https://cal.com/pontus-midday/15min"
-              className={`underline ${themeClasses.link}`}
-              style={{ color: lightStyles.text.color }}
-            >
-              book a quick call
-            </Link>
             .
-          </Text>
-          <Text
-            className={`text-[14px] ${themeClasses.text}`}
-            style={{ color: lightStyles.text.color }}
-          >
-            Best,
-            <br />
-            Pontus & Viktor
           </Text>
 
           <br />

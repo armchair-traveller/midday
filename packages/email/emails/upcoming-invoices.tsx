@@ -1,3 +1,4 @@
+import { getAppUrl } from "@midday/utils/envs";
 import {
   Body,
   Container,
@@ -24,7 +25,7 @@ interface Props {
 export const UpcomingInvoicesEmail = ({
   count = 3,
   teamName = "Your Team",
-  link = "https://app.midday.ai/invoices",
+  link = `${getAppUrl()}/invoices`,
 }: Props) => {
   // Link to invoices filtered to show only recurring invoices
   const viewLink = `${link}?recurring=true`;

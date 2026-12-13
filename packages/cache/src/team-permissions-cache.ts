@@ -1,7 +1,10 @@
-import { RedisCache } from "./redis-client";
+import { MemoryTtlCache } from "./memory-cache";
 
-// Redis-based cache for team permissions shared across all server instances
-const cache = new RedisCache("team-permissions", 30 * 60); // 30 minutes TTL
+// Short-TTL in-memory cache for active team lookup in REST middleware
+const cache = new MemoryTtlCache("team-permissions", {
+  defaultTTLSeconds: 60,
+  maxSize: 500,
+});
 
 export const teamPermissionsCache = {
   get: (key: string): Promise<string | undefined> => cache.get<string>(key),
