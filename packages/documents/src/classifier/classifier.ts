@@ -24,11 +24,8 @@ export class DocumentClassifier {
       tier: "fast",
       schema: documentClassifierSchema,
       temperature: 0.1,
+      instructions: documentClassifierPrompt,
       messages: [
-        {
-          role: "system",
-          content: documentClassifierPrompt,
-        },
         {
           role: "user",
           content,
@@ -50,11 +47,8 @@ Never return null for the title field.`;
         tier: "fast",
         schema: documentClassifierSchema,
         temperature: 0.1,
+        instructions: retryPrompt,
         messages: [
-          {
-            role: "system",
-            content: retryPrompt,
-          },
           {
             role: "user",
             content,
@@ -79,11 +73,8 @@ Never return null for the title field.`;
       tier: "fast",
       schema: imageClassifierSchema,
       temperature: 0.1,
+      instructions: imageClassifierPrompt,
       messages: [
-        {
-          role: "system",
-          content: imageClassifierPrompt,
-        },
         {
           role: "user",
           content: [
@@ -110,11 +101,8 @@ Never return null for the title field.`;
         tier: "fast",
         schema: imageClassifierSchema,
         temperature: 0.1,
+        instructions: retryPrompt,
         messages: [
-          {
-            role: "system",
-            content: retryPrompt,
-          },
           {
             role: "user",
             content: [

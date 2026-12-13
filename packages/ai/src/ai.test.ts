@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type { LanguageModel } from "ai";
+import { embed, embedMany } from "ai";
+import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
 import { z } from "zod";
 import {
   AINotConfiguredError,
@@ -198,7 +199,7 @@ describe("@midday/ai model factories & providerOptions", () => {
     expect(() => getEmbeddingModel({})).toThrow(AINotConfiguredError);
   });
 
-  test("getEmbeddingModel configures 768-dim providerOptions for Google", () => {
+  test("getEmbeddingModel configures 768 dimensions and taskType providerOptions for Google", () => {
     const emb = getEmbeddingModel({
       GOOGLE_GENERATIVE_AI_API_KEY: "google-key",
     });
@@ -208,13 +209,12 @@ describe("@midday/ai model factories & providerOptions", () => {
     expect(emb.dimensions).toBe(768);
     expect(emb.providerOptions).toEqual({
       google: {
-        outputDimensionality: 768,
         taskType: "SEMANTIC_SIMILARITY",
       },
     });
   });
 
-  test("getEmbeddingModel configures 768-dim providerOptions for OpenAI", () => {
+  test("getEmbeddingModel configures 768 dimensions with undefined providerOptions for OpenAI", () => {
     const emb = getEmbeddingModel({
       OPENAI_API_KEY: "openai-key",
     });
@@ -222,11 +222,7 @@ describe("@midday/ai model factories & providerOptions", () => {
     expect(emb.provider).toBe("openai");
     expect(emb.modelName).toBe("text-embedding-3-small");
     expect(emb.dimensions).toBe(768);
-    expect(emb.providerOptions).toEqual({
-      openai: {
-        dimensions: 768,
-      },
-    });
+    expect(emb.providerOptions).toBeUndefined();
   });
 
   test("getWebSearchTool returns provider-specific tool map or {} when unconfigured", () => {
@@ -272,46 +268,64 @@ describe("@midday/ai helpers", () => {
     });
   });
 
-  test("generateStructuredObject uses AI SDK v6 Output.object and validates typed output", async () => {
-    let callCount = 0;
-    const mockModel: LanguageModel = {
-      specificationVersion: "v3",
-      provider: "mock-provider",
-      modelId: "mock-model",
-      supportedUrls: {},
-      doGenerate: async () => {
-        callCount += 1;
-        return {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({ title: "Acme Invoice", taxRate: 20 }),
-            },
-          ],
-          finishReason: { unified: "stop", raw: "stop" },
-          usage: {
-            inputTokens: {
-              total: 10,
-              noCache: 10,
-              cacheRead: undefined,
-              cacheWrite: undefined,
-            },
-            outputTokens: {
-              total: 12,
-              text: 12,
-              reasoning: undefined,
-            },
+  test("embed and embedMany pass top-level dimensions in AI SDK v7", async () => {
+    const mockEmbeddingModel = new MockEmbeddingModelV4({
+      doEmbed: async ({ values, dimensions }) => ({
+        embeddings: values.map(() =>
+          Array.from({ length: dimensions ?? 768 }, () => 0.1),
+        ),
+        warnings: [],
+      }),
+    });
+
+    const single = await embed({
+      model: mockEmbeddingModel,
+      value: "invoice",
+      dimensions: 768,
+    });
+    expect(single.embedding).toHaveLength(768);
+    expect(mockEmbeddingModel.doEmbedCalls[0]?.dimensions).toBe(768);
+
+    const batch = await embedMany({
+      model: mockEmbeddingModel,
+      values: ["invoice", "receipt"],
+      dimensions: 512,
+    });
+    expect(batch.embeddings).toHaveLength(2);
+    expect(batch.embeddings[0]).toHaveLength(512);
+    expect(mockEmbeddingModel.doEmbedCalls[1]?.dimensions).toBe(512);
+  });
+
+  test("generateStructuredObject uses AI SDK v7 Output.object and forwards instructions", async () => {
+    const mockModel = new MockLanguageModelV4({
+      doGenerate: {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ title: "Acme Invoice", taxRate: 20 }),
           },
-          warnings: [],
-        };
+        ],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: {
+            total: 10,
+            noCache: 10,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: {
+            total: 12,
+            text: 12,
+            reasoning: undefined,
+          },
+        },
+        warnings: [],
       },
-      doStream: async () => {
-        throw new Error("Streaming not expected in generateStructuredObject");
-      },
-    };
+    });
 
     const { output, finishReason } = await generateStructuredObject({
       model: mockModel,
+      instructions: "Extract invoice fields accurately.",
       schema: z.object({
         title: z.string(),
         taxRate: z.number(),
@@ -321,7 +335,22 @@ describe("@midday/ai helpers", () => {
 
     expect(output).toEqual({ title: "Acme Invoice", taxRate: 20 });
     expect(finishReason).toBe("stop");
-    expect(callCount).toBe(1);
+    expect(mockModel.doGenerateCalls).toHaveLength(1);
+    expect(mockModel.doGenerateCalls[0]?.prompt[0]).toEqual({
+      role: "system",
+      content: "Extract invoice fields accurately.",
+    });
+
+    await expect(
+      generateStructuredObject({
+        model: mockModel,
+        schema: z.object({ title: z.string() }),
+        messages: [
+          { role: "system", content: "Legacy inline system message" },
+          { role: "user", content: "Hello" },
+        ],
+      }),
+    ).rejects.toThrow();
   });
 
   test("generateStructuredObject throws AINotConfiguredError when unconfigured and no model override", async () => {

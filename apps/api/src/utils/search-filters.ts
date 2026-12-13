@@ -82,7 +82,7 @@ export async function generateLLMFilters(
 
   const { output } = await generateStructuredObject({
     tier: "fast",
-    system: `You are an AI assistant that converts natural language search queries into structured search filters.
+    instructions: `You are an AI assistant that converts natural language search queries into structured search filters.
 
 Current date: ${new Date().toISOString().split("T")[0]}
 

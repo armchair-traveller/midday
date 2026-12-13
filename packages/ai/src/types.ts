@@ -23,7 +23,7 @@ export interface EmbeddingModelConfig {
   readonly modelName: string;
   readonly provider: AIProviderName;
   readonly dimensions: number;
-  readonly providerOptions: AIProviderOptions;
+  readonly providerOptions: AIProviderOptions | undefined;
 }
 
 export interface WebSearchToolOptions {
@@ -41,6 +41,6 @@ export interface AIProviderDefinition {
   };
   createLanguageModel(apiKey: string, modelId: string): LanguageModel;
   createEmbeddingModel(apiKey: string, modelId: string): EmbeddingModel;
-  getEmbeddingProviderOptions(dimensions: number): AIProviderOptions;
+  getEmbeddingProviderOptions(): AIProviderOptions | undefined;
   createWebSearchTools(apiKey: string, options?: WebSearchToolOptions): ToolSet;
 }

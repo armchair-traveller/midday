@@ -69,11 +69,22 @@ function createChat(id: string): Chat<UIMessage> {
     id,
     generateId: nanoid,
     transport: chatTransport,
-    onData: (part: any) => {
-      if (part.type === "data-title" && part.data?.title) {
-        useChatStore.setState({ chatTitle: part.data.title });
+    onData: (part) => {
+      if (
+        part.type === "data-title" &&
+        part.data &&
+        typeof part.data === "object"
+      ) {
+        const title = (part.data as { title?: unknown }).title;
+        if (typeof title === "string" && title) {
+          useChatStore.setState({ chatTitle: title });
+        }
       }
-      if (part.type === "data-rate-limit" && part.data) {
+      if (
+        part.type === "data-rate-limit" &&
+        part.data &&
+        typeof part.data === "object"
+      ) {
         useChatStore.setState({
           rateLimit: part.data as RateLimitInfo,
           rateLimitExceeded: false,

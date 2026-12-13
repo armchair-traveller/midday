@@ -1,4 +1,3 @@
-import { getAIConfig, getEmbeddingModel, isAIConfigured } from "@midday/ai";
 import type { Database } from "@midday/db/client";
 import {
   getBankAccounts,
@@ -16,13 +15,7 @@ import {
   getTransactions,
   globalSearchQuery,
 } from "@midday/db/queries";
-import { logger } from "@midday/logger";
-import { type PrepareStepFunction, type ToolSet, tool } from "ai";
-import {
-  createToolIndex,
-  type EmbeddingCacheOptions,
-  type ToolIndex,
-} from "toolpick";
+import { type ToolSet, tool } from "ai";
 import { z } from "zod";
 
 export interface ChatToolContext {
@@ -37,23 +30,6 @@ export interface ChatToolContext {
   countryCode: string | null;
   dateFormat: string | null;
   timeFormat: number | null;
-}
-
-/**
- * Pure in-memory embedding cache for toolpick.
- * Never touches the filesystem so Vercel serverless read-only FS never fails.
- */
-function createMemoryEmbeddingCache(): EmbeddingCacheOptions {
-  let cached: number[][] | null = null;
-
-  return {
-    async load() {
-      return cached;
-    },
-    async save(embeddings) {
-      cached = embeddings;
-    },
-  };
 }
 
 export function createChatTools(ctx: ChatToolContext) {
@@ -101,6 +77,7 @@ export function createChatTools(ctx: ChatToolContext) {
     invoices_summary: tool({
       description:
         "Get invoice totals and counts grouped by status (unpaid, overdue, paid, draft).",
+      deferLoading: true,
       inputSchema: z.object({
         statuses: z
           .array(
@@ -125,6 +102,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     customers_list: tool({
       description: "List or search customers by name or email.",
+      deferLoading: true,
       inputSchema: z.object({
         q: z.string().optional().describe("Customer search query"),
         pageSize: z.number().int().min(1).max(50).optional(),
@@ -179,6 +157,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     reports_revenue: tool({
       description: "Get revenue report over a date range.",
+      deferLoading: true,
       inputSchema: z.object({
         from: z.string().describe("Start date (YYYY-MM-DD)"),
         to: z.string().describe("End date (YYYY-MM-DD)"),
@@ -197,6 +176,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     reports_profit: tool({
       description: "Get profit and loss report over a date range.",
+      deferLoading: true,
       inputSchema: z.object({
         from: z.string().describe("Start date (YYYY-MM-DD)"),
         to: z.string().describe("End date (YYYY-MM-DD)"),
@@ -215,6 +195,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     reports_burn_rate: tool({
       description: "Get monthly burn rate over a date range.",
+      deferLoading: true,
       inputSchema: z.object({
         from: z.string().describe("Start date (YYYY-MM-DD)"),
         to: z.string().describe("End date (YYYY-MM-DD)"),
@@ -233,6 +214,7 @@ export function createChatTools(ctx: ChatToolContext) {
     reports_runway: tool({
       description:
         "Get cash runway in months based on current balance and burn rate.",
+      deferLoading: true,
       inputSchema: z.object({
         currency: z.string().optional(),
       }),
@@ -246,6 +228,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     reports_spending: tool({
       description: "Get spending breakdown by category over a date range.",
+      deferLoading: true,
       inputSchema: z.object({
         from: z.string().describe("Start date (YYYY-MM-DD)"),
         to: z.string().describe("End date (YYYY-MM-DD)"),
@@ -263,6 +246,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     tracker_projects_list: tool({
       description: "List time-tracking projects and their rates.",
+      deferLoading: true,
       inputSchema: z.object({
         q: z.string().optional(),
         status: z.enum(["in_progress", "completed"]).optional(),
@@ -280,6 +264,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     tracker_entries_list: tool({
       description: "List time tracker entries within a date range.",
+      deferLoading: true,
       inputSchema: z.object({
         from: z.string().describe("Start date (YYYY-MM-DD)"),
         to: z.string().describe("End date (YYYY-MM-DD)"),
@@ -297,6 +282,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     documents_list: tool({
       description: "List or search documents stored in the vault.",
+      deferLoading: true,
       inputSchema: z.object({
         q: z.string().optional(),
         pageSize: z.number().int().min(1).max(50).optional(),
@@ -312,6 +298,7 @@ export function createChatTools(ctx: ChatToolContext) {
 
     categories_list: tool({
       description: "List available transaction categories.",
+      deferLoading: true,
       inputSchema: z.object({
         limit: z.number().int().min(1).max(100).optional(),
       }),
@@ -342,103 +329,3 @@ export function createChatTools(ctx: ChatToolContext) {
 }
 
 export type ChatTools = ReturnType<typeof createChatTools>;
-
-let cachedIndex: ToolIndex<ChatTools> | null = null;
-let cachedIndexKey: string | null = null;
-let inflightIndexPromise: Promise<ToolIndex<ChatTools>> | null = null;
-const memoryEmbeddingCache = createMemoryEmbeddingCache();
-
-function getIndexCacheKey(): string {
-  const cfg = getAIConfig();
-  return cfg ? `${cfg.provider}:${cfg.embeddingModel}` : "hybrid";
-}
-
-/**
- * Lazily initializes the toolpick index on the first chat request (never at startup).
- * Uses pure in-memory embedding cache (no disk writes) and `@midday/ai` embedding model
- * when AI is configured, falling back to zero-API hybrid keyword search on error.
- */
-export function ensureToolIndex(
-  tools: ChatTools,
-): Promise<ToolIndex<ChatTools>> {
-  const key = getIndexCacheKey();
-  if (cachedIndex && cachedIndexKey === key) {
-    return Promise.resolve(cachedIndex);
-  }
-  if (inflightIndexPromise && cachedIndexKey === key) {
-    return inflightIndexPromise;
-  }
-
-  cachedIndexKey = key;
-
-  inflightIndexPromise = (async () => {
-    const relatedTools = {
-      invoices_list: ["customers_list"],
-      tracker_entries_list: ["tracker_projects_list"],
-      tracker_projects_list: ["tracker_entries_list"],
-      transactions_list: ["categories_list", "bank_accounts_list"],
-    };
-
-    let index: ToolIndex<ChatTools>;
-
-    if (isAIConfigured()) {
-      try {
-        const embeddingConfig = getEmbeddingModel();
-        index = createToolIndex(tools, {
-          embeddingModel: embeddingConfig.model,
-          embeddingCache: memoryEmbeddingCache,
-          relatedTools,
-        });
-        await index.warmUp();
-      } catch (error) {
-        logger.warn(
-          "[chat] Embedding tool index failed, falling back to hybrid search",
-          {
-            error: error instanceof Error ? error.message : String(error),
-          },
-        );
-        index = createToolIndex(tools, {
-          strategy: "hybrid",
-          relatedTools,
-        });
-      }
-    } else {
-      index = createToolIndex(tools, {
-        strategy: "hybrid",
-        relatedTools,
-      });
-    }
-
-    cachedIndex = index;
-    return index;
-  })().catch((err) => {
-    inflightIndexPromise = null;
-    throw err;
-  });
-
-  return inflightIndexPromise;
-}
-
-export function buildPrepareStep<T extends ToolSet>(
-  index: ToolIndex<ChatTools>,
-  options: {
-    maxTools: number;
-    alwaysActive?: string[];
-  },
-): PrepareStepFunction<T> {
-  const base = index.prepareStep({ maxTools: options.maxTools });
-  const always = options.alwaysActive ?? [];
-
-  return (async (stepOptions: any) => {
-    const step = await base(stepOptions);
-    if (step?.activeTools && always.length > 0) {
-      const activeTools = step.activeTools as string[];
-      for (const name of always) {
-        if (!activeTools.includes(name)) {
-          activeTools.push(name);
-        }
-      }
-    }
-    return step;
-  }) as PrepareStepFunction<T>;
-}

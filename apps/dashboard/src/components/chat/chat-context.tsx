@@ -102,11 +102,22 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const chat = useChat({
     transport: chatTransport,
-    onData: (part: any) => {
-      if (part.type === "data-title" && part.data?.title) {
-        setChatTitle(part.data.title);
+    onData: (part) => {
+      if (
+        part.type === "data-title" &&
+        part.data &&
+        typeof part.data === "object"
+      ) {
+        const title = (part.data as { title?: unknown }).title;
+        if (typeof title === "string" && title) {
+          setChatTitle(title);
+        }
       }
-      if (part.type === "data-rate-limit" && part.data) {
+      if (
+        part.type === "data-rate-limit" &&
+        part.data &&
+        typeof part.data === "object"
+      ) {
         setRateLimit(part.data as RateLimitInfo);
         setRateLimitExceeded(false);
       }

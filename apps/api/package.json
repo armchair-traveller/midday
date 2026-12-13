@@ -45,7 +45,6 @@
     "resend": "catalog:",
     "stripe": "^20.4.1",
     "superjson": "catalog:",
-    "toolpick": "0.4.0",
     "uuid": "catalog:",
     "zod": "catalog:"
   },

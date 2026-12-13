@@ -2,6 +2,7 @@ import {
   embed,
   embedMany,
   type FinishReason,
+  type FlexibleSchema,
   generateText,
   type LanguageModel,
   type LanguageModelUsage,
@@ -17,17 +18,13 @@ import type {
   AIProviderOptions,
 } from "./types";
 
-type StructuredObjectSchema<T> = Parameters<
-  typeof Output.object<T>
->[0]["schema"];
-
 interface GenerateStructuredObjectBaseOptions<T> {
-  schema: StructuredObjectSchema<T>;
+  schema: FlexibleSchema<T>;
   schemaName?: string;
   schemaDescription?: string;
   tier?: AIModelTier;
   model?: LanguageModel;
-  system?: string;
+  instructions?: string;
   temperature?: number;
   maxOutputTokens?: number;
   maxRetries?: number;
@@ -53,7 +50,7 @@ export interface GenerateStructuredObjectResult<T> {
 }
 
 /**
- * Generate a typed structured object using AI SDK v6 `generateText` + `Output.object`
+ * Generate a typed structured object using AI SDK v7 `generateText` + `Output.object`
  * (never the deprecated `generateObject`).
  */
 export async function generateStructuredObject<T>(
@@ -65,7 +62,7 @@ export async function generateStructuredObject<T>(
     schemaDescription,
     tier = "default",
     model,
-    system,
+    instructions,
     temperature,
     maxOutputTokens,
     maxRetries,
@@ -84,7 +81,7 @@ export async function generateStructuredObject<T>(
   const commonParams = {
     model: resolvedModel,
     output: outputSpec,
-    ...(system !== undefined ? { system } : {}),
+    ...(instructions !== undefined ? { instructions } : {}),
     ...(temperature !== undefined ? { temperature } : {}),
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(maxRetries !== undefined ? { maxRetries } : {}),
@@ -136,7 +133,10 @@ export async function embedText(
   const { embedding } = await embed({
     model: embeddingConfig.model,
     value,
-    providerOptions: embeddingConfig.providerOptions,
+    dimensions: embeddingConfig.dimensions,
+    ...(embeddingConfig.providerOptions
+      ? { providerOptions: embeddingConfig.providerOptions }
+      : {}),
   });
 
   return {
@@ -168,7 +168,10 @@ export async function embedTexts(
   const { embeddings } = await embedMany({
     model: embeddingConfig.model,
     values,
-    providerOptions: embeddingConfig.providerOptions,
+    dimensions: embeddingConfig.dimensions,
+    ...(embeddingConfig.providerOptions
+      ? { providerOptions: embeddingConfig.providerOptions }
+      : {}),
   });
 
   return {

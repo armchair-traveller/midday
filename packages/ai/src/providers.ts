@@ -44,10 +44,9 @@ export const AI_PROVIDER_REGISTRY: Readonly<
       const google = createGoogleGenerativeAI({ apiKey });
       return google.embeddingModel(modelId);
     },
-    getEmbeddingProviderOptions(dimensions) {
+    getEmbeddingProviderOptions() {
       return {
         google: {
-          outputDimensionality: dimensions,
           taskType: "SEMANTIC_SIMILARITY",
         },
       };
@@ -75,12 +74,8 @@ export const AI_PROVIDER_REGISTRY: Readonly<
       const openai = createOpenAI({ apiKey });
       return openai.embeddingModel(modelId);
     },
-    getEmbeddingProviderOptions(dimensions) {
-      return {
-        openai: {
-          dimensions,
-        },
-      };
+    getEmbeddingProviderOptions() {
+      return undefined;
     },
     createWebSearchTools(apiKey, options?: WebSearchToolOptions): ToolSet {
       const openai = createOpenAI({ apiKey });

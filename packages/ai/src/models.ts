@@ -9,7 +9,7 @@ import type {
 } from "./types";
 
 /**
- * Return a configured AI SDK v6 `LanguageModel` for the requested tier.
+ * Return a configured AI SDK v7 `LanguageModel` for the requested tier.
  * Throws `AINotConfiguredError` if no AI provider/key is configured.
  */
 export function getLanguageModel(
@@ -50,8 +50,7 @@ export function getEmbeddingModel(
     modelName: embeddingModel,
     provider,
     dimensions: embeddingDimensions,
-    providerOptions:
-      resolved.definition.getEmbeddingProviderOptions(embeddingDimensions),
+    providerOptions: resolved.definition.getEmbeddingProviderOptions(),
   };
 }
 

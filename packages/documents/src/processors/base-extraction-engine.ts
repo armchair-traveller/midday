@@ -77,11 +77,8 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
           schema: this.config.schema,
           temperature: 0.1,
           abortSignal: AbortSignal.timeout(this.config.timeout),
+          instructions: prompt,
           messages: [
-            {
-              role: "system",
-              content: prompt,
-            },
             {
               role: "user",
               content: [contentField],
@@ -145,11 +142,8 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
           schema: this.config.schema,
           temperature: 0.1,
           abortSignal: AbortSignal.timeout(this.config.timeout),
+          instructions: modifiedPrompt,
           messages: [
-            {
-              role: "system",
-              content: modifiedPrompt,
-            },
             {
               role: "user",
               content: [
@@ -278,11 +272,8 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
                   schema: this.config.schema,
                   temperature: 0.1,
                   abortSignal: AbortSignal.timeout(90000),
+                  instructions: fieldPrompt,
                   messages: [
-                    {
-                      role: "system",
-                      content: fieldPrompt,
-                    },
                     {
                       role: "user",
                       content: [
@@ -361,11 +352,8 @@ export abstract class BaseExtractionEngine<T extends z.ZodSchema> {
                   schema: this.config.schema,
                   temperature: 0.1,
                   abortSignal: AbortSignal.timeout(30000),
+                  instructions: fieldPrompt,
                   messages: [
-                    {
-                      role: "system",
-                      content: fieldPrompt,
-                    },
                     {
                       role: "user",
                       content: [

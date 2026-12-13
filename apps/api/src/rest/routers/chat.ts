@@ -12,6 +12,7 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
+  toUIMessageStream,
 } from "ai";
 import { type RateLimitInfo, rateLimiter } from "hono-rate-limiter";
 
@@ -115,7 +116,9 @@ app.post("/", async (c) => {
           modelMessages,
         });
 
-        writer.merge(result.toUIMessageStream({ sendSources: true }));
+        writer.merge(
+          toUIMessageStream({ stream: result.stream, sendSources: true }),
+        );
         await titlePromise;
       },
     });

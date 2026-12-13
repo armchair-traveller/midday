@@ -1,48 +1,43 @@
-import {
-  buildPrepareStep,
-  type ChatToolContext,
-  createChatTools,
-  ensureToolIndex,
-} from "@api/chat/tools";
+import { type ChatToolContext, createChatTools } from "@api/chat/tools";
 import { getLanguageModel, getWebSearchTool } from "@midday/ai";
 import {
+  isStepCount,
+  type LanguageModel,
   type ModelMessage,
   smoothStream,
-  stepCountIs,
   ToolLoopAgent,
+  toolSearch,
 } from "ai";
 
-export async function streamMiddayAssistant(params: {
-  chatCtx: ChatToolContext;
-  systemPrompt: string;
-  modelMessages: Array<ModelMessage>;
-}) {
-  const { chatCtx, systemPrompt, modelMessages } = params;
-
+export function createAssistantTools(chatCtx: ChatToolContext) {
   const domainTools = createChatTools(chatCtx);
-  const toolIndex = await ensureToolIndex(domainTools);
   const webSearchTools = getWebSearchTool({
     country: chatCtx.countryCode ?? undefined,
     timezone: chatCtx.timezone ?? undefined,
   });
 
-  const webSearchToolNames = Object.keys(webSearchTools);
-
-  const allTools = {
+  return {
     ...domainTools,
-    search_tools: toolIndex.searchTool(),
+    search_tools: toolSearch({ maxResults: 8 }),
     ...webSearchTools,
   };
+}
+
+export async function streamMiddayAssistant(params: {
+  chatCtx: ChatToolContext;
+  systemPrompt: string;
+  modelMessages: Array<ModelMessage>;
+  model?: LanguageModel;
+}) {
+  const { chatCtx, systemPrompt, modelMessages, model } = params;
+
+  const allTools = createAssistantTools(chatCtx);
 
   const agent = new ToolLoopAgent({
-    model: getLanguageModel("default"),
+    model: model ?? getLanguageModel("default"),
     instructions: systemPrompt,
     tools: allTools,
-    prepareStep: buildPrepareStep(toolIndex, {
-      maxTools: 12,
-      alwaysActive: ["search_tools", ...webSearchToolNames],
-    }),
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
   });
 
   return agent.stream({
