@@ -1,5 +1,5 @@
 import { getEmailUrl } from "@midday/utils/envs";
-import { Img, Section } from "@react-email/components";
+import { Img, Section } from "react-email";
 
 export function Logo() {
   const baseUrl = getEmailUrl();

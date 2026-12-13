@@ -1,5 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import type { Context } from "../../rest/types";
 
 export interface TestAppOptions {
@@ -19,7 +19,7 @@ export function createTestApp(options: TestAppOptions = {}) {
   // Mock auth middleware - inject test team/user IDs
   app.use(
     "*",
-    createMiddleware<Context>(async (c, next) => {
+    defineMiddleware<Context>(async (c, next) => {
       c.set("teamId", teamId);
       c.set("session", {
         user: {

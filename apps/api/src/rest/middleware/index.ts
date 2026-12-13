@@ -1,9 +1,10 @@
 import type { MiddlewareHandler } from "hono";
-import { rateLimiter } from "hono-rate-limiter";
+import type { Context } from "../types";
 import { withAuth } from "./auth";
 import { withDatabase } from "./db";
 import { withClientIp } from "./ip";
 import { withPrimaryReadAfterWrite } from "./primary-read-after-write";
+import { rateLimiter } from "./rate-limit";
 
 /**
  * Public endpoint middleware - only attaches database with smart routing
@@ -23,7 +24,7 @@ export const protectedMiddleware: MiddlewareHandler[] = [
   withClientIp,
   withDatabase,
   withAuth,
-  rateLimiter({
+  rateLimiter<Context>({
     windowMs: 10 * 60 * 1000, // 10 minutes
     limit: Number(process.env.API_RATE_LIMIT) || 1000,
     keyGenerator: (c) => {

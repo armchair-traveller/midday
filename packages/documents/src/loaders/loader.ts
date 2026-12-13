@@ -1,9 +1,6 @@
-import { TextLoader } from "@langchain/classic/document_loaders/fs/text";
-import { CSVLoader } from "@langchain/community/document_loaders/fs/csv";
-import { PPTXLoader } from "@langchain/community/document_loaders/fs/pptx";
 import { getLanguageModel, isAIConfigured } from "@midday/ai";
 import { generateText } from "ai";
-import { parseOfficeAsync } from "officeparser";
+import OfficeParser from "officeparser";
 import { cleanText, extractTextFromRtf } from "../utils";
 import { extractTextFromPdf } from "../utils/pdf-text-extract";
 import { retryCall } from "../utils/retry";
@@ -76,12 +73,10 @@ export async function loadDocument({
       break;
     }
 
-    case "text/csv": {
-      const loader = new CSVLoader(content);
-
-      document = await loader
-        .load()
-        .then((docs) => docs.map((doc) => doc.pageContent).join("\n"));
+    case "text/csv":
+    case "text/markdown":
+    case "text/plain": {
+      document = await content.text();
       break;
     }
 
@@ -89,24 +84,17 @@ export async function loadDocument({
     case "application/vnd.oasis.opendocument.text":
     case "application/vnd.oasis.opendocument.spreadsheet":
     case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
     case "application/msword":
     case "application/vnd.ms-excel":
     case "application/vnd.oasis.opendocument.presentation":
-    case "application/docx": {
+    case "application/docx":
+    case "application/pptx": {
       const arrayBuffer = await content.arrayBuffer();
-      const result = await parseOfficeAsync(Buffer.from(arrayBuffer));
+      const ast = await OfficeParser.parseOffice(Buffer.from(arrayBuffer));
+      const result = await ast.to("text");
 
-      document = result;
-      break;
-    }
-
-    case "text/markdown":
-    case "text/plain": {
-      const loader = new TextLoader(content);
-
-      document = await loader
-        .load()
-        .then((docs) => docs.map((doc) => doc.pageContent).join("\n"));
+      document = result.value;
       break;
     }
 
@@ -115,15 +103,6 @@ export async function loadDocument({
       const text = extractTextFromRtf(Buffer.from(arrayBuffer));
 
       document = text;
-      break;
-    }
-
-    case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-    case "application/pptx": {
-      const loader = new PPTXLoader(content);
-      document = await loader
-        .load()
-        .then((docs) => docs.map((doc) => doc.pageContent).join("\n"));
       break;
     }
 

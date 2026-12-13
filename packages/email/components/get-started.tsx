@@ -1,5 +1,5 @@
 import { getAppUrl } from "@midday/utils/envs";
-import { Section } from "@react-email/components";
+import { Section } from "react-email";
 import { Button } from "./theme";
 
 export function GetStarted() {

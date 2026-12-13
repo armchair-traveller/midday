@@ -7,7 +7,7 @@ import {
   Preview,
   Section,
   Text,
-} from "@react-email/components";
+} from "react-email";
 import { Footer } from "../components/footer";
 import { Logo } from "../components/logo";
 import {

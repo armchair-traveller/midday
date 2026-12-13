@@ -1,5 +1,5 @@
-import { Font, Head, Html, Tailwind } from "@react-email/components";
 import type React from "react";
+import { Font, Head, Html, Tailwind } from "react-email";
 
 // Re-export Button component for convenience
 export { Button } from "./button";

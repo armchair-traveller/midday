@@ -1,4 +1,4 @@
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractText } from "unpdf";
 
 const MAX_TEXT_LENGTH = 50_000; // Limit text length for very large PDFs
 
@@ -28,11 +28,10 @@ export async function extractTextFromPdf(
       buffer = pdfBuffer;
     }
 
-    // Load PDF document using unpdf
-    const pdf = await getDocumentProxy(new Uint8Array(buffer));
-
-    // Extract text from all pages using unpdf's extractText function
-    const { text } = await extractText(pdf, { mergePages: true });
+    // Extract text from all pages using unpdf v3 (automatically cleans up the PDF proxy)
+    const { text } = await extractText(new Uint8Array(buffer), {
+      mergePages: true,
+    });
 
     if (!text?.trim()) {
       return null;

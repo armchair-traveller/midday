@@ -1,13 +1,6 @@
 import { getAppUrl } from "@midday/utils/envs";
-import {
-  Body,
-  Container,
-  Heading,
-  Preview,
-  Section,
-  Text,
-} from "@react-email/components";
 import { addDays, formatDistance } from "date-fns";
+import { Body, Container, Heading, Preview, Section, Text } from "react-email";
 import { Footer } from "../components/footer";
 import { Logo } from "../components/logo";
 import {

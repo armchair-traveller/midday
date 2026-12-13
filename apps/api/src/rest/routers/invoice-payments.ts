@@ -470,6 +470,7 @@ app.openapi(
         try {
           const existingIntent = await stripe.paymentIntents.retrieve(
             invoice.paymentIntentId,
+            undefined,
             { stripeAccount: team.stripeAccountId },
           );
 

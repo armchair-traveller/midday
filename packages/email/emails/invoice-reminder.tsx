@@ -1,12 +1,5 @@
 import { getAppUrl } from "@midday/utils/envs";
-import {
-  Body,
-  Container,
-  Heading,
-  Preview,
-  Section,
-  Text,
-} from "@react-email/components";
+import { Body, Container, Heading, Preview, Section, Text } from "react-email";
 import { InvoiceSchema } from "../components/invoice-schema";
 import { Logo } from "../components/logo";
 import {

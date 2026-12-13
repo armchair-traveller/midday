@@ -2,6 +2,10 @@ import { streamMiddayAssistant } from "@api/chat/assistant-runtime";
 import { buildSystemPrompt } from "@api/chat/prompt";
 import type { ChatToolContext } from "@api/chat/tools";
 import { stripFileAndImageParts, writeChatTitle } from "@api/chat/utils";
+import {
+  type RateLimitInfo,
+  rateLimiter,
+} from "@api/rest/middleware/rate-limit";
 import type { Context } from "@api/rest/types";
 import { getGeoContext } from "@api/utils/geo";
 import { OpenAPIHono } from "@hono/zod-openapi";
@@ -12,9 +16,16 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
+  safeValidateUIMessages,
   toUIMessageStream,
 } from "ai";
-import { type RateLimitInfo, rateLimiter } from "hono-rate-limiter";
+import { z } from "zod";
+
+const chatRequestSchema = z.object({
+  messages: z.array(z.unknown()),
+  timezone: z.string().optional(),
+  localTime: z.string().optional(),
+});
 
 type ChatContext = {
   Variables: Context["Variables"] & {
@@ -57,11 +68,33 @@ app.post("/", async (c) => {
     const geo = getGeoContext(c.req);
     const user = c.get("user");
 
-    const body = await c.req.json();
-    const uiMessages = body.messages as any[];
+    const parsedBody = chatRequestSchema.safeParse(await c.req.json());
+    if (!parsedBody.success) {
+      return c.json(
+        {
+          code: "INVALID_REQUEST",
+          error: "Invalid chat request payload",
+        },
+        400,
+      );
+    }
 
-    const clientTimezone = (body.timezone as string) || null;
-    const clientLocalTime = (body.localTime as string) || null;
+    const validatedMessages = await safeValidateUIMessages({
+      messages: parsedBody.data.messages,
+    });
+    if (!validatedMessages.success) {
+      return c.json(
+        {
+          code: "INVALID_REQUEST",
+          error: "Invalid chat messages",
+        },
+        400,
+      );
+    }
+
+    const uiMessages = validatedMessages.data;
+    const clientTimezone = parsedBody.data.timezone || null;
+    const clientLocalTime = parsedBody.data.localTime || null;
     const resolvedTimezone =
       user?.timezone || clientTimezone || geo.timezone || "UTC";
 

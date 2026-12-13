@@ -1,5 +1,5 @@
+import { handle } from "@hono/vercel";
 import { createApiApp } from "@midday/api/app";
-import { handle } from "hono/vercel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

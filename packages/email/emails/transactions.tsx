@@ -1,5 +1,6 @@
 import { cn } from "@midday/ui/cn";
 import { getAppUrl } from "@midday/utils/envs";
+import { format, parseISO } from "date-fns";
 import {
   Body,
   Container,
@@ -8,8 +9,7 @@ import {
   Preview,
   Section,
   Text,
-} from "@react-email/components";
-import { format, parseISO } from "date-fns";
+} from "react-email";
 import { Footer } from "../components/footer";
 import { Logo } from "../components/logo";
 import {

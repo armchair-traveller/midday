@@ -1,4 +1,4 @@
-import { Img, Section, Text } from "@react-email/components";
+import { Img, Section, Text } from "react-email";
 import { getEmailThemeClasses } from "./theme";
 
 type Props = {

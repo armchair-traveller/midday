@@ -97,7 +97,7 @@ app.openapi(
     try {
       switch (event.type) {
         case "payment_intent.succeeded": {
-          const paymentIntent = event.data.object as Stripe.PaymentIntent;
+          const paymentIntent = event.data.object;
           const invoiceId = paymentIntent.metadata?.invoice_id;
           const teamId = paymentIntent.metadata?.team_id;
 
@@ -160,7 +160,7 @@ app.openapi(
         }
 
         case "payment_intent.payment_failed": {
-          const paymentIntent = event.data.object as Stripe.PaymentIntent;
+          const paymentIntent = event.data.object;
           const invoiceId = paymentIntent.metadata?.invoice_id;
 
           logger.info("Payment failed for invoice", {
@@ -173,8 +173,11 @@ app.openapi(
         }
 
         case "charge.refunded": {
-          const charge = event.data.object as Stripe.Charge;
-          const paymentIntentId = charge.payment_intent as string;
+          const charge = event.data.object;
+          const paymentIntentId =
+            typeof charge.payment_intent === "string"
+              ? charge.payment_intent
+              : charge.payment_intent?.id;
 
           if (!paymentIntentId) {
             logger.warn("Refunded charge missing payment_intent", {
@@ -234,7 +237,7 @@ app.openapi(
         }
 
         case "account.updated": {
-          const account = event.data.object as Stripe.Account;
+          const account = event.data.object;
 
           logger.info("Connected account updated", {
             accountId: account.id,

@@ -43,7 +43,13 @@ const config: NextConfig = {
     "@midday/ui",
     "@midday/utils",
   ],
-  serverExternalPackages: ["@react-pdf/renderer", "pino", "pg", "unpdf"],
+  serverExternalPackages: [
+    "@react-pdf/renderer",
+    "officeparser",
+    "pino",
+    "pg",
+    "unpdf",
+  ],
   devIndicators: false,
   async headers() {
     return [
