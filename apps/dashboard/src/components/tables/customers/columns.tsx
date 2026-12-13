@@ -65,13 +65,13 @@ const TagsCell = memo(
       <div className="flex items-center space-x-2 overflow-x-auto scrollbar-hide">
         {tags?.map((tag) => (
           <Link href={`/transactions?tags=${tag.id}`} key={tag.id}>
-            <Badge variant="tag" className="whitespace-nowrap flex-shrink-0">
+            <Badge variant="tag" className="whitespace-nowrap shrink-0">
               {tag.name}
             </Badge>
           </Link>
         ))}
       </div>
-      <div className="absolute group-hover:hidden right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-background to-transparent pointer-events-none z-10" />
+      <div className="absolute group-hover:hidden right-0 top-0 bottom-0 w-8 bg-linear-to-l from-background to-transparent pointer-events-none z-10" />
     </div>
   ),
 );
@@ -501,7 +501,7 @@ export const columns: ColumnDef<Customer>[] = [
       skeleton: { type: "icon" },
       headerLabel: "Actions",
       className:
-        "text-right sticky right-0 bg-background group-hover:bg-[#F2F1EF] group-hover:dark:bg-[#0f0f0f] z-30 justify-center !border-l !border-border",
+        "text-right sticky right-0 bg-background group-hover:bg-[#F2F1EF] group-hover:dark:bg-[#0f0f0f] z-30 justify-center border-l! border-border!",
     },
     cell: ({ row, table }) => (
       <ActionsCell

@@ -133,7 +133,7 @@ export function ShareMetricModal({
                       selected={expireAt}
                       onSelect={setExpireAt}
                       disabled={(date) => date < new Date()}
-                      initialFocus
+                      autoFocus
                     />
                   </PopoverContent>
                 </Popover>

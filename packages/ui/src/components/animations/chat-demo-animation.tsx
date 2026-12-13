@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import { useTheme } from "next-themes";
 import type { CSSProperties, ReactNode } from "react";
@@ -882,7 +882,7 @@ function MiddayLogo({
   const iconScale = size * 0.55;
   return (
     <div
-      className="flex-shrink-0 flex items-center justify-center"
+      className="shrink-0 flex items-center justify-center"
       style={{
         width: size,
         height: size,

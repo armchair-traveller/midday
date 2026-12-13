@@ -406,7 +406,7 @@ export function EditRecurringSheet() {
                                 }));
                               }}
                               disabled={(date) => date < new Date()}
-                              initialFocus
+                              autoFocus
                             />
                           </PopoverContent>
                         </Popover>

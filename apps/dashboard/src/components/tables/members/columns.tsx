@@ -28,7 +28,7 @@ import {
 } from "@midday/ui/select";
 import { useToast } from "@midday/ui/use-toast";
 import type { ColumnDef, FilterFn, Row } from "@tanstack/react-table";
-import { Loader2, MoreHorizontal } from "lucide-react";
+import { Ellipsis, LoaderCircle } from "lucide-react";
 import { useI18n } from "@/locales/client";
 import "@tanstack/react-table";
 import { useOpenPanel } from "@midday/events/client";
@@ -164,7 +164,7 @@ export const columns: ColumnDef<TeamMember>[] = [
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="h-8 w-8 p-0">
-                    <MoreHorizontal className="h-4 w-4" />
+                    <Ellipsis className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -199,7 +199,7 @@ export const columns: ColumnDef<TeamMember>[] = [
                             }}
                           >
                             {deleteMemberMutation.isPending ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <LoaderCircle className="h-4 w-4 animate-spin" />
                             ) : (
                               "Confirm"
                             )}
@@ -241,7 +241,7 @@ export const columns: ColumnDef<TeamMember>[] = [
                             }
                           >
                             {leaveTeamMutation.isPending ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <LoaderCircle className="h-4 w-4 animate-spin" />
                             ) : (
                               "Confirm"
                             )}

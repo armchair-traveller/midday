@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "motion/react";
 import { useCallback, useMemo, useRef } from "react";
 import { useCopyToClipboard, useDebounceCallback } from "usehooks-ts";
 import { VirtualRow } from "@/components/tables/core";

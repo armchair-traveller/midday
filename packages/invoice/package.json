@@ -30,6 +30,8 @@
     "@midday/ui": "workspace:*",
     "@midday/utils": "workspace:*",
     "@react-pdf/renderer": "catalog:",
+    "@tiptap/core": "catalog:",
+    "@tiptap/starter-kit": "catalog:",
     "date-fns": "catalog:",
     "jose": "catalog:",
     "qrcode": "^1.5.4"

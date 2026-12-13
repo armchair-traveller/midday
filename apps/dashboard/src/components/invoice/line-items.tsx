@@ -3,7 +3,7 @@
 import { calculateLineItemTotal } from "@midday/invoice/calculate";
 import { Button } from "@midday/ui/button";
 import { Icons } from "@midday/ui/icons";
-import { Reorder, useDragControls } from "framer-motion";
+import { Reorder, useDragControls } from "motion/react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { useTemplateUpdate } from "@/hooks/use-template-update";
 import { formatAmount } from "@/utils/format";
@@ -131,7 +131,7 @@ export function LineItems() {
         axis="y"
         values={fields}
         onReorder={reorderList}
-        className="!m-0"
+        className="m-0!"
         transition={{ duration: 0 }}
       >
         {fields.map((field, index) => (

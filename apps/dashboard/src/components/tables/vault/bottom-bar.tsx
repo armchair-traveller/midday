@@ -3,7 +3,7 @@
 import { Button } from "@midday/ui/button";
 import { Icons } from "@midday/ui/icons";
 import { SubmitButton } from "@midday/ui/submit-button";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Portal } from "@/components/portal";
 import { useDownloadZip } from "@/hooks/use-download-zip";
 import { useDocumentsStore } from "@/store/vault";

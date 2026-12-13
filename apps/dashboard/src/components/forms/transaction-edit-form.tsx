@@ -451,8 +451,8 @@ export function TransactionEditForm({ transaction }: Props) {
                     });
                   }
                 }}
-                initialFocus
-                toDate={new Date()}
+                autoFocus
+                endMonth={new Date()}
               />
             </PopoverContent>
           </Popover>

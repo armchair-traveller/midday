@@ -463,7 +463,7 @@ export function InvoiceActions({
                     <Calendar
                       mode="single"
                       weekStartsOn={user?.weekStartsOnMonday ? 1 : 0}
-                      toDate={new Date()}
+                      endMonth={new Date()}
                       selected={new Date()}
                       onSelect={(date) => {
                         if (date) {
@@ -481,7 +481,7 @@ export function InvoiceActions({
                           });
                         }
                       }}
-                      initialFocus
+                      autoFocus
                     />
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>

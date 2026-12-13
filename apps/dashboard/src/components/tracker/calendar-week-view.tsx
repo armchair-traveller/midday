@@ -443,7 +443,7 @@ const DayEntries = memo(
                     `[data-event-id="${entry.event.id}"]`,
                   );
                   for (const part of allParts) {
-                    part.classList.add("!bg-[#E8E8E8]", "dark:!bg-[#252525]");
+                    part.classList.add("bg-[#E8E8E8]!", "dark:bg-[#252525]!");
                   }
                 }
                 handleMouseEnter(day);
@@ -455,8 +455,8 @@ const DayEntries = memo(
                   );
                   for (const part of allParts) {
                     part.classList.remove(
-                      "!bg-[#E8E8E8]",
-                      "dark:!bg-[#252525]",
+                      "bg-[#E8E8E8]!",
+                      "dark:bg-[#252525]!",
                     );
                   }
                 }
@@ -467,7 +467,7 @@ const DayEntries = memo(
               <div className="font-medium truncate leading-tight flex items-center gap-1">
                 {/* Subtle green dot indicator for running timers */}
                 {isRunningTimer && (
-                  <span className="relative flex h-1 w-1 flex-shrink-0">
+                  <span className="relative flex h-1 w-1 shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75" />
                     <span className="relative inline-flex rounded-full h-1 w-1 bg-green-500" />
                   </span>
@@ -478,7 +478,7 @@ const DayEntries = memo(
                   {entry.isContinuation && " ←"}
                 </span>
                 {height <= 40 && height > 16 && (
-                  <span className="font-normal text-[#878787] dark:text-[#606060] flex-shrink-0">
+                  <span className="font-normal text-[#878787] dark:text-[#606060] shrink-0">
                     {" ("}
                     {isRunningTimer
                       ? secondsToHoursAndMinutes(

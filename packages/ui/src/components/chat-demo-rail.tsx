@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import type { ComponentType } from "react";
 import type { ChatDemoScenario } from "./animations/chat-demo-animation";
 import { Icons } from "./icons";

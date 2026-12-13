@@ -16,7 +16,7 @@ import {
 import { Skeleton } from "@midday/ui/skeleton";
 import { formatDate } from "@midday/utils/format";
 import type { ColumnDef } from "@tanstack/react-table";
-import { MoreHorizontal } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useDocumentFilterParams } from "@/hooks/use-document-filter-params";
 import { useDocumentParams } from "@/hooks/use-document-params";
@@ -197,7 +197,7 @@ export const columns: ColumnDef<Document>[] = [
               <Badge
                 key={documentTag.id}
                 variant="tag-rounded"
-                className="whitespace-nowrap flex-shrink-0"
+                className="whitespace-nowrap shrink-0"
                 onClick={() => {
                   setFilter({ tags: [documentTag.id] });
                 }}
@@ -206,7 +206,7 @@ export const columns: ColumnDef<Document>[] = [
               </Badge>
             ))}
           </div>
-          <div className="absolute group-hover:hidden right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-background to-transparent pointer-events-none z-10" />
+          <div className="absolute group-hover:hidden right-0 top-0 bottom-0 w-8 bg-linear-to-l from-background to-transparent pointer-events-none z-10" />
         </div>
       );
     },
@@ -261,7 +261,7 @@ export const columns: ColumnDef<Document>[] = [
       skeleton: { type: "icon" },
       headerLabel: "Actions",
       className:
-        "w-[100px] min-w-[80px] md:sticky md:right-0 bg-background group-hover:bg-[#F2F1EF] group-hover:dark:bg-[#0f0f0f] z-30 justify-center !border-l !border-border",
+        "w-[100px] min-w-[80px] md:sticky md:right-0 bg-background group-hover:bg-[#F2F1EF] group-hover:dark:bg-[#0f0f0f] z-30 justify-center border-l! border-border!",
     },
     cell: ({ row, table }) => {
       const { setParams } = useDocumentParams();
@@ -296,7 +296,7 @@ export const columns: ColumnDef<Document>[] = [
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon">
-                <MoreHorizontal size={16} />
+                <Ellipsis size={16} />
               </Button>
             </DropdownMenuTrigger>
 

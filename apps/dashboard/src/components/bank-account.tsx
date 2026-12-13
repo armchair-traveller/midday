@@ -27,11 +27,11 @@ import { Switch } from "@midday/ui/switch";
 import { useToast } from "@midday/ui/use-toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
+  Ellipsis,
   Eye,
   EyeOff,
-  Loader2,
-  MoreHorizontal,
+  LoaderCircle,
+  TriangleAlert,
 } from "lucide-react";
 import { parseAsBoolean, parseAsString, useQueryStates } from "nuqs";
 import { useState } from "react";
@@ -209,7 +209,7 @@ export function BankAccount({ data, provider }: Props) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8">
-                  <MoreHorizontal size={16} />
+                  <Ellipsis size={16} />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-48" align="end">
@@ -247,7 +247,7 @@ export function BankAccount({ data, provider }: Props) {
                     </p>
                     <div className="my-6 px-3 py-3 bg-amber-50 border border-amber-200 dark:bg-amber-900/10 dark:border-amber-800/30">
                       <div className="flex items-start gap-2">
-                        <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                        <TriangleAlert className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                         <div className="text-sm space-y-1">
                           <p className="font-medium text-amber-700 dark:text-amber-300">
                             {isLoadingTransactionCount
@@ -286,7 +286,7 @@ export function BankAccount({ data, provider }: Props) {
                   onClick={() => deleteAccountMutation.mutate({ id })}
                 >
                   {deleteAccountMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
                   ) : (
                     "Confirm"
                   )}
@@ -384,7 +384,7 @@ export function BankAccount({ data, provider }: Props) {
                     <span className="text-[#878787]">Account</span>
                     <div className="flex items-center gap-1">
                       {isLoadingDetails ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <LoaderCircle className="h-3 w-3 animate-spin" />
                       ) : details?.accountNumber ? (
                         <>
                           <MaskedValue
@@ -434,7 +434,7 @@ export function BankAccount({ data, provider }: Props) {
                 <span className="text-[#878787]">IBAN</span>
                 <div className="flex items-center gap-1">
                   {isLoadingDetails ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <LoaderCircle className="h-3 w-3 animate-spin" />
                   ) : details?.iban ? (
                     <>
                       <MaskedValue

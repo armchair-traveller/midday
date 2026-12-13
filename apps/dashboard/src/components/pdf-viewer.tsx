@@ -166,7 +166,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
                   data-1p-ignore="true"
                   data-bitwarden-watching="false"
                   name="document-unlock-password"
-                  className="text-center bg-transparent focus:ring-0 focus:outline-none"
+                  className="text-center bg-transparent focus:ring-0 focus:outline-hidden"
                 />
               </form>
               {passwordError && (
@@ -204,9 +204,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
                 onLoadSuccess={onDocumentLoadSuccess}
                 onLoadError={onDocumentLoadError}
                 onPassword={onPassword}
-                loading={
-                  <Skeleton className="w-full h-[calc(100vh-theme(spacing.24))]" />
-                }
+                loading={<Skeleton className="w-full h-[calc(100vh-6rem)]" />}
                 error={
                   <div className="flex flex-col items-center justify-center h-full w-full gap-2 text-muted-foreground">
                     <Icons.BrokenImage className="size-8" />

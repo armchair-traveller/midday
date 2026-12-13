@@ -6,8 +6,8 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
-import { Loader2 } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { Suspense, useEffect, useRef } from "react";
 import { Form } from "@/components/invoice/form";
 import { FormContext } from "@/components/invoice/form-context";
@@ -77,7 +77,7 @@ export function ChatInvoiceCanvas() {
           <Suspense
             fallback={
               <div className="flex items-center justify-center h-full">
-                <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
               </div>
             }
           >

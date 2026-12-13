@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import {
@@ -83,7 +83,7 @@ export function TransactionFlowAnimation({
       x: startX,
       y: topY,
       label: "Account",
-      color: "hsl(var(--muted-foreground))",
+      color: "var(--muted-foreground)",
       icon: "account_balance",
     },
     {
@@ -91,7 +91,7 @@ export function TransactionFlowAnimation({
       x: startX + nodeSpacing,
       y: topY,
       label: "Account",
-      color: "hsl(var(--muted-foreground))",
+      color: "var(--muted-foreground)",
       icon: "credit_card",
     },
     {
@@ -99,7 +99,7 @@ export function TransactionFlowAnimation({
       x: startX + nodeSpacing * 2,
       y: topY,
       label: "Account",
-      color: "hsl(var(--muted-foreground))",
+      color: "var(--muted-foreground)",
       icon: "account_balance_wallet",
     },
     {
@@ -107,7 +107,7 @@ export function TransactionFlowAnimation({
       x: startX + nodeSpacing * 3,
       y: topY,
       label: "Account",
-      color: "hsl(var(--muted-foreground))",
+      color: "var(--muted-foreground)",
       icon: "savings",
     },
   ];
@@ -319,7 +319,7 @@ export function TransactionFlowAnimation({
       {/* Main content area */}
       <div className="flex-1 relative overflow-hidden flex flex-col z-10">
         {/* SVG for account nodes and arrows */}
-        <div className="flex-shrink-0 h-[140px] md:h-[200px] relative overflow-hidden">
+        <div className="shrink-0 h-[140px] md:h-[200px] relative overflow-hidden">
           <svg
             className="w-full h-full"
             viewBox={`0 0 500 ${viewBoxHeight}`}
@@ -334,8 +334,8 @@ export function TransactionFlowAnimation({
                   width={36}
                   height={36}
                   rx={0}
-                  fill="hsl(var(--secondary))"
-                  stroke="hsl(var(--border))"
+                  fill="var(--secondary)"
+                  stroke="var(--border)"
                   strokeWidth={1}
                   opacity={showAccounts ? 1 : 0}
                 />
@@ -357,7 +357,7 @@ export function TransactionFlowAnimation({
                   >
                     <div
                       style={{
-                        color: "hsl(var(--muted-foreground))",
+                        color: "var(--muted-foreground)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -373,7 +373,7 @@ export function TransactionFlowAnimation({
                   y={node.y - 25}
                   textAnchor="middle"
                   fontSize="9"
-                  fill="hsl(var(--muted-foreground))"
+                  fill="var(--muted-foreground)"
                   opacity={showAccounts ? 1 : 0}
                   className="hidden md:block"
                 >
@@ -393,7 +393,7 @@ export function TransactionFlowAnimation({
                 <motion.path
                   key={pathId}
                   d={pathD}
-                  stroke="hsl(var(--border))"
+                  stroke="var(--border)"
                   strokeWidth={1}
                   fill="none"
                   strokeDasharray={`${dashLength} ${gapLength}`}
@@ -482,7 +482,7 @@ export function TransactionFlowAnimation({
                   <td className="w-[110px] md:w-[120px] px-1.5 md:px-2">
                     <div className="flex items-center gap-1 md:gap-1.5">
                       <div
-                        className="w-2 h-2 md:w-2.5 md:h-2.5 flex-shrink-0"
+                        className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0"
                         style={{ backgroundColor: transaction.categoryColor }}
                       />
                       <span className="text-[10px] md:text-[11px] text-foreground truncate">

@@ -2,7 +2,7 @@
 
 import { TZDate } from "@date-fns/tz";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUserQuery } from "@/hooks/use-user";
@@ -276,7 +276,7 @@ function SummaryTicker({ insights }: { insights: Insight[] }) {
           >
             <div className="relative h-[2px] w-4 rounded-full bg-primary/10 overflow-hidden">
               <div
-                className="absolute inset-0 bg-primary/40 rounded-full origin-left group-hover/bar:!scale-x-100"
+                className="absolute inset-0 bg-primary/40 rounded-full origin-left group-hover/bar:scale-x-100!"
                 style={{
                   transform: `scaleX(${i === index ? progress : 0})`,
                 }}

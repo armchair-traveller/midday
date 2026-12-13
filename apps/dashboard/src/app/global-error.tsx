@@ -2,6 +2,7 @@
 
 import "@/styles/globals.css";
 import { Button } from "@midday/ui/button";
+import "@midday/ui/globals.css";
 import { useEffect } from "react";
 
 export default function GlobalError({

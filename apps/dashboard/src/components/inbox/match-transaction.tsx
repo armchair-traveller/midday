@@ -13,7 +13,7 @@ import {
   TooltipTrigger,
 } from "@midday/ui/tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useDebounceValue } from "usehooks-ts";
 import { useInboxParams } from "@/hooks/use-inbox-params";

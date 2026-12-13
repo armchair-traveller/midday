@@ -208,7 +208,7 @@ export function TrackerCreateInvoice({ projectId }: Props) {
 
               <Calendar
                 key={selectedPreset}
-                className="!p-0 mt-0"
+                className="p-0! mt-0"
                 mode="range"
                 selected={date}
                 onSelect={(newDate) => {

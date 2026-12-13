@@ -345,7 +345,7 @@ export function ActionsMenu({ row }: Props) {
                   <Calendar
                     mode="single"
                     weekStartsOn={user?.weekStartsOnMonday ? 1 : 0}
-                    toDate={new Date()}
+                    endMonth={new Date()}
                     selected={new Date()}
                     onSelect={(date) => {
                       if (date) {
@@ -363,7 +363,7 @@ export function ActionsMenu({ row }: Props) {
                         });
                       }
                     }}
-                    initialFocus
+                    autoFocus
                   />
                 </DropdownMenuSubContent>
               </DropdownMenuSub>

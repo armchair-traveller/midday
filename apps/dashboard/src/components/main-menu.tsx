@@ -192,8 +192,8 @@ const Item = ({
           />
 
           {/* Icon - always in same position from sidebar edge */}
-          <div className="absolute top-0 left-[15px] w-[40px] h-[40px] flex items-center justify-center dark:text-[#666666] text-black group-hover:!text-primary pointer-events-none">
-            <div className={cn(isActive && "dark:!text-white")}>
+          <div className="absolute top-0 left-[15px] w-[40px] h-[40px] flex items-center justify-center dark:text-[#666666] text-black group-hover:text-primary! pointer-events-none">
+            <div className={cn(isActive && "dark:text-white!")}>
               <Icon />
             </div>
           </div>

@@ -2,7 +2,7 @@
 
 import { Icons } from "@midday/ui/icons";
 import { SubmitButton } from "@midday/ui/submit-button";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -34,7 +34,7 @@ function DashboardImageAnimation() {
         alt="Dashboard illustration"
         width={1200}
         height={900}
-        className="h-auto w-full rounded-md border border-border shadow-sm dark:hidden"
+        className="h-auto w-full rounded-md border border-border shadow-xs dark:hidden"
         priority
       />
       <Image
@@ -42,7 +42,7 @@ function DashboardImageAnimation() {
         alt="Dashboard illustration"
         width={1200}
         height={900}
-        className="hidden h-auto w-full rounded-md border border-border shadow-sm dark:block"
+        className="hidden h-auto w-full rounded-md border border-border shadow-xs dark:block"
         priority
       />
     </motion.div>

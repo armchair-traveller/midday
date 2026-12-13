@@ -4,7 +4,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@midday/ui/tooltip";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { OpenURL } from "@/components/open-url";
 import { getWebsiteLogo } from "@/utils/logos";
 import { addUtmSource, getRootDomain, type SourceUrlPart } from "./chat-utils";
@@ -52,7 +52,7 @@ export function SourcesList({ sources }: { sources: SourceUrlPart[] }) {
                       style={{ zIndex: sources.length - index }}
                     >
                       <OpenURL href={addUtmSource(source.url)}>
-                        <div className="relative size-5 rounded-full bg-background border-2 border-border overflow-hidden flex items-center justify-center shadow-sm cursor-pointer">
+                        <div className="relative size-5 rounded-full bg-background border-2 border-border overflow-hidden flex items-center justify-center shadow-xs cursor-pointer">
                           <img
                             src={getWebsiteLogo(domain)}
                             alt={domain}

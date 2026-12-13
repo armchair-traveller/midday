@@ -5,7 +5,7 @@ import { cn } from "@midday/ui/cn";
 import { Icons } from "@midday/ui/icons";
 import { stripSpecialCharacters } from "@midday/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { forwardRef, useRef, useState } from "react";
 import { useUpload } from "@/hooks/use-upload";
 import { useTRPC } from "@/trpc/client";
@@ -75,7 +75,7 @@ export const AvatarUpload = forwardRef<HTMLInputElement, Props>(
         }}
       >
         {isLoading ? (
-          <Loader2 className="size-4 animate-spin" />
+          <LoaderCircle className="size-4 animate-spin" />
         ) : (
           <>
             <AvatarImage src={avatar ?? undefined} />

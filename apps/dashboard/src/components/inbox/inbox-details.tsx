@@ -24,7 +24,7 @@ import { useToast } from "@midday/ui/use-toast";
 import { formatDate, getInitials } from "@midday/utils/format";
 import { getTaxTypeLabel } from "@midday/utils/tax";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreVertical, Trash2 } from "lucide-react";
+import { EllipsisVertical, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useCopyToClipboard } from "usehooks-ts";
@@ -286,7 +286,7 @@ export function InboxDetails() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" disabled={!data}>
-                  <MoreVertical className="h-4 w-4" />
+                  <EllipsisVertical className="h-4 w-4" />
                   <span className="sr-only">More</span>
                 </Button>
               </DropdownMenuTrigger>
@@ -411,7 +411,7 @@ export function InboxDetails() {
       <Separator />
 
       {data?.id ? (
-        <div className="flex flex-col flex-grow min-h-0 relative">
+        <div className="flex flex-col grow min-h-0 relative">
           <div className="flex items-start p-4">
             <div className="flex items-start gap-4 text-sm relative">
               {isProcessing ? (
@@ -525,7 +525,7 @@ export function InboxDetails() {
 
           <div className="flex flex-col gap-4 overflow-y-auto flex-1 min-h-0 scrollbar-hide">
             {data?.filePath && (
-              <div className="min-h-0 flex-shrink-0 h-full">
+              <div className="min-h-0 shrink-0 h-full">
                 {/* Show skeleton while HEIC is being converted (browser can't render HEIC natively) */}
                 {data.contentType === "image/heic" && isProcessing ? (
                   <Skeleton className="h-full w-full" />
@@ -554,7 +554,7 @@ export function InboxDetails() {
                   relatedItem.filePath && (
                     <div
                       key={relatedItem.id}
-                      className="min-h-0 flex-shrink-0 h-full"
+                      className="min-h-0 shrink-0 h-full"
                     >
                       {/* Show skeleton while HEIC is being converted */}
                       {relatedItem.contentType === "image/heic" &&

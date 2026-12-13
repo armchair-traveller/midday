@@ -126,13 +126,13 @@ const TagsCell = memo(
           <Badge
             key={id}
             variant="tag-rounded"
-            className="whitespace-nowrap flex-shrink-0"
+            className="whitespace-nowrap shrink-0"
           >
             {name}
           </Badge>
         ))}
       </div>
-      <div className="group-hover:hidden right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-background to-transparent pointer-events-none z-10" />
+      <div className="group-hover:hidden right-0 top-0 bottom-0 w-8 bg-linear-to-l from-background to-transparent pointer-events-none z-10" />
     </div>
   ),
 );
@@ -720,7 +720,7 @@ export const columns: ColumnDef<Transaction>[] = [
       skeleton: { type: "icon" },
       headerLabel: "Actions",
       className:
-        "w-[100px] min-w-[100px] md:sticky md:right-0 bg-background group-hover:bg-[#F2F1EF] group-hover:dark:bg-[#0f0f0f] z-10 justify-center !border-l !border-border",
+        "w-[100px] min-w-[100px] md:sticky md:right-0 bg-background group-hover:bg-[#F2F1EF] group-hover:dark:bg-[#0f0f0f] z-10 justify-center border-l! border-border!",
     },
     cell: ({ row, table }) => {
       const meta = table.options.meta;

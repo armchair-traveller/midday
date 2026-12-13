@@ -185,7 +185,7 @@ export const TrackerEvents = memo(
                   // Same styling for all events
                   "bg-[#F0F0F0] dark:bg-[#1D1D1D] text-[#606060] dark:text-[#878787]",
                   (entry.isContinuation || onEventClick) && "cursor-pointer", // Show cursor for continuation events or when event click is enabled
-                  isToday && "!bg-background",
+                  isToday && "bg-background!",
                 )}
                 data-is-continuation={entry.isContinuation}
                 data-event-id={entry.id}
@@ -193,7 +193,7 @@ export const TrackerEvents = memo(
                 <div className="truncate w-full flex items-center gap-1">
                   {/* Subtle green dot indicator for running timers */}
                   {isRunningTimer && (
-                    <span className="relative flex h-1 w-1 flex-shrink-0">
+                    <span className="relative flex h-1 w-1 shrink-0">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-500 opacity-75" />
                       <span className="relative inline-flex rounded-full h-1 w-1 bg-green-500" />
                     </span>

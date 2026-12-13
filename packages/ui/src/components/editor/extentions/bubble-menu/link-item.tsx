@@ -1,6 +1,6 @@
 "use client";
 
-import type { Editor } from "@tiptap/react";
+import { type Editor, useEditorState } from "@tiptap/react";
 import { useRef, useState } from "react";
 import {
   MdOutlineAddLink,
@@ -21,9 +21,14 @@ interface LinkItemProps {
 
 export function LinkItem({ editor, open, setOpen }: LinkItemProps) {
   const [value, setValue] = useState("");
-  const isActive = editor.isActive("link");
   const inputRef = useRef<HTMLInputElement>(null);
-  const linkValue = editor.getAttributes("link").href;
+  const { isActive, linkValue } = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => ({
+      isActive: currentEditor.isActive("link"),
+      linkValue: currentEditor.getAttributes("link").href as string | undefined,
+    }),
+  });
 
   const handleSubmit = () => {
     const url = formatUrlWithProtocol(value);
@@ -59,7 +64,7 @@ export function LinkItem({ editor, open, setOpen }: LinkItemProps) {
             ref={inputRef}
             type="text"
             placeholder="Paste a link"
-            className="flex-1 bg-background p-0.5 h-7 text-xs outline-none placeholder:text-[#878787]"
+            className="flex-1 bg-background p-0.5 h-7 text-xs outline-hidden placeholder:text-[#878787]"
             defaultValue={linkValue || ""}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {

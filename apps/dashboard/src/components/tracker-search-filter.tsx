@@ -175,9 +175,9 @@ export function TrackerSearchFilter() {
               >
                 <Calendar
                   mode="range"
-                  initialFocus
+                  autoFocus
                   weekStartsOn={user?.weekStartsOnMonday ? 1 : 0}
-                  toDate={new Date()}
+                  endMonth={new Date()}
                   selected={
                     filter.start || filter.end
                       ? {

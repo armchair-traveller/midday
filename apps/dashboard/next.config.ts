@@ -8,7 +8,7 @@ const config: NextConfig = {
       "lucide-react",
       "react-icons",
       "date-fns",
-      "framer-motion",
+      "motion/react",
       "recharts",
       "@dnd-kit/core",
       "@dnd-kit/sortable",

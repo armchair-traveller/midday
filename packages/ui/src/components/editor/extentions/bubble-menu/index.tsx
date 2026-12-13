@@ -1,22 +1,36 @@
-import { type Editor, BubbleMenu as TiptapBubbleMenu } from "@tiptap/react";
+"use client";
+
+import { type Editor, useEditorState } from "@tiptap/react";
+import {
+  type BubbleMenuProps,
+  BubbleMenu as TiptapBubbleMenu,
+} from "@tiptap/react/menus";
 import { useState } from "react";
 import {
   MdOutlineFormatBold,
   MdOutlineFormatItalic,
   MdOutlineFormatStrikethrough,
 } from "react-icons/md";
-import type { Props as TippyOptions } from "tippy.js";
 import { BubbleMenuItem } from "./bubble-item";
 import { LinkItem } from "./link-item";
 
 export function BubbleMenu({
   editor,
-  tippyOptions,
+  options,
 }: {
   editor: Editor;
-  tippyOptions?: TippyOptions;
+  options?: BubbleMenuProps["options"];
 }) {
   const [openLink, setOpenLink] = useState(false);
+
+  const activeMarks = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => ({
+      bold: currentEditor.isActive("bold"),
+      italic: currentEditor.isActive("italic"),
+      strike: currentEditor.isActive("strike"),
+    }),
+  });
 
   if (!editor) {
     return null;
@@ -24,12 +38,12 @@ export function BubbleMenu({
 
   return (
     <div>
-      <TiptapBubbleMenu editor={editor} tippyOptions={tippyOptions}>
+      <TiptapBubbleMenu editor={editor} options={options}>
         <div className="flex w-fit max-w-[90vw] overflow-hidden rounded-full border border-border bg-background text-mono font-regular">
           <BubbleMenuItem
             editor={editor}
             action={() => editor.chain().focus().toggleBold().run()}
-            isActive={editor.isActive("bold")}
+            isActive={activeMarks.bold}
           >
             <MdOutlineFormatBold className="size-4" />
             <span className="sr-only">Bold</span>
@@ -38,7 +52,7 @@ export function BubbleMenu({
           <BubbleMenuItem
             editor={editor}
             action={() => editor.chain().focus().toggleItalic().run()}
-            isActive={editor.isActive("italic")}
+            isActive={activeMarks.italic}
           >
             <MdOutlineFormatItalic className="size-4" />
             <span className="sr-only">Italic</span>
@@ -47,7 +61,7 @@ export function BubbleMenu({
           <BubbleMenuItem
             editor={editor}
             action={() => editor.chain().focus().toggleStrike().run()}
-            isActive={editor.isActive("strike")}
+            isActive={activeMarks.strike}
           >
             <MdOutlineFormatStrikethrough className="size-4" />
             <span className="sr-only">Strike</span>

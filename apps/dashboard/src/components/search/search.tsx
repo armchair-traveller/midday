@@ -79,9 +79,9 @@ function CopyButton({ path }: { path: string }) {
   return (
     <button type="button" onClick={handleCopy}>
       {isCopied ? (
-        <Icons.Check className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+        <Icons.Check className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
       ) : (
-        <Icons.Copy className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+        <Icons.Copy className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
       )}
     </button>
   );
@@ -144,7 +144,7 @@ function DownloadButton({
       {isDownloading || isLoading ? (
         <Spinner size={16} />
       ) : (
-        <Icons.ArrowCoolDown className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+        <Icons.ArrowCoolDown className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
       )}
     </button>
   );
@@ -287,7 +287,7 @@ const SearchResultItemDisplay = ({
         );
         resultDisplay = (
           <div className="flex items-center justify-between w-full">
-            <span className="flex-grow truncate">
+            <span className="grow truncate">
               {
                 (item.data?.title ||
                   (item.data?.name as string)?.split("/").at(-1) ||
@@ -309,7 +309,7 @@ const SearchResultItemDisplay = ({
                     "") as string
                 }
               />
-              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
             </div>
           </div>
         );
@@ -323,7 +323,7 @@ const SearchResultItemDisplay = ({
         );
         resultDisplay = (
           <div className="flex items-center w-full">
-            <div className="flex-grow truncate flex gap-2 items-center">
+            <div className="grow truncate flex gap-2 items-center">
               <span>{item.data.name as string}</span>
               <span className="text-xs text-muted-foreground">
                 {item.data.email as string}
@@ -331,7 +331,7 @@ const SearchResultItemDisplay = ({
             </div>
             <div className="flex items-center gap-2 invisible group-hover/item:visible group-focus/item:visible group-aria-selected/item:visible">
               <CopyButton path={`?customerId=${item.id}`} />
-              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
             </div>
           </div>
         );
@@ -347,7 +347,7 @@ const SearchResultItemDisplay = ({
         );
         resultDisplay = (
           <div className="flex items-center w-full">
-            <div className="flex-grow truncate flex gap-2 items-center">
+            <div className="grow truncate flex gap-2 items-center">
               <span>{item.data.invoice_number as string}</span>
               {/* @ts-expect-error - Unstructured data */}
               <InvoiceStatus status={item.data?.status} />
@@ -361,7 +361,7 @@ const SearchResultItemDisplay = ({
                 })}
                 filename={`${item.data.invoice_number || "invoice"}.pdf`}
               />
-              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
             </div>
           </div>
         );
@@ -375,7 +375,7 @@ const SearchResultItemDisplay = ({
         );
         resultDisplay = (
           <div className="flex items-center justify-between w-full">
-            <div className="flex-grow truncate flex gap-2 items-center">
+            <div className="grow truncate flex gap-2 items-center">
               <span>
                 {
                   (item.data?.display_name ||
@@ -404,7 +404,7 @@ const SearchResultItemDisplay = ({
                 })}
                 filename={item.data?.file_name || "download"}
               />
-              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
             </div>
           </div>
         );
@@ -417,7 +417,7 @@ const SearchResultItemDisplay = ({
         icon = null; // TrackerTimer will handle its own icon
         resultDisplay = (
           <div className="flex items-center w-full">
-            <div className="flex-grow min-w-0 -ml-[6px]">
+            <div className="grow min-w-0 -ml-[6px]">
               <TrackerTimer
                 projectId={item.id}
                 projectName={item.data.name as string}
@@ -439,7 +439,7 @@ const SearchResultItemDisplay = ({
         );
         resultDisplay = (
           <div className="flex items-center justify-between w-full">
-            <div className="flex-grow truncate flex gap-2 items-center">
+            <div className="grow truncate flex gap-2 items-center">
               <span>{(item.data?.name || "") as string}</span>
               <span className="text-xs text-muted-foreground">
                 <FormatAmount
@@ -455,7 +455,7 @@ const SearchResultItemDisplay = ({
             </div>
             <div className="flex items-center gap-2 invisible group-hover/item:visible group-focus/item:visible group-aria-selected/item:visible">
               <CopyButton path={item.data?.url as string} />
-              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:!text-primary cursor-pointer" />
+              <Icons.ArrowOutward className="size-4 dark:text-[#666] text-primary hover:text-primary! cursor-pointer" />
             </div>
           </div>
         );
@@ -752,7 +752,7 @@ export function Search() {
         />
         {isFetching && (
           <div className="absolute bottom-0 h-[2px] w-full overflow-hidden">
-            <div className="absolute top-[1px] h-full w-40 animate-slide-effect bg-gradient-to-r dark:from-gray-800 dark:via-white dark:via-80% dark:to-gray-800 from-gray-200 via-black via-80% to-gray-200" />
+            <div className="absolute top-[1px] h-full w-40 animate-slide-effect bg-linear-to-r dark:from-gray-800 dark:via-white dark:via-80% dark:to-gray-800 from-gray-200 via-black via-80% to-gray-200" />
           </div>
         )}
       </div>

@@ -2,7 +2,7 @@
 
 import { Button } from "@midday/ui/button";
 import { Icons } from "@midday/ui/icons";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { ExportTransactionsModal } from "@/components/modals/export-transactions-modal";
 import { Portal } from "@/components/portal";

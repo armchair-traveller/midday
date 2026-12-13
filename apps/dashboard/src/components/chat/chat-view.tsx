@@ -2,7 +2,7 @@
 
 import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect } from "react";
 import type { ConnectedApp } from "@/components/chat/chat-context";
@@ -171,7 +171,7 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
       </motion.div>
 
       <motion.div
-        className="fixed bottom-0 left-0 md:left-[70px] right-0 bg-gradient-to-t from-background via-background to-transparent pt-8 pb-4 z-40 px-4"
+        className="fixed bottom-0 left-0 md:left-[70px] right-0 bg-linear-to-t from-background via-background to-transparent pt-8 pb-4 z-40 px-4"
         animate={{ right: isCanvasOpen ? 650 : 0 }}
         transition={canvasSpring}
       >

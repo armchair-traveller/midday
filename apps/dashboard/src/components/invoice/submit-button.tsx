@@ -427,7 +427,7 @@ export function SubmitButton({ isSubmitting, disabled, className }: Props) {
                       const today = startOfDay(new Date());
                       return date < today;
                     }}
-                    className="!p-0"
+                    className="p-0!"
                   />
                 </div>
 
@@ -478,7 +478,7 @@ export function SubmitButton({ isSubmitting, disabled, className }: Props) {
                                 const today = startOfDay(new Date());
                                 return date < today;
                               }}
-                              className="!p-0"
+                              className="p-0!"
                             />
                           </div>
 

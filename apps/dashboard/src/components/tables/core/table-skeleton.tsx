@@ -108,7 +108,7 @@ export function TableSkeleton<TData>({
           className={cn(isEmpty && "opacity-20 pointer-events-none blur-[7px]")}
         >
           <TableHeader className="border-0 block sticky top-0 z-20 bg-background">
-            <TableRow className="h-[45px] hover:bg-transparent flex items-center !border-b-0">
+            <TableRow className="h-[45px] hover:bg-transparent flex items-center border-b-0!">
               {visibleColumns.map((col) => {
                 const columnId = getColumnId(col);
                 const meta = col.meta as TableColumnMeta | undefined;
@@ -142,11 +142,11 @@ export function TableSkeleton<TData>({
                       ...getStickyStyle(columnId),
                       ...(!isActions &&
                         !isStatus && {
-                          borderRight: "1px solid hsl(var(--border))",
+                          borderRight: "1px solid var(--border)",
                         }),
                       ...(isActions && {
-                        borderLeft: "1px solid hsl(var(--border))",
-                        borderTop: "1px solid hsl(var(--border))",
+                        borderLeft: "1px solid var(--border)",
+                        borderTop: "1px solid var(--border)",
                       }),
                     }}
                   >
@@ -207,8 +207,8 @@ export function TableSkeleton<TData>({
                         maxWidth,
                         ...getStickyStyle(columnId),
                         ...(isActions && {
-                          borderLeft: "1px solid hsl(var(--border))",
-                          borderBottom: "1px solid hsl(var(--border))",
+                          borderLeft: "1px solid var(--border)",
+                          borderBottom: "1px solid var(--border)",
                         }),
                       }}
                     >

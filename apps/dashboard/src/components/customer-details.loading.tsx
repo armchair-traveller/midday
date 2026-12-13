@@ -69,7 +69,7 @@ export function CustomerDetailsSkeleton() {
       </div>
 
       {/* Footer Skeleton */}
-      <div className="border-t border-border pt-4 mt-auto flex-shrink-0 w-full">
+      <div className="border-t border-border pt-4 mt-auto shrink-0 w-full">
         <div className="px-6 flex justify-end">
           <Skeleton className="h-9 w-16" />
         </div>

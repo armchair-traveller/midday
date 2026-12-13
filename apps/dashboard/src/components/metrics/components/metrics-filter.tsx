@@ -175,11 +175,11 @@ export function MetricsFilter() {
                             {...props}
                             className={cn(
                               className,
-                              "data-[selected-single=true]:!rounded-none",
-                              "data-[range-start=true]:!rounded-none",
-                              "data-[range-end=true]:!rounded-none",
-                              "data-[range-middle=true]:!rounded-none",
-                              "[&:hover]:!rounded-none",
+                              "data-[selected-single=true]:rounded-none!",
+                              "data-[range-start=true]:rounded-none!",
+                              "data-[range-end=true]:rounded-none!",
+                              "data-[range-middle=true]:rounded-none!",
+                              "[&:hover]:rounded-none!",
                             )}
                           />
                         ),

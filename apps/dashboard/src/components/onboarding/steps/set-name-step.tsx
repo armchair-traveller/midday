@@ -9,7 +9,7 @@ import {
   FormMessage,
 } from "@midday/ui/form";
 import { Input } from "@midday/ui/input";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod/v3";
 import { AvatarUpload } from "@/components/avatar-upload";

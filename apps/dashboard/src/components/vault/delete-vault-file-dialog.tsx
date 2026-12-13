@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from "@midday/ui/alert-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useTRPC } from "@/trpc/client";
 
@@ -91,7 +91,7 @@ export function DeleteVaultFileDialog({
                 <p>You are about to delete this file from your vault.</p>
                 <div className="my-6 px-3 py-3 bg-amber-50 border border-amber-200 dark:bg-amber-900/10 dark:border-amber-800/30">
                   <div className="flex items-start gap-2">
-                    <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                    <TriangleAlert className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                     <div className="text-sm">
                       <p className="font-medium text-amber-700 dark:text-amber-300 mb-1">
                         This file is attached to {attachmentCount} transaction
@@ -125,7 +125,7 @@ export function DeleteVaultFileDialog({
           <AlertDialogAction onClick={handleDelete} disabled={isDeleting}>
             {isDeleting ? (
               <div className="flex items-center gap-2">
-                <Loader2 className="size-4 animate-spin" />
+                <LoaderCircle className="size-4 animate-spin" />
                 Deleting...
               </div>
             ) : (

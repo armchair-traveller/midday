@@ -65,9 +65,9 @@ export function DateRangeFilter({
       </div>
       <Calendar
         mode="range"
-        initialFocus
+        autoFocus
         numberOfMonths={2}
-        toDate={new Date()}
+        endMonth={new Date()}
         defaultMonth={new Date()}
         today={new Date()}
         weekStartsOn={weekStartsOn}

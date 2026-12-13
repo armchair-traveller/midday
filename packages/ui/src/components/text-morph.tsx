@@ -5,7 +5,7 @@ import {
   motion,
   type Transition,
   type Variants,
-} from "framer-motion";
+} from "motion/react";
 import { cn } from "../utils";
 
 export type TextMorphProps = {

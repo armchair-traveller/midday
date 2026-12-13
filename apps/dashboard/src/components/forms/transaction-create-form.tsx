@@ -423,8 +423,8 @@ export function TransactionCreateForm() {
                           setIsOpen(false);
                         }
                       }}
-                      initialFocus
-                      toDate={new Date()}
+                      autoFocus
+                      endMonth={new Date()}
                     />
                   </PopoverContent>
                 </Popover>

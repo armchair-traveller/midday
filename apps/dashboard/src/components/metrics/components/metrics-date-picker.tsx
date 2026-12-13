@@ -122,7 +122,7 @@ export function MetricsDatePicker({
 
           <Calendar
             key={selectedPreset}
-            className="!p-0"
+            className="p-0!"
             mode="range"
             weekStartsOn={user?.weekStartsOnMonday ? 1 : 0}
             selected={dateRange}

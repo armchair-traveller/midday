@@ -9,7 +9,7 @@ import {
   CardTitle,
 } from "@midday/ui/card";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { extractInlineJobPayload } from "@/hooks/use-job-status";
 import { useExportStore } from "@/store/export";
 import { useTRPC } from "@/trpc/client";
@@ -48,7 +48,7 @@ export function ExportAllData() {
         <Button onClick={() => mutation.mutate()} disabled={busy}>
           {busy ? (
             <>
-              <Loader2 className="size-4 animate-spin mr-2" />
+              <LoaderCircle className="size-4 animate-spin mr-2" />
               Exporting…
             </>
           ) : (

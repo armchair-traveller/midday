@@ -4,7 +4,7 @@ import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
 import { cn } from "@midday/ui/cn";
 import { Icons } from "@midday/ui/icons";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const SUGGESTION_POOL: Record<string, string[]> = {
@@ -108,12 +108,12 @@ function AttachmentPreview({
           >
             <Icons.Attachments
               size={13}
-              className="flex-shrink-0 text-muted-foreground/40"
+              className="shrink-0 text-muted-foreground/40"
             />
             <span className="truncate">{file.name}</span>
             <Icons.Close
               size={10}
-              className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+              className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
             />
           </motion.button>
         ))}
@@ -336,7 +336,7 @@ export function ChatInput({
           onInput={handleInput}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          className="w-full text-sm leading-[22px] outline-none max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words"
+          className="w-full text-sm leading-[22px] outline-hidden max-h-[150px] overflow-y-auto whitespace-pre-wrap break-words"
         />
         {!value.trim() && (
           <div className="absolute top-4 left-4 text-sm leading-[22px] text-[#878787]/60 pointer-events-none">

@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  computePosition,
+  flip,
+  offset,
+  shift,
+  type VirtualElement,
+} from "@floating-ui/dom";
 import { cn } from "@midday/ui/cn";
 import {
   SlashCommand,
@@ -9,9 +16,7 @@ import {
 } from "@midday/ui/editor/extentions/slash-command";
 import { formatAmount } from "@midday/utils/format";
 import { useQuery } from "@tanstack/react-query";
-import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
-import Underline from "@tiptap/extension-underline";
 import {
   EditorContent,
   type JSONContent,
@@ -22,7 +27,6 @@ import StarterKit from "@tiptap/starter-kit";
 import { format } from "date-fns";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
-import tippy, { type Instance } from "tippy.js";
 import { useTRPC } from "@/trpc/client";
 import {
   formatBankPaymentDetails,
@@ -179,12 +183,12 @@ export function InvoiceEditor({
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
-      Underline,
-      Link.configure({
-        openOnClick: false,
-        autolink: true,
-        defaultProtocol: "https",
+      StarterKit.configure({
+        link: {
+          openOnClick: false,
+          autolink: true,
+          defaultProtocol: "https",
+        },
       }),
       Placeholder.configure({ placeholder }),
       SlashCommand.configure({
@@ -192,7 +196,30 @@ export function InvoiceEditor({
           items: () => slashCommandItemsRef.current,
           render: () => {
             let component: ReactRenderer<SlashMenuRef> | null = null;
-            let popup: Instance[] | null = null;
+
+            const updatePosition = (
+              clientRect?: (() => DOMRect | null) | null,
+            ) => {
+              if (!component || !clientRect) return;
+              const element = component.element;
+              const virtualElement: VirtualElement = {
+                getBoundingClientRect: () => clientRect() ?? new DOMRect(),
+              };
+
+              computePosition(virtualElement, element, {
+                placement: "bottom-start",
+                strategy: "fixed",
+                middleware: [offset(6), flip(), shift({ padding: 8 })],
+              }).then(({ x, y, strategy }) => {
+                if (!component) return;
+                Object.assign(element.style, {
+                  position: strategy,
+                  left: `${x}px`,
+                  top: `${y}px`,
+                  zIndex: "50",
+                });
+              });
+            };
 
             return {
               onStart: (props) => {
@@ -201,42 +228,41 @@ export function InvoiceEditor({
                   editor: props.editor,
                 });
                 if (!props.clientRect) return;
-                popup = tippy("body", {
-                  getReferenceClientRect: props.clientRect as () => DOMRect,
-                  appendTo: () => document.body,
-                  content: component.element,
-                  showOnCreate: true,
-                  interactive: true,
-                  trigger: "manual",
-                  placement: "bottom-start",
+                Object.assign(component.element.style, {
+                  position: "fixed",
+                  top: "0",
+                  left: "0",
+                  zIndex: "50",
                 });
+                document.body.appendChild(component.element);
+                updatePosition(props.clientRect);
               },
               onUpdate: (props) => {
                 component?.updateProps({
                   ...props,
                   items: slashCommandItemsRef.current,
                 });
-                if (props.clientRect) {
-                  popup?.[0]?.setProps({
-                    getReferenceClientRect: props.clientRect as () => DOMRect,
-                  });
+                if (component) {
+                  component.element.style.display = "";
                 }
+                updatePosition(props.clientRect);
               },
               onKeyDown: (props) => {
                 if (props.event.key === "Escape") {
                   // Delegate to SlashMenu first (e.g., to close submenu only)
                   const handled = component?.ref?.onKeyDown(props) ?? false;
-                  if (!handled) {
+                  if (!handled && component) {
                     // SlashMenu didn't handle it (no submenu open), close entire popup
-                    popup?.[0]?.hide();
+                    component.element.style.display = "none";
                   }
                   return true;
                 }
                 return component?.ref?.onKeyDown(props) ?? false;
               },
               onExit: () => {
-                popup?.[0]?.destroy();
+                component?.element.remove();
                 component?.destroy();
+                component = null;
               },
             };
           },

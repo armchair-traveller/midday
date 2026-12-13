@@ -17,8 +17,8 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { AnimatePresence, motion } from "framer-motion";
 import JSZip from "jszip";
+import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";

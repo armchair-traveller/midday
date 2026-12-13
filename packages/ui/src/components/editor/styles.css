@@ -1,5 +1,7 @@
+@reference "../../globals.css";
+
 .ProseMirror-focused {
-  @apply outline-none;
+  @apply outline-hidden;
 }
 
 .tiptap {

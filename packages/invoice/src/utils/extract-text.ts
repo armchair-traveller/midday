@@ -1,6 +1,4 @@
 import { generateText } from "@tiptap/core";
-import Link from "@tiptap/extension-link";
-import Underline from "@tiptap/extension-underline";
 import StarterKit from "@tiptap/starter-kit";
 import { isValidJSON } from "./content";
 
@@ -22,11 +20,7 @@ export function extractTextFromValue(value: string): string {
       // Use TipTap's generateText utility for JSON content
       if (typeof parsed === "object" && parsed !== null) {
         try {
-          const textContent = generateText(parsed, [
-            StarterKit,
-            Link,
-            Underline,
-          ]);
+          const textContent = generateText(parsed, [StarterKit]);
 
           if (textContent.trim()) {
             return textContent.trim();

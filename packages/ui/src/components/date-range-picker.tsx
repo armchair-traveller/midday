@@ -37,7 +37,7 @@ export function DateRangePicker({
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0 mt-2" align="end">
           <Calendar
-            initialFocus
+            autoFocus
             mode="range"
             defaultMonth={range?.from}
             selected={range}

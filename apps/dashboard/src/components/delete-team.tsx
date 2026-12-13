@@ -22,7 +22,7 @@ import {
 import { Input } from "@midday/ui/input";
 import { Label } from "@midday/ui/label";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useUserQuery } from "@/hooks/use-user";
@@ -93,7 +93,7 @@ export function DeleteTeam() {
                 disabled={value !== "DELETE" || !user?.teamId}
               >
                 {deleteTeamMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
                 ) : (
                   "Confirm"
                 )}

@@ -57,7 +57,7 @@ export function IssueDate() {
             defaultMonth={selectedDate}
             selected={selectedDate}
             onSelect={handleSelect}
-            initialFocus
+            autoFocus
           />
         </PopoverContent>
       </Popover>

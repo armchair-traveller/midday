@@ -1,7 +1,7 @@
 "use client";
 
 import type { RouterOutputs } from "@api/trpc/routers/_app";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "motion/react";
 import { MatchTransaction } from "./match-transaction";
 import { SuggestedMatch } from "./suggested-match";
 

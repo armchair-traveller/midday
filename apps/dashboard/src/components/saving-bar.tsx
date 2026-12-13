@@ -2,7 +2,7 @@
 
 import { Icons } from "@midday/ui/icons";
 import { Spinner } from "@midday/ui/spinner";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 type SavingBarStatus = "idle" | "saving" | "saved" | "failed";

@@ -16,8 +16,8 @@ import {
 import { Button } from "@midday/ui/button";
 import { Icons } from "@midday/ui/icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
-import { Loader2 } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { revalidateInbox } from "@/actions/revalidate-action";
@@ -196,7 +196,7 @@ export function InboxBulkActions() {
                         }}
                       >
                         {deleteInboxMutation.isPending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <LoaderCircle className="h-4 w-4 animate-spin" />
                         ) : (
                           "Confirm"
                         )}

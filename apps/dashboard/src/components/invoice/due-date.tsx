@@ -57,7 +57,7 @@ export function DueDate() {
             defaultMonth={selectedDate}
             selected={selectedDate}
             onSelect={handleSelect}
-            initialFocus
+            autoFocus
           />
         </PopoverContent>
       </Popover>
