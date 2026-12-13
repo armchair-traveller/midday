@@ -3,8 +3,7 @@
   "compilerOptions": {
     "paths": {
       "@/*": ["./src/*"],
-      "@api/*": ["../api/src/*"],
-      "@jobs/*": ["../../packages/jobs/src/*"]
+      "@api/*": ["../api/src/*"]
     },
     "strict": true
   },
@@ -13,7 +12,7 @@
     "**/*.tsx",
     "../../types",
     "next-env.d.ts",
-    "next.config.js",
+    "next.config.ts",
     "tailwind.config.ts",
     ".next/types/**/*.ts"
   ],

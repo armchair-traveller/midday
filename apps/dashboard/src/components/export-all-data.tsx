@@ -10,6 +10,7 @@ import {
 } from "@midday/ui/card";
 import { useMutation } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import { extractInlineJobPayload } from "@/hooks/use-job-status";
 import { useExportStore } from "@/store/export";
 import { useTRPC } from "@/trpc/client";
 
@@ -20,7 +21,13 @@ export function ExportAllData() {
   const mutation = useMutation(
     trpc.team.exportAllData.mutationOptions({
       onSuccess: (data) => {
-        setExportData({ runId: data.id, exportType: "team-data" });
+        const inline = extractInlineJobPayload(data);
+        setExportData({
+          runId: inline.id ?? data.id,
+          exportType: "team-data",
+          status: inline.status,
+          result: inline.result,
+        });
       },
     }),
   );

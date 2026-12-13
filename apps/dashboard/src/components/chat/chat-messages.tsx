@@ -4,7 +4,6 @@ import type { UIMessage } from "ai";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { Streamdown } from "streamdown";
-import { useConnectParams } from "@/hooks/use-connect-params";
 import { useCustomerParams } from "@/hooks/use-customer-params";
 import { useDocumentParams } from "@/hooks/use-document-params";
 import { useInboxParams } from "@/hooks/use-inbox-params";
@@ -179,12 +178,11 @@ export function ChatMessages({
   const { setParams: setTrackerParams } = useTrackerParams();
   const { setParams: setInboxParams } = useInboxParams();
   const { setParams: setDocumentParams } = useDocumentParams();
-  const { setParams: setConnectParams } = useConnectParams();
   const router = useRouter();
 
   const handleEntityLink = useCallback((href: string) => {
     if (href === "#connect:bank") {
-      setConnectParams({ step: "connect" });
+      router.push("/settings/accounts");
       return true;
     }
     if (href.startsWith("#navigate:")) {

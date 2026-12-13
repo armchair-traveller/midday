@@ -1,6 +1,5 @@
 "use client";
 
-import { isDesktopApp } from "@midday/desktop-client/platform";
 import { createClient } from "@midday/supabase/client";
 import type { Provider } from "@supabase/supabase-js";
 import { useSearchParams } from "next/navigation";
@@ -57,27 +56,21 @@ export function useOAuthSignIn(provider: OAuthProvider) {
   const handleSignIn = async () => {
     setLoading(true);
 
-    const redirectTo = new URL("/api/auth/callback", getUrl());
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : getUrl();
+    const redirectTo = new URL("/api/auth/callback", origin);
     redirectTo.searchParams.append("provider", provider);
 
-    const isDesktop = isDesktopApp();
-
-    if (isDesktop) {
-      redirectTo.searchParams.append("client", "desktop");
-    } else if (config.supportsReturnTo && returnTo) {
+    if (config.supportsReturnTo && returnTo) {
       redirectTo.searchParams.append("return_to", returnTo);
     }
-
-    const queryParams = isDesktop
-      ? { ...config.queryParams, client: "desktop" }
-      : config.queryParams;
 
     await supabase.auth.signInWithOAuth({
       provider: provider as Provider,
       options: {
         redirectTo: redirectTo.toString(),
         scopes: config.scopes,
-        queryParams,
+        queryParams: config.queryParams,
       },
     });
 

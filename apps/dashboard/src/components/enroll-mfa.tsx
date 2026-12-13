@@ -56,9 +56,14 @@ export function EnrollMFA() {
 
   useEffect(() => {
     async function enroll() {
+      const issuer =
+        typeof window !== "undefined" && window.location.hostname
+          ? window.location.hostname
+          : "Midday";
+
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: "totp",
-        issuer: "app.midday.ai",
+        issuer,
       });
 
       if (error || !data) {

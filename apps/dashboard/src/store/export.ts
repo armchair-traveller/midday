@@ -1,14 +1,17 @@
 import { create } from "zustand";
+import type { InlineJobStatus } from "@/hooks/use-job-status";
 
-export type ExportType = "file" | "accounting" | "team-data";
+export type ExportType = "file" | "team-data";
 
-interface ExportData {
+export interface ExportData {
   runId?: string;
   accessToken?: string;
-  /** Type of export: "file" for vault storage, "accounting" for provider sync */
+  /** Type of export: "file" for vault storage, "team-data" for full workspace export */
   exportType?: ExportType;
-  /** Provider name for accounting exports (e.g., "Xero", "QuickBooks") */
-  providerName?: string;
+  /** Immediate status when export executed inline without a background queue */
+  status?: InlineJobStatus;
+  /** Immediate export result metadata when executed inline */
+  result?: unknown;
 }
 
 interface ExportState {

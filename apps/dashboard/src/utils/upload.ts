@@ -2,16 +2,40 @@ import { stripSpecialCharacters } from "@midday/utils";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import * as tus from "tus-js-client";
 
-type ResumableUploadParmas = {
+type ResumableUploadParams = {
   file: File;
   path: string[];
   bucket: string;
   onProgress?: (bytesUploaded: number, bytesTotal: number) => void;
 };
 
+/**
+ * Resolves the Supabase TUS resumable upload endpoint from
+ * `NEXT_PUBLIC_SUPABASE_URL` (preferred) with fallback to
+ * `NEXT_PUBLIC_SUPABASE_ID`.
+ */
+export function getSupabaseResumableUploadEndpoint(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (supabaseUrl) {
+    const normalized = supabaseUrl.replace(/\/+$/, "");
+    return `${normalized}/storage/v1/upload/resumable`;
+  }
+
+  const supabaseId = env.NEXT_PUBLIC_SUPABASE_ID?.trim();
+  if (supabaseId) {
+    return `https://${supabaseId}.supabase.co/storage/v1/upload/resumable`;
+  }
+
+  throw new Error(
+    "Missing NEXT_PUBLIC_SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_ID) for resumable upload.",
+  );
+}
+
 export async function resumableUpload(
   client: SupabaseClient,
-  { file, path, bucket, onProgress }: ResumableUploadParmas,
+  { file, path, bucket, onProgress }: ResumableUploadParams,
 ) {
   const {
     data: { session },
@@ -20,18 +44,17 @@ export async function resumableUpload(
   const filename = stripSpecialCharacters(file.name);
 
   const fullPath = decodeURIComponent([...path, filename].join("/"));
+  const endpoint = getSupabaseResumableUploadEndpoint();
 
   return new Promise((resolve, reject) => {
     const upload = new tus.Upload(file, {
-      endpoint: `https://${process.env.NEXT_PUBLIC_SUPABASE_ID}.supabase.co/storage/v1/upload/resumable`,
+      endpoint,
       retryDelays: [0, 3000, 5000, 10000],
       headers: {
         authorization: `Bearer ${session?.access_token}`,
-        // optionally set upsert to true to overwrite existing files
         "x-upsert": "true",
       },
       uploadDataDuringCreation: true,
-      // Important if you want to allow re-uploading the same file https://github.com/tus/tus-js-client/blob/main/docs/api.md#removefingerprintonsuccess
       removeFingerprintOnSuccess: true,
       metadata: {
         bucketName: bucket,
@@ -53,9 +76,7 @@ export async function resumableUpload(
       },
     });
 
-    // Check if there are any previous uploads to continue.
     return upload.findPreviousUploads().then((previousUploads) => {
-      // Found previous uploads so we select the first one.
       if (previousUploads.length) {
         // @ts-expect-error
         upload.resumeFromPreviousUpload(previousUploads[0]);

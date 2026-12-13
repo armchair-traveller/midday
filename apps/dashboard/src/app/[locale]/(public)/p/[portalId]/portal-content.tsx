@@ -26,6 +26,7 @@ import { InvoiceStatus } from "@/components/invoice-status";
 import { downloadFile } from "@/lib/download";
 import { saveFile } from "@/lib/save-file";
 import { useTRPC } from "@/trpc/client";
+import { buildApiUrl } from "@/utils/environment";
 
 type Props = {
   portalId: string;
@@ -91,7 +92,7 @@ export function PortalContent({ portalId }: Props) {
     setDownloadingId(invoice.id);
     try {
       downloadFile(
-        `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice?token=${invoice.token}`,
+        buildApiUrl("/files/download/invoice", { token: invoice.token }),
         `${invoice.invoiceNumber || "invoice"}.pdf`,
       );
     } finally {
@@ -116,7 +117,9 @@ export function PortalContent({ portalId }: Props) {
 
       const filePromises = selected.map(async (invoice) => {
         try {
-          const url = `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice?token=${invoice.token}`;
+          const url = buildApiUrl("/files/download/invoice", {
+            token: invoice.token,
+          });
           const response = await fetch(url);
           if (!response.ok) {
             throw new Error(`Failed to fetch invoice ${invoice.id}`);
@@ -322,7 +325,10 @@ export function PortalContent({ portalId }: Props) {
                           <DropdownMenuItem
                             onClick={() => {
                               downloadFile(
-                                `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice?token=${invoice.token}&type=receipt`,
+                                buildApiUrl("/files/download/invoice", {
+                                  token: invoice.token,
+                                  type: "receipt",
+                                }),
                                 `receipt-${invoice.invoiceNumber || "invoice"}.pdf`,
                               );
                             }}
@@ -363,18 +369,6 @@ export function PortalContent({ portalId }: Props) {
             </Button>
           </div>
         )}
-      </div>
-
-      {/* Footer */}
-      <div className="fixed bottom-4 right-4 hidden md:block">
-        <a
-          href="https://midday.ai?utm_source=customer-portal"
-          target="_blank"
-          rel="noreferrer"
-          className="text-[9px] text-[#878787]"
-        >
-          Powered by <span className="text-primary">midday</span>
-        </a>
       </div>
 
       {/* Bottom Bar */}

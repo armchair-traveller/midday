@@ -1,5 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@midday/ui/avatar";
 import { cn } from "@midday/ui/cn";
+import { Icons } from "@midday/ui/icons";
 import { useState } from "react";
 
 type Props = {
@@ -15,7 +16,10 @@ export function BankLogo({ src, alt, size = 34 }: Props) {
   return (
     <Avatar
       style={{ width: size, height: size }}
-      className={cn(!showingFallback && "border border-border")}
+      className={cn(
+        "border border-border bg-muted",
+        !showingFallback && "bg-white",
+      )}
     >
       {src && !hasError ? (
         <AvatarImage
@@ -24,19 +28,9 @@ export function BankLogo({ src, alt, size = 34 }: Props) {
           className="object-contain bg-white"
           onError={() => setHasError(true)}
         />
-      ) : (
-        <AvatarImage
-          src="https://cdn-engine.midday.ai/default.jpg"
-          alt={alt}
-          className="object-contain"
-        />
-      )}
-      <AvatarFallback>
-        <AvatarImage
-          src="https://cdn-engine.midday.ai/default.jpg"
-          alt={alt}
-          className="object-contain"
-        />
+      ) : null}
+      <AvatarFallback className="bg-muted text-muted-foreground">
+        <Icons.Accounts className="size-4" />
       </AvatarFallback>
     </Avatar>
   );

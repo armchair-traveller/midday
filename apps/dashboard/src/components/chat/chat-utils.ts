@@ -256,14 +256,7 @@ export function getRootDomain(url: string): string {
 }
 
 export function addUtmSource(url: string): string {
-  try {
-    const u = new URL(url);
-    u.searchParams.delete("utm_source");
-    u.searchParams.set("utm_source", "midday.ai");
-    return u.toString();
-  } catch {
-    return url;
-  }
+  return url;
 }
 
 export type ParsedAssistantMessage = {

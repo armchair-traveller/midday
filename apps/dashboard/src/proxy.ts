@@ -1,14 +1,25 @@
 import { updateSession } from "@midday/supabase/middleware";
+import { getAppUrl } from "@midday/utils/envs";
 import { type NextRequest, NextResponse } from "next/server";
 import { createI18nMiddleware } from "next-international/middleware";
-
-const ORIGIN = process.env.NEXT_PUBLIC_URL || "http://localhost:3001";
+import {
+  evaluateProxyAccess,
+  isPublicPath,
+  SUPPORTED_LOCALES,
+  stripLocaleFromPathname,
+} from "@/utils/auth-guard";
 
 const I18nMiddleware = createI18nMiddleware({
-  locales: ["en"],
+  locales: [...SUPPORTED_LOCALES],
   defaultLocale: "en",
   urlMappingStrategy: "rewrite",
 });
+
+function copyCookies(source: NextResponse, target: NextResponse) {
+  for (const cookie of source.cookies.getAll()) {
+    target.cookies.set(cookie);
+  }
+}
 
 export async function proxy(request: NextRequest) {
   const { response, isAuthenticated, supabase } = await updateSession(
@@ -16,46 +27,65 @@ export async function proxy(request: NextRequest) {
     I18nMiddleware(request),
   );
 
-  const nextUrl = request.nextUrl;
+  const origin = request.nextUrl.origin || getAppUrl();
+  const pathnameWithoutLocale = stripLocaleFromPathname(
+    request.nextUrl.pathname,
+  );
+  const newUrl = new URL(
+    `${pathnameWithoutLocale}${request.nextUrl.search}`,
+    origin,
+  );
+  const encodedSearchParams = `${newUrl.pathname.substring(1)}${newUrl.search}`;
 
-  const pathnameLocale = nextUrl.pathname.split("/", 2)?.[1];
+  if (isPublicPath(pathnameWithoutLocale)) {
+    return response;
+  }
 
-  const pathnameWithoutLocale = pathnameLocale
-    ? nextUrl.pathname.slice(pathnameLocale.length + 1)
-    : nextUrl.pathname;
+  let verifiedEmail: string | undefined;
+  if (isAuthenticated) {
+    const { data: claimsData } = await supabase.auth.getClaims();
+    verifiedEmail =
+      typeof claimsData?.claims?.email === "string"
+        ? claimsData.claims.email
+        : undefined;
+  }
 
-  const newUrl = new URL(pathnameWithoutLocale || "/", ORIGIN);
+  const decision = evaluateProxyAccess({
+    pathname: pathnameWithoutLocale,
+    isAuthenticated,
+    email: verifiedEmail,
+  });
 
-  const encodedSearchParams = `${newUrl?.pathname?.substring(1)}${
-    newUrl.search
-  }`;
-
-  if (
-    !isAuthenticated &&
-    newUrl.pathname !== "/login" &&
-    !newUrl.pathname.includes("/i/") &&
-    !newUrl.pathname.includes("/p/") &&
-    !newUrl.pathname.includes("/s/") &&
-    !newUrl.pathname.includes("/r/") &&
-    !newUrl.pathname.includes("/verify") &&
-    !newUrl.pathname.includes("/oauth-callback") &&
-    !newUrl.pathname.includes("/desktop/search")
-  ) {
-    const loginUrl = new URL("/login", ORIGIN);
+  if (decision.action === "redirect_login") {
+    const loginUrl = new URL("/login", origin);
 
     if (encodedSearchParams) {
       loginUrl.searchParams.append("return_to", encodedSearchParams);
     }
 
-    return NextResponse.redirect(loginUrl);
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    copyCookies(response, redirectResponse);
+    return redirectResponse;
+  }
+
+  if (decision.action === "reject_unauthorized") {
+    await supabase.auth.signOut();
+    const unauthorizedUrl = new URL("/login?error=unauthorized", origin);
+    const redirectResponse = NextResponse.redirect(unauthorizedUrl);
+    copyCookies(response, redirectResponse);
+    return redirectResponse;
   }
 
   if (isAuthenticated) {
-    if (newUrl.pathname !== "/onboarding" && newUrl.pathname !== "/teams") {
-      const inviteCodeMatch = newUrl.pathname.startsWith("/teams/invite/");
+    if (
+      pathnameWithoutLocale !== "/onboarding" &&
+      pathnameWithoutLocale !== "/teams"
+    ) {
+      const inviteCodeMatch =
+        pathnameWithoutLocale.startsWith("/teams/invite/");
 
       if (inviteCodeMatch) {
-        return NextResponse.redirect(`${ORIGIN}${request.nextUrl.pathname}`);
+        return NextResponse.redirect(`${origin}${request.nextUrl.pathname}`);
       }
     }
 
@@ -65,15 +95,17 @@ export async function proxy(request: NextRequest) {
       mfaData &&
       mfaData.nextLevel === "aal2" &&
       mfaData.nextLevel !== mfaData.currentLevel &&
-      newUrl.pathname !== "/mfa/verify"
+      pathnameWithoutLocale !== "/mfa/verify"
     ) {
-      const mfaUrl = new URL("/mfa/verify", ORIGIN);
+      const mfaUrl = new URL("/mfa/verify", origin);
 
       if (encodedSearchParams) {
         mfaUrl.searchParams.append("return_to", encodedSearchParams);
       }
 
-      return NextResponse.redirect(mfaUrl);
+      const redirectResponse = NextResponse.redirect(mfaUrl);
+      copyCookies(response, redirectResponse);
+      return redirectResponse;
     }
   }
 

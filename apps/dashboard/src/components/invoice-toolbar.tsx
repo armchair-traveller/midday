@@ -17,6 +17,7 @@ import { MdContentCopy, MdOutlineFileDownload } from "react-icons/md";
 import { useCopyToClipboard } from "usehooks-ts";
 import { downloadFile } from "@/lib/download";
 import { saveFile } from "@/lib/save-file";
+import { buildApiUrl } from "@/utils/environment";
 import { PaymentModal } from "./invoice/payment-modal";
 
 type Props = {
@@ -83,12 +84,13 @@ export default function InvoiceToolbar({
       if (isPaid) {
         // For paid invoices, download both invoice and receipt as a zip
         const zip = new JSZip();
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
         // Fetch both PDFs in parallel for better performance
         const [invoiceResponse, receiptResponse] = await Promise.all([
-          fetch(`${apiUrl}/files/download/invoice?token=${token}`),
-          fetch(`${apiUrl}/files/download/invoice?token=${token}&type=receipt`),
+          fetch(buildApiUrl("/files/download/invoice", { token })),
+          fetch(
+            buildApiUrl("/files/download/invoice", { token, type: "receipt" }),
+          ),
         ]);
 
         if (!invoiceResponse.ok) {
@@ -117,7 +119,7 @@ export default function InvoiceToolbar({
       } else {
         // Download invoice only
         await downloadFile(
-          `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice?token=${token}`,
+          buildApiUrl("/files/download/invoice", { token }),
           `${invoiceNumber}.pdf`,
         );
       }

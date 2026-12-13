@@ -17,6 +17,7 @@ import { useInvoiceParams } from "@/hooks/use-invoice-params";
 import { useTemplateUpdate } from "@/hooks/use-template-update";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
+import { buildApiUrl } from "@/utils/environment";
 
 /** Single-line inline editable text (contentEditable — ideal for span/h2). */
 function EditableText({
@@ -232,7 +233,7 @@ export function EmailPreview() {
             <div className="flex items-start gap-3">
               <div className="size-10 rounded-full bg-white dark:bg-[#1a1a1a] border border-border flex items-center justify-center flex-shrink-0">
                 <img
-                  src="https://midday.ai/email/logo.png"
+                  src="/email/logo.png"
                   alt="Midday"
                   className="size-6 dark:invert dark:brightness-100"
                 />
@@ -262,7 +263,7 @@ export function EmailPreview() {
                   />
                 ) : (
                   <img
-                    src="https://midday.ai/email/logo.png"
+                    src="/email/logo.png"
                     alt="Midday"
                     className="h-10 w-10 dark:invert dark:brightness-100"
                   />
@@ -333,7 +334,7 @@ export function EmailPreview() {
                   ? `invoice-${invoiceNumber}.pdf`
                   : "invoice.pdf";
                 downloadFile(
-                  `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice?token=${token}`,
+                  buildApiUrl("/files/download/invoice", { token }),
                   filename,
                 );
               }}

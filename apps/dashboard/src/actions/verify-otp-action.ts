@@ -1,45 +1,77 @@
 "use server";
 
 import { createClient } from "@midday/supabase/server";
+import { isAllowedOwnerEmail } from "@midday/utils/owner-auth";
+import { sanitizeRedirectPath } from "@midday/utils/sanitize-redirect";
 import { addSeconds, addYears } from "date-fns";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Cookies } from "@/utils/constants";
-import { getUrl } from "@/utils/environment";
-import { isBlockedNewUser } from "@/utils/new-user-gate";
+import { ensureOwnerUserRecord } from "@/utils/ensure-owner-user";
 import { actionClient } from "./safe-action";
 
 export const verifyOtpAction = actionClient
   .schema(
     z.object({
       token: z.string(),
-      email: z.string(),
-      redirectTo: z.string(),
+      email: z.string().email(),
+      redirectTo: z.string().optional(),
     }),
   )
   .action(async ({ parsedInput: { email, token, redirectTo } }) => {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!isAllowedOwnerEmail(normalizedEmail)) {
+      redirect("/login?error=unauthorized");
+    }
+
     const supabase = await createClient();
 
-    await supabase.auth.verifyOtp({
-      email,
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      email: normalizedEmail,
       token,
       type: "email",
     });
 
-    // Validate that the session was actually established (similar to OAuth callback)
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    if (verifyError) {
+      throw new Error("Invalid or expired verification code");
+    }
 
-    if (!session) {
+    // Use server-verified user object from Supabase Auth
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
       throw new Error("Failed to establish session after OTP verification");
     }
 
-    if (isBlockedNewUser(session.user.created_at)) {
+    if (!isAllowedOwnerEmail(user.email)) {
       await supabase.auth.signOut();
-      redirect(`${getUrl()}/login?waitlist=1`);
+      redirect("/login?error=unauthorized");
     }
+
+    const fullName =
+      typeof user.user_metadata?.full_name === "string"
+        ? user.user_metadata.full_name
+        : typeof user.user_metadata?.name === "string"
+          ? user.user_metadata.name
+          : null;
+    const avatarUrl =
+      typeof user.user_metadata?.avatar_url === "string"
+        ? user.user_metadata.avatar_url
+        : typeof user.user_metadata?.picture === "string"
+          ? user.user_metadata.picture
+          : null;
+
+    await ensureOwnerUserRecord({
+      id: user.id,
+      email: user.email!,
+      fullName,
+      avatarUrl,
+    });
 
     const cookieStore = await cookies();
 
@@ -47,14 +79,17 @@ export const verifyOtpAction = actionClient
       expires: addYears(new Date(), 1),
     });
 
-    // Force primary database reads for subsequent requests after redirect.
-    // This prevents replication lag issues when the user record hasn't
-    // replicated to read replicas yet (same as the OAuth callback).
     cookieStore.set(Cookies.ForcePrimary, "true", {
       expires: addSeconds(new Date(), 30),
-      httpOnly: false, // Needs to be readable by client-side tRPC
+      httpOnly: false,
       sameSite: "lax",
     });
 
-    redirect(redirectTo);
+    const target = redirectTo
+      ? sanitizeRedirectPath(
+          redirectTo.startsWith("/") ? redirectTo : `/${redirectTo}`,
+        )
+      : "/";
+
+    redirect(target);
   });

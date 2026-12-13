@@ -88,6 +88,8 @@ export function ExportStatus() {
   const { status, progress, result, queryError } = useJobStatus({
     jobId: exportData?.runId,
     enabled: !!exportData?.runId,
+    initialStatus: exportData?.status,
+    initialResult: exportData?.result,
   });
 
   const [, copy] = useCopyToClipboard();
@@ -140,11 +142,6 @@ export function ExportStatus() {
   const lastProgressRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    // Skip error handling for accounting exports - the export bar handles those
-    if (exportData?.exportType === "accounting") {
-      return;
-    }
-
     if (status === "failed" || queryError) {
       // Dismiss the progress toast if it exists
       if (toastId) {
@@ -160,24 +157,11 @@ export function ExportStatus() {
       setToastId(null);
       setExportData(undefined);
     }
-  }, [
-    status,
-    queryError,
-    toast,
-    setExportData,
-    toastId,
-    dismiss,
-    exportData?.exportType,
-  ]);
+  }, [status, queryError, toast, setExportData, toastId, dismiss]);
 
-  // Create toast when export starts (only for file exports - accounting uses the export bar)
+  // Create toast when export starts
   useEffect(() => {
     if (exportData?.runId && !toastId) {
-      // Skip toast for accounting exports - the export bar handles those
-      if (exportData.exportType === "accounting") {
-        return;
-      }
-
       const { id } = toast({
         title:
           exportData.exportType === "team-data"
@@ -186,18 +170,24 @@ export function ExportStatus() {
         variant: "progress",
         description: "Please do not close browser until completed",
         duration: Number.POSITIVE_INFINITY,
-        progress: 0,
+        progress: exportData.status === "completed" ? 100 : 0,
       });
 
       setToastId(id);
-      lastProgressRef.current = 0;
-      completionHandledRef.current = false; // Reset completion flag for new export
+      lastProgressRef.current = exportData.status === "completed" ? 100 : 0;
+      completionHandledRef.current = false;
     }
-  }, [exportData?.runId, exportData?.exportType, toastId, toast]);
+  }, [
+    exportData?.runId,
+    exportData?.exportType,
+    exportData?.status,
+    toastId,
+    toast,
+  ]);
 
-  // Update progress only when it changes (skip for accounting exports)
+  // Update progress only when it changes
   useEffect(() => {
-    if (!toastId || exportData?.exportType === "accounting") return;
+    if (!toastId) return;
 
     const currentProgress =
       status === "completed"
@@ -217,18 +207,13 @@ export function ExportStatus() {
         progress: currentProgress,
       });
     }
-  }, [toastId, status, progress, update, exportData?.exportType]);
+  }, [toastId, status, progress, update]);
 
   // Handle completion separately - use a ref to prevent multiple triggers
   const completionHandledRef = useRef(false);
 
-  // Handle file export completion (accounting exports are handled by export bar)
+  // Handle file export completion
   useEffect(() => {
-    // Skip completion handling for accounting exports
-    if (exportData?.exportType === "accounting") {
-      return;
-    }
-
     if (status === "completed" && toastId && !completionHandledRef.current) {
       completionHandledRef.current = true;
 

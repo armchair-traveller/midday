@@ -1,7 +1,5 @@
 "use client";
 
-import { openUrl } from "@midday/desktop-client/core";
-import { isDesktopApp } from "@midday/desktop-client/platform";
 import { cn } from "@midday/ui/cn";
 
 export function OpenURL({
@@ -14,11 +12,7 @@ export function OpenURL({
   className?: string;
 }) {
   const handleOnClick = () => {
-    if (isDesktopApp()) {
-      openUrl(href);
-    } else {
-      window.open(href, "_blank");
-    }
+    window.open(href, "_blank");
   };
 
   return (

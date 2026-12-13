@@ -28,18 +28,11 @@ export function AddTransactions() {
       </DropdownMenuTrigger>
       <DropdownMenuContent sideOffset={10} align="end">
         <DropdownMenuItem
-          onClick={() => setParams({ step: "connect" })}
-          className="space-x-2"
-        >
-          <Icons.Accounts size={18} />
-          <span>Connect account</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem
           onClick={() => setParams({ step: "import", hide: true })}
           className="space-x-2"
         >
           <Icons.Import size={18} />
-          <span>Import/backfill</span>
+          <span>Import CSV</span>
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => setTransactionParams({ createTransaction: true })}

@@ -12,6 +12,7 @@ import { createTRPCContext } from "@trpc/tanstack-react-query";
 import { useState } from "react";
 import superjson from "superjson";
 import { Cookies } from "@/utils/constants";
+import { buildApiUrl } from "@/utils/environment";
 import { getAccessToken } from "@/utils/session";
 import { makeQueryClient } from "./query-client";
 
@@ -48,7 +49,7 @@ export function TRPCReactProvider(
     createTRPCClient<AppRouter>({
       links: [
         httpBatchStreamLink({
-          url: `${process.env.NEXT_PUBLIC_API_URL}/trpc`,
+          url: buildApiUrl("/trpc"),
           transformer: superjson,
           async headers() {
             const accessToken = await getAccessToken();

@@ -3,15 +3,7 @@
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect } from "react";
 
-const STEP_KEYS = [
-  "set-name",
-  "create-team",
-  "connect-bank",
-  "connect-inbox",
-  "reconciliation",
-  "connect-mcp",
-  "connect-chat",
-] as const;
+const STEP_KEYS = ["set-name", "create-team"] as const;
 
 export type OnboardingStepKey = (typeof STEP_KEYS)[number];
 
@@ -37,9 +29,7 @@ export function useOnboardingStep(opts: OnboardingStepOptions) {
 
   const maxKey: OnboardingStepKey = !opts.hasFullName
     ? "set-name"
-    : !opts.hasTeam
-      ? "create-team"
-      : "connect-chat";
+    : "create-team";
 
   const minIndex = keyToIndex(minKey);
   const maxIndex = keyToIndex(maxKey);

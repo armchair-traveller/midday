@@ -48,6 +48,7 @@ import { useRealtime } from "@/hooks/use-realtime";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useTRPC } from "@/trpc/client";
+import { buildApiUrl } from "@/utils/environment";
 import { getWebsiteLogo } from "@/utils/logos";
 import { CustomerDetailsSkeleton } from "./customer-details.loading";
 import { FormatAmount } from "./format-amount";
@@ -287,12 +288,11 @@ export function CustomerDetails() {
       console.error("File key not available");
       return;
     }
-    const url = new URL(
-      `${process.env.NEXT_PUBLIC_API_URL}/files/download/invoice`,
-    );
-    url.searchParams.set("id", invoiceId);
-    url.searchParams.set("fk", user.fileKey);
-    downloadFile(url.toString(), "invoice.pdf");
+    const url = buildApiUrl("/files/download/invoice", {
+      id: invoiceId,
+      fk: user.fileKey,
+    });
+    downloadFile(url, "invoice.pdf");
   };
 
   if (isLoadingCustomer) {

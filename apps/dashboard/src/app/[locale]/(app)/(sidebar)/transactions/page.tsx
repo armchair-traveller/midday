@@ -67,8 +67,6 @@ export default async function Transactions(props: Props) {
     // Shared data used by table rows (assign user, tags)
     trpc.team.members.queryOptions(),
     trpc.tags.get.queryOptions(),
-    // Apps for export bar (accounting providers)
-    trpc.apps.get.queryOptions(),
   ]);
 
   return (
