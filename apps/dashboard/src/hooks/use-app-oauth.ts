@@ -11,8 +11,7 @@ interface UseAppOAuthOptions {
 }
 
 type OAuthMessage =
-  | { type: "app_oauth_completed" }
-  | { type: "app_oauth_error"; error?: string };
+  { type: "app_oauth_completed" } | { type: "app_oauth_error"; error?: string };
 
 const OAUTH_CHANNEL_NAME = "app_oauth_channel";
 const POPUP_WIDTH = 600;

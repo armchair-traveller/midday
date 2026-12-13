@@ -102,25 +102,25 @@ erDiagram
 
 ### Frequency Options
 
-| Frequency | Description | Fields Used |
-|-----------|-------------|-------------|
-| `weekly` | Same day each week | `frequencyDay` (0=Sun, 6=Sat) |
-| `biweekly` | Every 2 weeks | `frequencyDay` |
-| `monthly_date` | Same date each month | `frequencyDay` (1-31) |
-| `monthly_weekday` | Nth weekday of month | `frequencyDay` + `frequencyWeek` |
-| `monthly_last_day` | Last day of month | - |
-| `quarterly` | Every 3 months | `frequencyDay` |
-| `semi_annual` | Every 6 months | `frequencyDay` |
-| `annual` | Once per year | `frequencyDay` |
-| `custom` | Every X days | `frequencyInterval` |
+| Frequency          | Description          | Fields Used                      |
+| ------------------ | -------------------- | -------------------------------- |
+| `weekly`           | Same day each week   | `frequencyDay` (0=Sun, 6=Sat)    |
+| `biweekly`         | Every 2 weeks        | `frequencyDay`                   |
+| `monthly_date`     | Same date each month | `frequencyDay` (1-31)            |
+| `monthly_weekday`  | Nth weekday of month | `frequencyDay` + `frequencyWeek` |
+| `monthly_last_day` | Last day of month    | -                                |
+| `quarterly`        | Every 3 months       | `frequencyDay`                   |
+| `semi_annual`      | Every 6 months       | `frequencyDay`                   |
+| `annual`           | Once per year        | `frequencyDay`                   |
+| `custom`           | Every X days         | `frequencyInterval`              |
 
 ### End Conditions
 
-| End Type | Description | Fields Used |
-|----------|-------------|-------------|
-| `never` | Runs indefinitely | - |
-| `on_date` | Stops after date | `endDate` |
-| `after_count` | Stops after N invoices | `endCount` |
+| End Type      | Description            | Fields Used |
+| ------------- | ---------------------- | ----------- |
+| `never`       | Runs indefinitely      | -           |
+| `on_date`     | Stops after date       | `endDate`   |
+| `after_count` | Stops after N invoices | `endCount`  |
 
 ## State Machine
 
@@ -159,17 +159,17 @@ stateDiagram-v2
 
 ### State Transitions
 
-| From | To | Trigger | Notes |
-|------|-----|---------|-------|
-| - | `active` | Series created | Initial state, `nextScheduledAt` calculated |
-| `active` | `active` | Invoice generated | Counter incremented, next date calculated |
-| `active` | `paused` | User action | Manual pause via API |
-| `active` | `paused` | 3 failures | Auto-pause after consecutive failures |
-| `active` | `completed` | End condition | Date passed or count reached |
-| `active` | `canceled` | User delete | Soft delete, invoices preserved |
-| `paused` | `active` | User resume | Next date recalculated from now |
-| `paused` | `completed` | Resume attempt | If end condition met while paused |
-| `paused` | `canceled` | User delete | Soft delete |
+| From     | To          | Trigger           | Notes                                       |
+| -------- | ----------- | ----------------- | ------------------------------------------- |
+| -        | `active`    | Series created    | Initial state, `nextScheduledAt` calculated |
+| `active` | `active`    | Invoice generated | Counter incremented, next date calculated   |
+| `active` | `paused`    | User action       | Manual pause via API                        |
+| `active` | `paused`    | 3 failures        | Auto-pause after consecutive failures       |
+| `active` | `completed` | End condition     | Date passed or count reached                |
+| `active` | `canceled`  | User delete       | Soft delete, invoices preserved             |
+| `paused` | `active`    | User resume       | Next date recalculated from now             |
+| `paused` | `completed` | Resume attempt    | If end condition met while paused           |
+| `paused` | `canceled`  | User delete       | Soft delete                                 |
 
 ## Generation Flow
 
@@ -247,12 +247,13 @@ When set, the scheduler returns immediately without processing any series.
 
 To prevent overwhelming the system when many invoices are due at once, processing is batched:
 
-| Processor | Batch Size | Description |
-|-----------|------------|-------------|
-| Recurring invoice generation | 50 | Max invoices generated per scheduler run |
-| Upcoming notifications | 100 | Max notifications sent per scheduler run |
+| Processor                    | Batch Size | Description                              |
+| ---------------------------- | ---------- | ---------------------------------------- |
+| Recurring invoice generation | 50         | Max invoices generated per scheduler run |
+| Upcoming notifications       | 100        | Max notifications sent per scheduler run |
 
 **Design rationale:**
+
 - Prevents memory pressure from processing thousands of series at once
 - Distributes load over time (scheduler runs every 2 hours)
 - Older due invoices are processed first (ordered by `nextScheduledAt`)
@@ -287,27 +288,27 @@ The `upcoming_notification_sent_at` field prevents duplicate notifications and i
 
 The system creates in-app activity notifications for:
 
-| Event | Activity Type | Priority |
-|-------|---------------|----------|
-| Series created | `recurring_series_started` | 3 |
-| Series completed | `recurring_series_completed` | 3 |
-| Series auto-paused | `recurring_series_paused` | 4 (higher) |
-| Upcoming invoice | `recurring_invoice_upcoming` | 3 |
+| Event              | Activity Type                | Priority   |
+| ------------------ | ---------------------------- | ---------- |
+| Series created     | `recurring_series_started`   | 3          |
+| Series completed   | `recurring_series_completed` | 3          |
+| Series auto-paused | `recurring_series_paused`    | 4 (higher) |
+| Upcoming invoice   | `recurring_invoice_upcoming` | 3          |
 
 ## API Endpoints
 
 The `invoice-recurring` tRPC router exposes these procedures:
 
-| Procedure | Type | Description |
-|-----------|------|-------------|
-| `create` | Mutation | Create new recurring series |
-| `update` | Mutation | Update series configuration |
-| `delete` | Mutation | Cancel series (soft delete) |
-| `getById` | Query | Get series details |
-| `getList` | Query | List series with pagination |
-| `pause` | Mutation | Pause an active series |
-| `resume` | Mutation | Resume a paused series |
-| `getUpcoming` | Query | Preview upcoming invoices |
+| Procedure     | Type     | Description                 |
+| ------------- | -------- | --------------------------- |
+| `create`      | Mutation | Create new recurring series |
+| `update`      | Mutation | Update series configuration |
+| `delete`      | Mutation | Cancel series (soft delete) |
+| `getById`     | Query    | Get series details          |
+| `getList`     | Query    | List series with pagination |
+| `pause`       | Mutation | Pause an active series      |
+| `resume`      | Mutation | Resume a paused series      |
+| `getUpcoming` | Query    | Preview upcoming invoices   |
 
 ### Creating a Recurring Series
 
@@ -321,18 +322,18 @@ When creating a recurring series from a draft invoice:
 
 ## Key Files Reference
 
-| File | Purpose |
-|------|---------|
-| [`apps/dashboard/src/components/invoice/recurring-config.tsx`](../apps/dashboard/src/components/invoice/recurring-config.tsx) | UI panel for configuring frequency, end conditions, and preview |
-| [`apps/dashboard/src/components/invoice/submit-button.tsx`](../apps/dashboard/src/components/invoice/submit-button.tsx) | Invoice form submission with recurring option |
-| [`apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx`](../apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx) | Sheet for editing existing recurring series |
-| [`apps/api/src/trpc/routers/invoice-recurring.ts`](../apps/api/src/trpc/routers/invoice-recurring.ts) | tRPC router with all API endpoints |
-| [`apps/api/src/schemas/invoice-recurring.ts`](../apps/api/src/schemas/invoice-recurring.ts) | Zod validation schemas |
-| [`apps/worker/src/processors/invoices/generate-recurring.ts`](../apps/worker/src/processors/invoices/generate-recurring.ts) | Scheduled job that generates invoices |
-| [`apps/worker/src/processors/invoices/upcoming-notification.ts`](../apps/worker/src/processors/invoices/upcoming-notification.ts) | 24-hour advance notification scheduler |
-| [`packages/db/src/queries/invoice-recurring.ts`](../packages/db/src/queries/invoice-recurring.ts) | Database queries (CRUD, state transitions) |
-| [`packages/db/src/utils/invoice-recurring.ts`](../packages/db/src/utils/invoice-recurring.ts) | Date calculation utilities |
-| [`packages/invoice/src/utils/recurring.ts`](../packages/invoice/src/utils/recurring.ts) | Shared utilities (labels, preview calculations, date handling) |
+| File                                                                                                                                | Purpose                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| [`apps/dashboard/src/components/invoice/recurring-config.tsx`](../apps/dashboard/src/components/invoice/recurring-config.tsx)       | UI panel for configuring frequency, end conditions, and preview |
+| [`apps/dashboard/src/components/invoice/submit-button.tsx`](../apps/dashboard/src/components/invoice/submit-button.tsx)             | Invoice form submission with recurring option                   |
+| [`apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx`](../apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx) | Sheet for editing existing recurring series                     |
+| [`apps/api/src/trpc/routers/invoice-recurring.ts`](../apps/api/src/trpc/routers/invoice-recurring.ts)                               | tRPC router with all API endpoints                              |
+| [`apps/api/src/schemas/invoice-recurring.ts`](../apps/api/src/schemas/invoice-recurring.ts)                                         | Zod validation schemas                                          |
+| [`apps/worker/src/processors/invoices/generate-recurring.ts`](../apps/worker/src/processors/invoices/generate-recurring.ts)         | Scheduled job that generates invoices                           |
+| [`apps/worker/src/processors/invoices/upcoming-notification.ts`](../apps/worker/src/processors/invoices/upcoming-notification.ts)   | 24-hour advance notification scheduler                          |
+| [`packages/db/src/queries/invoice-recurring.ts`](../packages/db/src/queries/invoice-recurring.ts)                                   | Database queries (CRUD, state transitions)                      |
+| [`packages/db/src/utils/invoice-recurring.ts`](../packages/db/src/utils/invoice-recurring.ts)                                       | Date calculation utilities                                      |
+| [`packages/invoice/src/utils/recurring.ts`](../packages/invoice/src/utils/recurring.ts)                                             | Shared utilities (labels, preview calculations, date handling)  |
 
 ## Date Handling and Timezone Considerations
 
@@ -351,6 +352,7 @@ Stored: 2024-01-15T00:00:00.000Z (January 15 at midnight UTC)
 ```
 
 If we naively convert this to local time:
+
 - In EST (UTC-5): This becomes `2024-01-14T19:00:00` (January 14!)
 - The calendar would show the wrong date
 
@@ -395,10 +397,10 @@ This extracts the **local** year/month/day and creates UTC midnight for that dat
 
 The codebase has two similar-looking functions with different purposes:
 
-| Function | Purpose | Uses |
-|----------|---------|------|
-| `getStartOfDayUTC(date)` | Normalize UTC date to UTC midnight | `date.getUTCFullYear()`, `date.getUTCMonth()`, `date.getUTCDate()` |
-| `localDateToUTCMidnight(date)` | Convert local selection to UTC midnight | `date.getFullYear()`, `date.getMonth()`, `date.getDate()` |
+| Function                       | Purpose                                 | Uses                                                               |
+| ------------------------------ | --------------------------------------- | ------------------------------------------------------------------ |
+| `getStartOfDayUTC(date)`       | Normalize UTC date to UTC midnight      | `date.getUTCFullYear()`, `date.getUTCMonth()`, `date.getUTCDate()` |
+| `localDateToUTCMidnight(date)` | Convert local selection to UTC midnight | `date.getFullYear()`, `date.getMonth()`, `date.getDate()`          |
 
 **Example showing the difference:**
 
@@ -446,21 +448,21 @@ const dayOfMonth = issueDate.getUTCDate();
 
 ### Files Implementing Date Handling
 
-| File | Purpose |
-|------|---------|
-| [`packages/invoice/src/utils/recurring.ts`](../packages/invoice/src/utils/recurring.ts) | `localDateToUTCMidnight()`, `getStartOfDayUTC()` utilities |
-| [`apps/dashboard/src/components/invoice/due-date.tsx`](../apps/dashboard/src/components/invoice/due-date.tsx) | Due date picker with correct display/storage |
-| [`apps/dashboard/src/components/invoice/issue-date.tsx`](../apps/dashboard/src/components/invoice/issue-date.tsx) | Issue date picker with correct display/storage |
-| [`apps/dashboard/src/components/invoice/recurring-config.tsx`](../apps/dashboard/src/components/invoice/recurring-config.tsx) | End date picker for recurring series + UTC day calculations |
-| [`apps/dashboard/src/components/invoice/submit-button.tsx`](../apps/dashboard/src/components/invoice/submit-button.tsx) | Schedule date handling with `localDateToUTCMidnight()` |
-| [`apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx`](../apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx) | Edit recurring end date with `TZDate` display |
-| [`apps/dashboard/src/components/invoice-details.tsx`](../apps/dashboard/src/components/invoice-details.tsx) | Invoice details display with `TZDate` |
-| [`apps/dashboard/src/components/invoice-success.tsx`](../apps/dashboard/src/components/invoice-success.tsx) | Invoice success display with `TZDate` |
-| [`apps/dashboard/src/components/tables/invoices/columns.tsx`](../apps/dashboard/src/components/tables/invoices/columns.tsx) | Invoice table columns with `formatDateUTC()` helper |
-| [`apps/dashboard/src/components/customer-details.tsx`](../apps/dashboard/src/components/customer-details.tsx) | Customer invoice list with `TZDate` |
-| [`apps/dashboard/src/components/select-attachment.tsx`](../apps/dashboard/src/components/select-attachment.tsx) | Invoice attachment display with `TZDate` |
-| [`apps/dashboard/src/utils/format.ts`](../apps/dashboard/src/utils/format.ts) | `getDueDateStatus()` with UTC comparison |
-| [`apps/worker/src/processors/invoices/generate-recurring.ts`](../apps/worker/src/processors/invoices/generate-recurring.ts) | Server-side generation using `getStartOfDayUTC()` |
+| File                                                                                                                                | Purpose                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [`packages/invoice/src/utils/recurring.ts`](../packages/invoice/src/utils/recurring.ts)                                             | `localDateToUTCMidnight()`, `getStartOfDayUTC()` utilities  |
+| [`apps/dashboard/src/components/invoice/due-date.tsx`](../apps/dashboard/src/components/invoice/due-date.tsx)                       | Due date picker with correct display/storage                |
+| [`apps/dashboard/src/components/invoice/issue-date.tsx`](../apps/dashboard/src/components/invoice/issue-date.tsx)                   | Issue date picker with correct display/storage              |
+| [`apps/dashboard/src/components/invoice/recurring-config.tsx`](../apps/dashboard/src/components/invoice/recurring-config.tsx)       | End date picker for recurring series + UTC day calculations |
+| [`apps/dashboard/src/components/invoice/submit-button.tsx`](../apps/dashboard/src/components/invoice/submit-button.tsx)             | Schedule date handling with `localDateToUTCMidnight()`      |
+| [`apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx`](../apps/dashboard/src/components/sheets/edit-recurring-sheet.tsx) | Edit recurring end date with `TZDate` display               |
+| [`apps/dashboard/src/components/invoice-details.tsx`](../apps/dashboard/src/components/invoice-details.tsx)                         | Invoice details display with `TZDate`                       |
+| [`apps/dashboard/src/components/invoice-success.tsx`](../apps/dashboard/src/components/invoice-success.tsx)                         | Invoice success display with `TZDate`                       |
+| [`apps/dashboard/src/components/tables/invoices/columns.tsx`](../apps/dashboard/src/components/tables/invoices/columns.tsx)         | Invoice table columns with `formatDateUTC()` helper         |
+| [`apps/dashboard/src/components/customer-details.tsx`](../apps/dashboard/src/components/customer-details.tsx)                       | Customer invoice list with `TZDate`                         |
+| [`apps/dashboard/src/components/select-attachment.tsx`](../apps/dashboard/src/components/select-attachment.tsx)                     | Invoice attachment display with `TZDate`                    |
+| [`apps/dashboard/src/utils/format.ts`](../apps/dashboard/src/utils/format.ts)                                                       | `getDueDateStatus()` with UTC comparison                    |
+| [`apps/worker/src/processors/invoices/generate-recurring.ts`](../apps/worker/src/processors/invoices/generate-recurring.ts)         | Server-side generation using `getStartOfDayUTC()`           |
 
 ## Design Decisions
 
@@ -471,6 +473,7 @@ Recurring series are "canceled" rather than hard-deleted to preserve the relatio
 ### Why auto-pause after 3 failures?
 
 Consecutive failures typically indicate a systemic issue (customer email invalid, template broken, etc.). Auto-pausing prevents:
+
 - Accumulating failed jobs in the queue
 - Spamming error notifications
 - Wasting processing resources
@@ -484,4 +487,3 @@ When a paused series resumes, the next invoice generates based on the current da
 ### Why require customer email?
 
 Recurring invoices auto-send via email. Without a valid email destination, the invoice would generate but fail to deliver. Validating upfront provides immediate user feedback rather than silent failures.
-

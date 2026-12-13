@@ -40,22 +40,23 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
-    "@date-fns/utc": "^2.1.1",
+    "@date-fns/utc": "catalog:",
     "@midday/categories": "workspace:*",
     "@midday/encryption": "workspace:*",
     "@midday/invoice": "workspace:*",
     "@midday/logger": "workspace:*",
     "@midday/utils": "workspace:*",
     "@sindresorhus/slugify": "catalog:",
-    "@types/pg": "^8.20.0",
     "camelcase-keys": "catalog:",
-    "drizzle-orm": "^0.45.1",
+    "date-fns": "catalog:",
+    "drizzle-orm": "^0.45.4",
     "nanoid": "catalog:",
-    "pg": "^8.20.0",
-    "snakecase-keys": "^9.0.2"
+    "pg": "^8.23.1",
+    "uuid": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "drizzle-kit": "^0.31.10"
+    "@types/bun": "catalog:",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11"
   }
 }

@@ -7,13 +7,7 @@ import {
 } from "@midday/ui/tooltip";
 
 type InboxSource =
-  | "gmail"
-  | "outlook"
-  | "slack"
-  | "whatsapp"
-  | "telegram"
-  | "sendblue"
-  | null;
+  "gmail" | "outlook" | "slack" | "whatsapp" | "telegram" | "sendblue" | null;
 
 function getInboxSource(data: {
   inboxAccount?: { provider?: string } | null;

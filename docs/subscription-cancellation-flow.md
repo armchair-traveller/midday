@@ -66,6 +66,7 @@ Only records that cancellation has been scheduled. Sets `canceledAt` on the team
 ### `subscription.revoked`
 
 Handles the actual end of a subscription:
+
 - If `status === "past_due"`: keeps the plan active, marks `subscriptionStatus: "past_due"` (payment issue -- user keeps access while fixing payment method)
 - Otherwise: downgrades to `plan: "trial"`, clears `subscriptionStatus`, sets `canceledAt`
 
@@ -132,43 +133,43 @@ User's next page load:
 
 ### Scenario 1: Trial user cancels during 14-day trial
 
-| Step | DB State After | User Access |
-|------|---------------|-------------|
-| Signs up, starts trial | plan=starter, status=trialing, canceledAt=null | Full access |
-| Clicks cancel | plan=starter, status=trialing, canceledAt=now | Full access |
-| `subscription.canceled` fires | plan=starter, status=trialing, canceledAt=now | Full access |
-| During remaining trial days | (unchanged) | Full access |
-| Trial ends, `subscription.revoked` fires | plan=trial, status=null, canceledAt=now | UpgradeContent |
-| User re-subscribes (paid, no trial) | plan=starter/pro, status=active, canceledAt=null | Full access |
+| Step                                     | DB State After                                   | User Access    |
+| ---------------------------------------- | ------------------------------------------------ | -------------- |
+| Signs up, starts trial                   | plan=starter, status=trialing, canceledAt=null   | Full access    |
+| Clicks cancel                            | plan=starter, status=trialing, canceledAt=now    | Full access    |
+| `subscription.canceled` fires            | plan=starter, status=trialing, canceledAt=now    | Full access    |
+| During remaining trial days              | (unchanged)                                      | Full access    |
+| Trial ends, `subscription.revoked` fires | plan=trial, status=null, canceledAt=now          | UpgradeContent |
+| User re-subscribes (paid, no trial)      | plan=starter/pro, status=active, canceledAt=null | Full access    |
 
 ### Scenario 2: Paid (active) user cancels mid-billing-cycle
 
-| Step | DB State After | User Access |
-|------|---------------|-------------|
-| Active subscriber | plan=pro, status=active, canceledAt=null | Full access |
-| Clicks cancel | plan=pro, status=active, canceledAt=now | Full access |
-| `subscription.canceled` fires | plan=pro, status=active, canceledAt=now | Full access |
-| During remaining billing period | (unchanged) | Full access |
-| Billing period ends, `subscription.revoked` fires | plan=trial, status=null, canceledAt=now | UpgradeContent |
+| Step                                              | DB State After                           | User Access    |
+| ------------------------------------------------- | ---------------------------------------- | -------------- |
+| Active subscriber                                 | plan=pro, status=active, canceledAt=null | Full access    |
+| Clicks cancel                                     | plan=pro, status=active, canceledAt=now  | Full access    |
+| `subscription.canceled` fires                     | plan=pro, status=active, canceledAt=now  | Full access    |
+| During remaining billing period                   | (unchanged)                              | Full access    |
+| Billing period ends, `subscription.revoked` fires | plan=trial, status=null, canceledAt=now  | UpgradeContent |
 
 ### Scenario 3: Merchant/admin immediately revokes
 
-| Step | DB State After | User Access |
-|------|---------------|-------------|
-| Admin revokes from Polar dashboard | -- | -- |
-| `subscription.canceled` fires | canceledAt=now (plan/status unchanged) | Full access (briefly) |
-| `subscription.revoked` fires (simultaneously) | plan=trial, status=null, canceledAt=now | UpgradeContent |
+| Step                                          | DB State After                          | User Access           |
+| --------------------------------------------- | --------------------------------------- | --------------------- |
+| Admin revokes from Polar dashboard            | --                                      | --                    |
+| `subscription.canceled` fires                 | canceledAt=now (plan/status unchanged)  | Full access (briefly) |
+| `subscription.revoked` fires (simultaneously) | plan=trial, status=null, canceledAt=now | UpgradeContent        |
 
 Both events fire at once. The `revoked` handler performs the downgrade. Immediate loss of access as expected for forced revocation.
 
 ### Scenario 4: User cancels, then reactivates before period end
 
-| Step | DB State After | User Access |
-|------|---------------|-------------|
-| Clicks cancel | plan=starter, status=trialing, canceledAt=now | Full access |
-| `subscription.canceled` fires | plan=starter, status=trialing, canceledAt=now | Full access |
-| Clicks "Reactivate" (TRPC mutation) | plan=starter, status=trialing, canceledAt=null | Full access |
-| Polar: cancelAtPeriodEnd set back to false | -- | -- |
+| Step                                       | DB State After                                 | User Access |
+| ------------------------------------------ | ---------------------------------------------- | ----------- |
+| Clicks cancel                              | plan=starter, status=trialing, canceledAt=now  | Full access |
+| `subscription.canceled` fires              | plan=starter, status=trialing, canceledAt=now  | Full access |
+| Clicks "Reactivate" (TRPC mutation)        | plan=starter, status=trialing, canceledAt=null | Full access |
+| Polar: cancelAtPeriodEnd set back to false | --                                             | --          |
 
 Reactivation works because the Polar-side subscription is still active/trialing. The `reactivateSubscription` TRPC mutation finds the subscription with `cancelAtPeriodEnd: true` and `status: active/trialing`, sets `cancelAtPeriodEnd: false`, and clears `canceledAt` in the DB.
 
@@ -201,8 +202,9 @@ Checks `plan === "trial" || subscription_status === "trialing"`. During the rema
 ### Onboarding task -- trial expiring email (`packages/jobs/src/tasks/team/onboarding.ts`)
 
 The day-12 "trial ends tomorrow" email checks:
+
 ```typescript
-freshTeam?.subscription_status === "trialing" && !freshTeam.canceled_at
+freshTeam?.subscription_status === "trialing" && !freshTeam.canceled_at;
 ```
 
 A user who canceled during their trial has `subscription_status = "trialing"` but `canceled_at` IS set. So `!freshTeam.canceled_at` is false, and the email is correctly **not sent** -- they already know they're leaving, no need to warn about upcoming billing.
@@ -270,21 +272,21 @@ The TRPC `cancelSubscription` mutation calls the Polar API, then updates `cancel
 
 ## Files Involved
 
-| File | Role |
-|------|------|
-| `apps/api/src/rest/routers/webhooks/polar/index.ts` | Webhook handlers for all Polar subscription events |
-| `apps/api/src/trpc/routers/billing.ts` | TRPC mutations: createCheckout, cancelSubscription, reactivateSubscription, getActiveSubscription |
-| `apps/dashboard/src/app/[locale]/(app)/(sidebar)/layout.tsx` | Layout with onboarding redirect guard and TrialGuard wrapper |
-| `apps/dashboard/src/utils/trial.ts` | Trial expiry calculation and upgrade content decision |
-| `apps/dashboard/src/components/trial-guard.tsx` | Client component that shows UpgradeContent when trial is expired |
-| `apps/dashboard/src/components/upgrade-content.tsx` | "Continue with Midday" page with plan selection |
-| `apps/dashboard/src/components/cancellation-dialog.tsx` | Multi-step cancellation dialog with trial-specific copy |
-| `apps/dashboard/src/components/manage-subscription.tsx` | Subscription card with cancel/reactivate and status copy |
-| `apps/dashboard/src/components/plans.tsx` | Plan selection + Polar checkout (no requireTrial) |
-| `packages/db/src/queries/users.ts` | `getUserById` query returning team data including subscriptionStatus |
-| `packages/db/src/queries/teams.ts` | Team queries including `isTeamStillCanceled` |
-| `apps/api/src/utils/check-team-eligibility.ts` | Bank sync eligibility based on plan |
-| `packages/jobs/src/utils/check-team-plan.ts` | Email eligibility based on plan/status |
-| `packages/jobs/src/tasks/team/onboarding.ts` | Onboarding task with trial-expiring email guard |
-| `apps/worker/src/processors/teams/cancellation-emails.ts` | Immediate cancellation outreach email |
-| `apps/worker/src/processors/teams/cancellation-email-followup.ts` | 3-day follow-up email with reactivation check |
+| File                                                              | Role                                                                                              |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `apps/api/src/rest/routers/webhooks/polar/index.ts`               | Webhook handlers for all Polar subscription events                                                |
+| `apps/api/src/trpc/routers/billing.ts`                            | TRPC mutations: createCheckout, cancelSubscription, reactivateSubscription, getActiveSubscription |
+| `apps/dashboard/src/app/[locale]/(app)/(sidebar)/layout.tsx`      | Layout with onboarding redirect guard and TrialGuard wrapper                                      |
+| `apps/dashboard/src/utils/trial.ts`                               | Trial expiry calculation and upgrade content decision                                             |
+| `apps/dashboard/src/components/trial-guard.tsx`                   | Client component that shows UpgradeContent when trial is expired                                  |
+| `apps/dashboard/src/components/upgrade-content.tsx`               | "Continue with Midday" page with plan selection                                                   |
+| `apps/dashboard/src/components/cancellation-dialog.tsx`           | Multi-step cancellation dialog with trial-specific copy                                           |
+| `apps/dashboard/src/components/manage-subscription.tsx`           | Subscription card with cancel/reactivate and status copy                                          |
+| `apps/dashboard/src/components/plans.tsx`                         | Plan selection + Polar checkout (no requireTrial)                                                 |
+| `packages/db/src/queries/users.ts`                                | `getUserById` query returning team data including subscriptionStatus                              |
+| `packages/db/src/queries/teams.ts`                                | Team queries including `isTeamStillCanceled`                                                      |
+| `apps/api/src/utils/check-team-eligibility.ts`                    | Bank sync eligibility based on plan                                                               |
+| `packages/jobs/src/utils/check-team-plan.ts`                      | Email eligibility based on plan/status                                                            |
+| `packages/jobs/src/tasks/team/onboarding.ts`                      | Onboarding task with trial-expiring email guard                                                   |
+| `apps/worker/src/processors/teams/cancellation-emails.ts`         | Immediate cancellation outreach email                                                             |
+| `apps/worker/src/processors/teams/cancellation-email-followup.ts` | 3-day follow-up email with reactivation check                                                     |

@@ -3,13 +3,7 @@
  */
 
 type InboxStatus =
-  | "new"
-  | "archived"
-  | "deleted"
-  | "pending"
-  | "processing"
-  | "done"
-  | "other";
+  "new" | "archived" | "deleted" | "pending" | "processing" | "done" | "other";
 
 interface InboxResponse {
   id: string;

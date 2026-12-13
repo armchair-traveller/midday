@@ -130,7 +130,7 @@ function playNotificationSound() {
   try {
     if (isMuted || !hasUserInteracted || !notificationBuffer) return;
     const ctx = getOrCreateContext();
-    if (!ctx || ctx.state !== "running") return;
+    if (ctx?.state !== "running") return;
     const src = ctx.createBufferSource();
     src.buffer = notificationBuffer;
     src.connect(ctx.destination);
@@ -147,7 +147,7 @@ function createKeyboardAudio(): {
   try {
     if (isMuted || !hasUserInteracted || !keyboardBuffer) return null;
     const ctx = getOrCreateContext();
-    if (!ctx || ctx.state !== "running") return null;
+    if (ctx?.state !== "running") return null;
 
     const maxOffset = Math.max(0, keyboardBuffer.duration - 5);
     const offset = Math.random() * maxOffset;
@@ -221,9 +221,7 @@ type OgAttachment = {
 };
 
 type MessageAttachment =
-  | ReceiptAttachment
-  | MatchResultAttachment
-  | OgAttachment;
+  ReceiptAttachment | MatchResultAttachment | OgAttachment;
 
 type ChatMessage = {
   id: number;
@@ -242,10 +240,7 @@ type ScenarioStep = {
 };
 
 export type ChatDemoScenario =
-  | "reminder"
-  | "create-invoice"
-  | "receipt-match"
-  | "latest-transactions";
+  "reminder" | "create-invoice" | "receipt-match" | "latest-transactions";
 
 const SCENARIO_ORDER: ChatDemoScenario[] = [
   "reminder",

@@ -1,11 +1,7 @@
 import { cn } from "@midday/ui/cn";
 
 type OAuthApplicationStatus =
-  | "approved"
-  | "rejected"
-  | "pending"
-  | "draft"
-  | null;
+  "approved" | "rejected" | "pending" | "draft" | null;
 
 type Props = {
   status: OAuthApplicationStatus;

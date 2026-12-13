@@ -7,9 +7,12 @@
   "scripts": {
     "clean": "rm -rf .turbo node_modules",
     "lint": "biome check .",
-    "lint:fix": "biome format --write .",
+    "lint:fix": "biome check --write .",
     "test": "bun test --exit",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "date-fns": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

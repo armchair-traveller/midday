@@ -6,12 +6,12 @@ Personal Midday v1 is a lean, single-owner adaptation of `midday-ai/midday` buil
 
 The deployment runs on a **4-service footprint**:
 
-| Service | Role in Personal Midday v1 |
-| --- | --- |
-| **Vercel** | Hosts the Next.js 16 dashboard (`apps/dashboard`), mounts the Hono API (`@midday/api`) at `apps/dashboard/src/app/api/[[...route]]/route.ts` (`nodejs` runtime, `maxDuration = 60`), serves same-origin `/api` requests and in-process SSR tRPC (`apps/dashboard/src/trpc/server.tsx`), and triggers scheduled invoice sweeps via Vercel Cron (`apps/dashboard/vercel.json`). |
-| **Hosted Supabase** | Provides PostgreSQL (`pgvector` + `pg_trgm`), Supabase Auth (single-owner allowlisted login), and Supabase Storage (`vault` private bucket for invoices/documents and `avatars` public bucket for avatars/logos). |
-| **Resend** | Sends outbound transactional emails (invoices with optional PDF attachments, payment reminders, overdue alerts, and upcoming recurring notices) via a lazily initialized client in `@midday/notifications`. |
-| **BYOK LLMs (`@midday/ai`)** | Unified Vercel AI SDK v6 (`ai@6.0.141`) provider layer supporting Google Gemini (`@ai-sdk/google`) and OpenAI (`@ai-sdk/openai`), with graceful fallback when no API key is set. |
+| Service                      | Role in Personal Midday v1                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Vercel**                   | Hosts the Next.js 16 dashboard (`apps/dashboard`), mounts the Hono API (`@midday/api`) at `apps/dashboard/src/app/api/[[...route]]/route.ts` (`nodejs` runtime, `maxDuration = 60`), serves same-origin `/api` requests and in-process SSR tRPC (`apps/dashboard/src/trpc/server.tsx`), and triggers scheduled invoice sweeps via Vercel Cron (`apps/dashboard/vercel.json`). |
+| **Hosted Supabase**          | Provides PostgreSQL (`pgvector` + `pg_trgm`), Supabase Auth (single-owner allowlisted login), and Supabase Storage (`vault` private bucket for invoices/documents and `avatars` public bucket for avatars/logos).                                                                                                                                                             |
+| **Resend**                   | Sends outbound transactional emails (invoices with optional PDF attachments, payment reminders, overdue alerts, and upcoming recurring notices) via a lazily initialized client in `@midday/notifications`.                                                                                                                                                                   |
+| **BYOK LLMs (`@midday/ai`)** | Unified Vercel AI SDK v6 (`ai@6.0.141`) provider layer supporting Google Gemini (`@ai-sdk/google`) and OpenAI (`@ai-sdk/openai`), with graceful fallback when no API key is set.                                                                                                                                                                                              |
 
 ### What Was Kept vs. Stripped
 
@@ -26,23 +26,23 @@ Every variable below matches the actual runtime code and [`.env.example`](./.env
 
 ### 1. Required Core
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `NEXT_PUBLIC_URL` | Yes | Canonical public origin of your deployment (e.g. `https://finance.yourdomain.com`, or `http://localhost:3000` locally). Used for auth redirects, email links, and invoice QR/PDF URLs. Falls back to `VERCEL_PROJECT_PRODUCTION_URL`, then `VERCEL_URL`, then `http://localhost:3000`. |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Hosted Supabase project URL (`https://<project-ref>.supabase.co`). |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase anon / publishable key (browser-safe). |
-| `SUPABASE_SECRET_KEY` | Yes | Supabase service role / secret key (server-only; never expose to the browser). |
-| `DATABASE_URL` | Yes | Supabase **Transaction Pooler** connection string (port `6543`) used by serverless runtime queries. (`DATABASE_PRIMARY_URL` is also recognized if set.) |
-| `DATABASE_SESSION_POOLER` | Setup / Migrations | Supabase **Session Pooler** connection string (port `5432`) used by `drizzle-kit push`. |
+| Variable                               | Required           | Description                                                                                                                                                                                                                                                                            |
+| -------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_URL`                      | Yes                | Canonical public origin of your deployment (e.g. `https://finance.yourdomain.com`, or `http://localhost:3000` locally). Used for auth redirects, email links, and invoice QR/PDF URLs. Falls back to `VERCEL_PROJECT_PRODUCTION_URL`, then `VERCEL_URL`, then `http://localhost:3000`. |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Yes                | Hosted Supabase project URL (`https://<project-ref>.supabase.co`).                                                                                                                                                                                                                     |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes                | Supabase anon / publishable key (browser-safe).                                                                                                                                                                                                                                        |
+| `SUPABASE_SECRET_KEY`                  | Yes                | Supabase service role / secret key (server-only; never expose to the browser).                                                                                                                                                                                                         |
+| `DATABASE_URL`                         | Yes                | Supabase **Transaction Pooler** connection string (port `6543`) used by serverless runtime queries. (`DATABASE_PRIMARY_URL` is also recognized if set.)                                                                                                                                |
+| `DATABASE_SESSION_POOLER`              | Setup / Migrations | Supabase **Session Pooler** connection string (port `5432`) used by `drizzle-kit push`.                                                                                                                                                                                                |
 
 > **TLS & JWT notes:** Remote Postgres hosts default to TLS automatically; set `DATABASE_SSL=false` only when connecting to a non-TLS local database. Supabase JWT verification uses your project's JWKS endpoint by default—only set `SUPABASE_JWT_SECRET` if you need legacy HS256 JWT verification.
 
 ### 2. Single-Owner Auth (Fail-Closed)
 
-| Variable | Required | Description |
-| --- | --- | --- |
+| Variable               | Required                     | Description                                                                                                                       |
+| ---------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `ALLOWED_OWNER_EMAILS` | One of these two is required | Comma-separated allowlist of verified owner email addresses permitted to sign in and call authenticated endpoints. Checked first. |
-| `OWNER_EMAIL` | Fallback if above unset | Single-owner shorthand used when `ALLOWED_OWNER_EMAILS` is empty or unset. |
+| `OWNER_EMAIL`          | Fallback if above unset      | Single-owner shorthand used when `ALLOWED_OWNER_EMAILS` is empty or unset.                                                        |
 
 > **Fail-closed behavior:** If neither `ALLOWED_OWNER_EMAILS` nor `OWNER_EMAIL` is set, **all** authenticated dashboard pages, OTP requests, and API requests are rejected (checked against the verified top-level JWT `email` claim, never user-editable `user_metadata.email`). Public invoice share links (`/i/[token]`), client portals (`/p/[portalId]`), public invoice PDF downloads (`/api/files/download/invoice?token=...`), `/api/health`, and `CRON_SECRET`-authenticated `/api/cron/invoices` remain accessible.
 
@@ -56,51 +56,51 @@ openssl rand -hex 32
 
 Run the command once per secret below (each produces a 64-character / 32-byte hex string):
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `INVOICE_JWT_SECRET` | Yes | Signs and verifies public invoice tokens (`/i/[token]` and `/api/files/download/invoice?token=...`). Fails fast if missing or shorter than 16 characters. |
-| `FILE_KEY_SECRET` | Yes | Signs and verifies authenticated `vault` file proxy and download tokens. |
-| `MIDDAY_ENCRYPTION_KEY` | Yes | **Must be a 64-character hex string (32 bytes)** generated with `openssl rand -hex 32`. Used for AES-256-GCM encryption in `@midday/encryption`. |
+| Variable                | Required | Description                                                                                                                                               |
+| ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVOICE_JWT_SECRET`    | Yes      | Signs and verifies public invoice tokens (`/i/[token]` and `/api/files/download/invoice?token=...`). Fails fast if missing or shorter than 16 characters. |
+| `FILE_KEY_SECRET`       | Yes      | Signs and verifies authenticated `vault` file proxy and download tokens.                                                                                  |
+| `MIDDAY_ENCRYPTION_KEY` | Yes      | **Must be a 64-character hex string (32 bytes)** generated with `openssl rand -hex 32`. Used for AES-256-GCM encryption in `@midday/encryption`.          |
 
 ### 4. Invoicing & Resend
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `RESEND_API_KEY` | Required to send emails | Resend API key. Initialized lazily—the app boots without it, but sending invoices, reminders, or notification emails will fail clearly until set. |
-| `RESEND_FROM_EMAIL` | Required to send emails | Verified sender email on your Resend domain (e.g. `billing@yourdomain.com` or `Your Studio <billing@yourdomain.com>`). |
+| Variable            | Required                | Description                                                                                                                                       |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`    | Required to send emails | Resend API key. Initialized lazily—the app boots without it, but sending invoices, reminders, or notification emails will fail clearly until set. |
+| `RESEND_FROM_EMAIL` | Required to send emails | Verified sender email on your Resend domain (e.g. `billing@yourdomain.com` or `Your Studio <billing@yourdomain.com>`).                            |
 
 ### 5. Cron
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `CRON_SECRET` | Yes | Shared Bearer secret for `GET /api/cron/invoices` (generate with `openssl rand -hex 32`). Fail-closed: returns `500` if unset and `401` on missing/mismatched `Authorization: Bearer <CRON_SECRET>` using timing-safe comparison. Vercel automatically sends this header when `CRON_SECRET` is configured in Project Settings. |
-| `DISABLE_RECURRING_INVOICES` | Optional | Set to `"true"` to pause recurring invoice generation during cron sweeps. |
-| `DISABLE_UPCOMING_NOTIFICATIONS` | Optional | Set to `"true"` to suppress 24-hour upcoming recurring invoice alerts during cron sweeps. |
+| Variable                         | Required | Description                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CRON_SECRET`                    | Yes      | Shared Bearer secret for `GET /api/cron/invoices` (generate with `openssl rand -hex 32`). Fail-closed: returns `500` if unset and `401` on missing/mismatched `Authorization: Bearer <CRON_SECRET>` using timing-safe comparison. Vercel automatically sends this header when `CRON_SECRET` is configured in Project Settings. |
+| `DISABLE_RECURRING_INVOICES`     | Optional | Set to `"true"` to pause recurring invoice generation during cron sweeps.                                                                                                                                                                                                                                                      |
+| `DISABLE_UPCOMING_NOTIFICATIONS` | Optional | Set to `"true"` to suppress 24-hour upcoming recurring invoice alerts during cron sweeps.                                                                                                                                                                                                                                      |
 
 ### 6. Optional BYOK AI (`@midday/ai`)
 
 All AI features run through `packages/ai` on Vercel AI SDK v6. Set **either** a Google or OpenAI key (or neither):
 
-| Variable | Default / Auto-Detection | Description |
-| --- | --- | --- |
-| `AI_PROVIDER` | Auto-detected (`google` first, then `openai`) | Explicit provider override: `google` or `openai`. |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | — | Google Gemini API key (Google AI Studio). |
-| `OPENAI_API_KEY` | — | OpenAI API key. |
-| `AI_MODEL` | Google: `gemini-3-flash-preview` · OpenAI: `gpt-5.4-mini` | Primary chat / reasoning model override. |
-| `AI_FAST_MODEL` | Google: `gemini-3.1-flash-lite` · OpenAI: `gpt-5.4-mini` | Fast structured-output model (titles, filters, tax rates, CSV mapping). |
-| `AI_EMBEDDING_MODEL` | Google: `gemini-embedding-001` · OpenAI: `text-embedding-3-small` | Embedding model for categories, tags, and documents. |
-| `AI_EMBEDDING_DIMENSIONS` | `768` | Vector dimensionality; keep `768` to match `vector(768)` columns in `@midday/db`. |
+| Variable                       | Default / Auto-Detection                                          | Description                                                                       |
+| ------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `AI_PROVIDER`                  | Auto-detected (`google` first, then `openai`)                     | Explicit provider override: `google` or `openai`.                                 |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | —                                                                 | Google Gemini API key (Google AI Studio).                                         |
+| `OPENAI_API_KEY`               | —                                                                 | OpenAI API key.                                                                   |
+| `AI_MODEL`                     | Google: `gemini-3-flash-preview` · OpenAI: `gpt-5.4-mini`         | Primary chat / reasoning model override.                                          |
+| `AI_FAST_MODEL`                | Google: `gemini-3.1-flash-lite` · OpenAI: `gpt-5.4-mini`          | Fast structured-output model (titles, filters, tax rates, CSV mapping).           |
+| `AI_EMBEDDING_MODEL`           | Google: `gemini-embedding-001` · OpenAI: `text-embedding-3-small` | Embedding model for categories, tags, and documents.                              |
+| `AI_EMBEDDING_DIMENSIONS`      | `768`                                                             | Vector dimensionality; keep `768` to match `vector(768)` columns in `@midday/db`. |
 
 > **Graceful no-key behavior:** No AI key is required to boot or operate Personal Midday. Without a key, `GET /api/health` returns `200` with `ai: { configured: false, provider: null }`, `POST /api/chat` returns `503` (`AI_NOT_CONFIGURED`) with a friendly inline notice in the UI, smart search falls back to Postgres full-text search, category/document embeddings safely skip vector writes without blocking saves, and tax-rate lookup returns `{ taxRate: null, disabled: true }`.
 
 ### 7. Optional Integrations & Hardening
 
-| Variable | Description |
-| --- | --- |
-| `ALLOWED_API_ORIGINS` | Comma-separated CORS allowlist for external REST API callers. Leave unset for same-origin-only access (CORS is fail-closed and never uses `*`). |
-| `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_CONNECT_CLIENT_ID`, `STRIPE_CONNECT_WEBHOOK_SECRET` | Optional Stripe Connect settings if you want clients to pay public invoices by card. Lazily initialized—leave unset if unused. |
-| `NEXT_PUBLIC_GOOGLE_API_KEY` | Optional Google Maps Places API key for customer address autocomplete. |
-| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | Optional persistent Next.js Server Actions encryption key (`openssl rand -hex 32`). |
+| Variable                                                                                                               | Description                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ALLOWED_API_ORIGINS`                                                                                                  | Comma-separated CORS allowlist for external REST API callers. Leave unset for same-origin-only access (CORS is fail-closed and never uses `*`). |
+| `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_CONNECT_CLIENT_ID`, `STRIPE_CONNECT_WEBHOOK_SECRET` | Optional Stripe Connect settings if you want clients to pay public invoices by card. Lazily initialized—leave unset if unused.                  |
+| `NEXT_PUBLIC_GOOGLE_API_KEY`                                                                                           | Optional Google Maps Places API key for customer address autocomplete.                                                                          |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`                                                                                   | Optional persistent Next.js Server Actions encryption key (`openssl rand -hex 32`).                                                             |
 
 ---
 
@@ -123,13 +123,14 @@ DATABASE_SESSION_POOLER="postgresql://postgres.<project-ref>:<password>@aws-0-<r
   bun run --filter @midday/db db:push
 ```
 
-*(Use the **Transaction Pooler** URI on port `6543` for `DATABASE_URL` in your app runtime / Vercel env vars.)*
+_(Use the **Transaction Pooler** URI on port `6543` for `DATABASE_URL` in your app runtime / Vercel env vars.)_
 
 ### Step 3: Run Post-Push Bootstrap SQL
 
 Open the Supabase **SQL Editor**, paste the contents of [`packages/db/supabase/02-post-push.sql`](./packages/db/supabase/02-post-push.sql), and execute it.
 
 This idempotently:
+
 - Replaces the RLS stub with the real `private.get_teams_for_authenticated_user()` function backed by `public.users_on_team`.
 - Creates `public.handle_new_user()` and the `on_auth_user_created` trigger on `auth.users` to provision `public.users`.
 - Creates the `public.get_team_bank_accounts_balances` and `public.get_bank_account_currencies` RPCs.
@@ -143,7 +144,7 @@ This idempotently:
 2. Lock down signups to your owner account:
    - Either create your owner user manually under **Authentication -> Users** with the exact email configured in `OWNER_EMAIL` / `ALLOWED_OWNER_EMAILS` and turn **off** **Allow new users to sign up** in **Authentication -> Sign In / Providers**,
    - Or keep Email OTP / your chosen OAuth provider (Google, GitHub, Apple, or Microsoft) enabled while relying on Personal Midday's fail-closed `ALLOWED_OWNER_EMAILS` / `OWNER_EMAIL` check, and disable public signups once your owner user has signed in for the first time.
-   - *(On allowlisted sign-in, `/api/auth/callback` and OTP verification also idempotently upsert `public.users`.)*
+   - _(On allowlisted sign-in, `/api/auth/callback` and OTP verification also idempotently upsert `public.users`.)_
 
 ---
 
@@ -193,6 +194,7 @@ curl -s https://your-domain.com/api/health
 ```
 
 Vercel invokes `GET /api/cron/invoices` with `Authorization: Bearer ${CRON_SECRET}`. Each run executes four idempotent sweeps:
+
 1. **Scheduled invoices:** claims due one-time invoices (`status = 'scheduled' AND scheduled_at <= NOW()`), generates PDFs, and sends them.
 2. **Recurring series:** generates due recurring invoices transactionally with duplicate-prevention checks.
 3. **Upcoming alerts:** sends 24-hour advance notifications for upcoming recurring invoices.

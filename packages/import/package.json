@@ -12,8 +12,9 @@
   },
   "dependencies": {
     "change-case": "catalog:",
-    "chrono-node": "^2.9.0",
-    "date-fns": "catalog:"
+    "chrono-node": "^2.10.3",
+    "date-fns": "catalog:",
+    "zod": "catalog:"
   },
   "exports": {
     ".": "./src/index.ts",

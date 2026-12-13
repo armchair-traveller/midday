@@ -4,12 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTRPC } from "@/trpc/client";
 
 export type InlineJobStatus =
-  | "completed"
-  | "failed"
-  | "active"
-  | "waiting"
-  | "delayed"
-  | "unknown";
+  "completed" | "failed" | "active" | "waiting" | "delayed" | "unknown";
 
 type JobStatusPayload = {
   status?: string;

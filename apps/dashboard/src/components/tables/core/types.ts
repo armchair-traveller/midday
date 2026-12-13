@@ -6,13 +6,7 @@ import type { TableId } from "@/utils/table-settings";
  * Skeleton types for rendering loading states
  */
 export type SkeletonType =
-  | "checkbox"
-  | "text"
-  | "avatar-text"
-  | "icon-text"
-  | "badge"
-  | "tags"
-  | "icon";
+  "checkbox" | "text" | "avatar-text" | "icon-text" | "badge" | "tags" | "icon";
 
 /**
  * Scroll state for horizontal table scrolling

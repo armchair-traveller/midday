@@ -37,7 +37,6 @@ bun run dev
 ## Documentation
 
 - **[DEPLOYMENT.md](./DEPLOYMENT.md)** — Full architecture overview, environment variables reference, Hosted Supabase setup, Resend setup, Vercel deployment, Cron configuration, and local development commands.
-- **[SPEC.md](./SPEC.md)** — Personal Midday v1 architectural direction, scope decisions, and security guardrails.
 
 ## License
 

@@ -56,6 +56,7 @@ sequenceDiagram
 ## Provider-Specific Flow Variations
 
 ### GoCardless / EnableBanking (EU/UK)
+
 ```
 User clicks Reconnect
     → Opens provider's auth page in new window
@@ -67,6 +68,7 @@ User clicks Reconnect
 ```
 
 ### Teller (US)
+
 ```
 User clicks Reconnect
     → Opens Teller Connect modal
@@ -77,6 +79,7 @@ User clicks Reconnect
 ```
 
 ### Plaid (US)
+
 ```
 User clicks Reconnect  
     → Opens Plaid Link in "update mode"
@@ -145,43 +148,46 @@ All providers use a shared `matchAndUpdateAccountIds()` function that safely mat
 
 ### Account Identification Fields
 
-| Field | Description | Providers |
-|-------|-------------|-----------|
-| `account_reference` | Stable identifier for matching | All |
-| `iban` | International Bank Account Number (encrypted) | GoCardless, EnableBanking |
-| `bic` | Bank Identifier Code (SWIFT) | GoCardless, EnableBanking |
-| `subtype` | Granular account type | Teller, Plaid, EnableBanking |
+| Field               | Description                                   | Providers                    |
+| ------------------- | --------------------------------------------- | ---------------------------- |
+| `account_reference` | Stable identifier for matching                | All                          |
+| `iban`              | International Bank Account Number (encrypted) | GoCardless, EnableBanking    |
+| `bic`               | Bank Identifier Code (SWIFT)                  | GoCardless, EnableBanking    |
+| `subtype`           | Granular account type                         | Teller, Plaid, EnableBanking |
 
 ### US Bank Details (Teller, Plaid)
 
-| Field | Description | Notes |
-|-------|-------------|-------|
-| `routing_number` | ACH routing number | Public info |
-| `wire_routing_number` | Wire routing number | May differ from ACH |
-| `account_number` | Full account number (encrypted) | Sensitive |
-| `sort_code` | UK BACS sort code | UK accounts via Teller |
+| Field                 | Description                     | Notes                  |
+| --------------------- | ------------------------------- | ---------------------- |
+| `routing_number`      | ACH routing number              | Public info            |
+| `wire_routing_number` | Wire routing number             | May differ from ACH    |
+| `account_number`      | Full account number (encrypted) | Sensitive              |
+| `sort_code`           | UK BACS sort code               | UK accounts via Teller |
 
 ### Balance Fields
 
-| Field | Description | Providers | Sync Frequency |
-|-------|-------------|-----------|----------------|
-| `balance` | Current/ledger balance (depository) or amount owed (credit) | All | Every sync |
-| `available_balance` | Spendable funds (depository) or available credit (cards) | All | Every sync |
-| `credit_limit` | Maximum credit line (cards only) | Plaid only* | Every sync |
+| Field               | Description                                                 | Providers   | Sync Frequency |
+| ------------------- | ----------------------------------------------------------- | ----------- | -------------- |
+| `balance`           | Current/ledger balance (depository) or amount owed (credit) | All         | Every sync     |
+| `available_balance` | Spendable funds (depository) or available credit (cards)    | All         | Every sync     |
+| `credit_limit`      | Maximum credit line (cards only)                            | Plaid only* | Every sync     |
 
 *EnableBanking does NOT officially support `credit_limit` - our code handles it if returned but it's not guaranteed
 
 **Balance vs Available Balance:**
+
 - **Depository accounts**: `balance` is ledger balance, `available_balance` is spendable (minus holds/pending)
 - **Credit accounts**: `balance` is amount owed, `available_balance` is remaining credit
 
 ### Encryption
 
 Sensitive fields are encrypted at rest using `@midday/encryption`:
+
 - `iban` - Encrypted
 - `account_number` - Encrypted
 
 Non-sensitive fields stored in plain text:
+
 - `routing_number`, `wire_routing_number`, `bic`, `sort_code`
 
 To retrieve decrypted values, use the `bankAccounts.getDetails` tRPC procedure.
@@ -197,6 +203,7 @@ To retrieve decrypted values, use the `bankAccounts.getDetails` tRPC procedure.
 ### Regular Balance Sync (`syncAccount`)
 
 The `syncAccount` job runs periodically and updates:
+
 - `balance` - Primary balance from `/accounts/balance` endpoint
 - `available_balance` - From same endpoint (added to response)
 - `credit_limit` - From same endpoint (added to response)
@@ -204,6 +211,7 @@ The `syncAccount` job runs periodically and updates:
 ### Static Field Backfill (`backfillAccountStaticFields`)
 
 For existing accounts that were created before these fields existed, the sync job includes a temporary backfill that populates:
+
 - `iban`, `subtype`, `bic` (EU/UK accounts)
 - `routing_number`, `wire_routing_number`, `account_number`, `sort_code` (US/UK accounts)
 
@@ -214,6 +222,7 @@ This backfill only runs for accounts missing ALL static fields and can be remove
 ### "No matching DB account found" Warning
 
 This means an API account couldn't be matched to any database account. Possible causes:
+
 1. User added a new account at the bank
 2. Account was deleted from the database
 3. `account_reference` changed (shouldn't happen)
@@ -226,16 +235,16 @@ This means an API account couldn't be matched to any database account. Possible 
 
 ## Key Files
 
-| File | Purpose |
-|------|---------|
-| `apps/dashboard/src/hooks/use-reconnect.ts` | Hook encapsulating all reconnect/sync logic |
-| `apps/dashboard/src/components/bank-connections.tsx` | Frontend component using useReconnect hook |
-| `apps/dashboard/src/components/reconnect-provider.tsx` | Provider-specific reconnect UI (Teller Connect, Plaid Link, etc.) |
-| `apps/dashboard/src/app/api/enablebanking/session/route.ts` | EnableBanking OAuth callback - updates DB, redirects to frontend |
-| `apps/dashboard/src/app/api/gocardless/reconnect/route.ts` | GoCardless OAuth callback - updates DB, redirects to frontend |
-| `apps/dashboard/src/actions/transactions/reconnect-connection-action.ts` | Server action that triggers the reconnect job |
-| `packages/jobs/src/tasks/reconnect/connection.ts` | Main reconnect job - fetches accounts, matches, updates IDs |
-| `packages/jobs/src/utils/account-matching.ts` | Shared `matchAndUpdateAccountIds()` function |
+| File                                                                     | Purpose                                                           |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `apps/dashboard/src/hooks/use-reconnect.ts`                              | Hook encapsulating all reconnect/sync logic                       |
+| `apps/dashboard/src/components/bank-connections.tsx`                     | Frontend component using useReconnect hook                        |
+| `apps/dashboard/src/components/reconnect-provider.tsx`                   | Provider-specific reconnect UI (Teller Connect, Plaid Link, etc.) |
+| `apps/dashboard/src/app/api/enablebanking/session/route.ts`              | EnableBanking OAuth callback - updates DB, redirects to frontend  |
+| `apps/dashboard/src/app/api/gocardless/reconnect/route.ts`               | GoCardless OAuth callback - updates DB, redirects to frontend     |
+| `apps/dashboard/src/actions/transactions/reconnect-connection-action.ts` | Server action that triggers the reconnect job                     |
+| `packages/jobs/src/tasks/reconnect/connection.ts`                        | Main reconnect job - fetches accounts, matches, updates IDs       |
+| `packages/jobs/src/utils/account-matching.ts`                            | Shared `matchAndUpdateAccountIds()` function                      |
 
 ## useReconnect Hook
 
@@ -303,7 +312,7 @@ onComplete: (type: OnCompleteType) => void;
 // In BankConnection
 const handleComplete = (type: "reconnect" | "sync") => {
   if (type === "reconnect") {
-    triggerReconnect();  // Account IDs may have changed
+    triggerReconnect(); // Account IDs may have changed
   } else {
     triggerManualSync(); // Account IDs preserved (Plaid)
   }
@@ -316,6 +325,7 @@ const handleComplete = (type: "reconnect" | "sync") => {
 ## Important Implementation Notes
 
 ### Single Job Trigger
+
 The reconnect job should only be triggered **once** per reconnect flow. The `useReconnect` hook handles this:
 
 ```typescript
@@ -334,6 +344,7 @@ useEffect(() => {
 ```
 
 API routes (EnableBanking, GoCardless) do **not** trigger the job - they only update the database and redirect. This ensures:
+
 1. No duplicate job triggers (race conditions)
 2. Frontend can track job progress via `runId`/`accessToken`
 3. UI shows proper sync status feedback

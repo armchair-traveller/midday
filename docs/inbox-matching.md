@@ -116,8 +116,8 @@ This avoids one global threshold for all teams and improves precision/recall bal
 
 Auto-match is conservative and requires both:
 
-1) Confidence above calibrated auto threshold  
-2) Pattern safety gate from historical pair behavior (not just one-off confidence)
+1. Confidence above calibrated auto threshold
+2. Pattern safety gate from historical pair behavior (not just one-off confidence)
 
 Pattern gate expectations include repeated confirmations and high historical reliability, with low negative evidence.
 

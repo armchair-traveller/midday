@@ -131,7 +131,13 @@ describe("EmailService", () => {
     expect(batchSend).toHaveBeenCalledTimes(1);
     expect(singleSend).toHaveBeenCalledTimes(0);
 
-    const sentPayload = (batchSend.mock.calls[0]?.[0] as any[])[0];
+    const firstBatch = batchSend.mock.calls[0]?.[0] as
+      | Array<{ from: string; to: string[]; subject: string; html: string }>
+      | undefined;
+    const sentPayload = firstBatch?.[0];
+    if (!sentPayload) {
+      throw new Error("Expected batch.send to receive an email payload");
+    }
     expect(sentPayload.from).toBe("invoices@solostudio.com");
     expect(sentPayload.to).toEqual(["customer@example.com"]);
     expect(sentPayload.subject).toBe("Invoice INV-001");

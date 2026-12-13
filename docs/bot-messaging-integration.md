@@ -81,24 +81,24 @@ graph TB
 
 ### `packages/bot/` — Shared bot logic
 
-| File | Purpose |
-|------|---------|
-| `src/instance.ts` | Creates the `Chat` singleton with WhatsApp, Telegram, and Slack adapters, backed by Redis state. Debounce concurrency at 1500 ms. |
-| `src/platform-rules.ts` | Exports `BotPlatform` type and `getPlatformInstructions()` which appends platform-specific formatting hints to the system prompt. |
-| `src/activity-notifications.ts` | Notification orchestration: batching, flushing, and delivery across all platforms. Contains the `sendToProviders` entry point. |
-| `src/whatsapp-notifications.ts` | WhatsApp Cloud API v21.0 calls: text messages, interactive buttons (match confirm/decline), and Meta Message Templates. |
-| `src/telegram-notifications.ts` | Telegram Bot API calls for sending text notifications. |
-| `src/inbox-upload.ts` | Processes file attachments: uploads to Supabase Vault, creates inbox entries, triggers document extraction and matching jobs. |
-| `src/index.ts` | Barrel re-export of all modules. |
+| File                            | Purpose                                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `src/instance.ts`               | Creates the `Chat` singleton with WhatsApp, Telegram, and Slack adapters, backed by Redis state. Debounce concurrency at 1500 ms. |
+| `src/platform-rules.ts`         | Exports `BotPlatform` type and `getPlatformInstructions()` which appends platform-specific formatting hints to the system prompt. |
+| `src/activity-notifications.ts` | Notification orchestration: batching, flushing, and delivery across all platforms. Contains the `sendToProviders` entry point.    |
+| `src/whatsapp-notifications.ts` | WhatsApp Cloud API v21.0 calls: text messages, interactive buttons (match confirm/decline), and Meta Message Templates.           |
+| `src/telegram-notifications.ts` | Telegram Bot API calls for sending text notifications.                                                                            |
+| `src/inbox-upload.ts`           | Processes file attachments: uploads to Supabase Vault, creates inbox entries, triggers document extraction and matching jobs.     |
+| `src/index.ts`                  | Barrel re-export of all modules.                                                                                                  |
 
 ### `apps/api/src/bot/` — API-side runtime
 
-| File | Purpose |
-|------|---------|
-| `runtime.ts` | `registerMiddayBotRuntime()` — wires chat events to message handlers. Resolves conversations, hydrates identities, streams the AI assistant, handles attachments. |
-| `conversation-identity.ts` | Types and helpers for resolving a connected conversation's identity and extracting notification context from metadata. |
-| `linking.ts` | `extractConnectionToken()` — parses `mb_*` link codes from Telegram `/start` payloads, WhatsApp/Slack connection messages. |
-| `thread-state.ts` | Redis-backed `BotThreadState` and `canReuseCachedThreadState()` to avoid re-resolving identity on every message from the same user. |
+| File                       | Purpose                                                                                                                                                           |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime.ts`               | `registerMiddayBotRuntime()` — wires chat events to message handlers. Resolves conversations, hydrates identities, streams the AI assistant, handles attachments. |
+| `conversation-identity.ts` | Types and helpers for resolving a connected conversation's identity and extracting notification context from metadata.                                            |
+| `linking.ts`               | `extractConnectionToken()` — parses `mb_*` link codes from Telegram `/start` payloads, WhatsApp/Slack connection messages.                                        |
+| `thread-state.ts`          | Redis-backed `BotThreadState` and `canReuseCachedThreadState()` to avoid re-resolving identity on every message from the same user.                               |
 
 ---
 
@@ -108,16 +108,16 @@ graph TB
 
 Links an external messaging account to a Midday user and team.
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | uuid | Primary key |
-| `provider` | `platform_provider` enum | `slack`, `telegram`, or `whatsapp` |
-| `team_id` | uuid FK → teams | The Midday team |
-| `user_id` | uuid FK → users | The Midday user |
-| `external_user_id` | text | Platform-specific user ID (phone number, Telegram user ID, Slack user ID) |
-| `external_team_id` | text | Platform-specific workspace ID (Slack team ID; empty string for Telegram/WhatsApp) |
-| `external_channel_id` | text | Outbound channel (e.g. Telegram chat ID for sending notifications) |
-| `metadata` | jsonb | Mutable metadata: `lastSeenAt`, `lastNotificationContext`, `lastNotificationSentAt`, `displayName` |
+| Column                | Type                     | Description                                                                                        |
+| --------------------- | ------------------------ | -------------------------------------------------------------------------------------------------- |
+| `id`                  | uuid                     | Primary key                                                                                        |
+| `provider`            | `platform_provider` enum | `slack`, `telegram`, or `whatsapp`                                                                 |
+| `team_id`             | uuid FK → teams          | The Midday team                                                                                    |
+| `user_id`             | uuid FK → users          | The Midday user                                                                                    |
+| `external_user_id`    | text                     | Platform-specific user ID (phone number, Telegram user ID, Slack user ID)                          |
+| `external_team_id`    | text                     | Platform-specific workspace ID (Slack team ID; empty string for Telegram/WhatsApp)                 |
+| `external_channel_id` | text                     | Outbound channel (e.g. Telegram chat ID for sending notifications)                                 |
+| `metadata`            | jsonb                    | Mutable metadata: `lastSeenAt`, `lastNotificationContext`, `lastNotificationSentAt`, `displayName` |
 
 **Unique constraint:** `(provider, external_team_id, external_user_id)` — one identity per external account.
 
@@ -125,33 +125,33 @@ Links an external messaging account to a Midday user and team.
 
 Short-lived, one-time codes for securely connecting a messaging account to a Midday user.
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | uuid | Primary key |
-| `code` | text | `mb_` + nanoid(18), unique |
-| `provider` | `platform_provider` enum | Which platform this token is for |
-| `team_id` | uuid FK → teams | The team being linked |
-| `user_id` | uuid FK → users | The user being linked |
-| `expires_at` | timestamptz | Default 24h from creation |
-| `used_at` | timestamptz | Set when consumed; null until used |
+| Column       | Type                     | Description                        |
+| ------------ | ------------------------ | ---------------------------------- |
+| `id`         | uuid                     | Primary key                        |
+| `code`       | text                     | `mb_` + nanoid(18), unique         |
+| `provider`   | `platform_provider` enum | Which platform this token is for   |
+| `team_id`    | uuid FK → teams          | The team being linked              |
+| `user_id`    | uuid FK → users          | The user being linked              |
+| `expires_at` | timestamptz              | Default 24h from creation          |
+| `used_at`    | timestamptz              | Set when consumed; null until used |
 
 ### `provider_notification_batches`
 
 Coalesces multiple events of the same type into a single notification per identity.
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | uuid | Primary key |
-| `batch_key` | text | `{identity_id}:{event_family}`, unique |
-| `platform_identity_id` | uuid FK → platform_identities | Recipient |
-| `team_id` | uuid FK → teams | |
-| `user_id` | uuid FK → users | |
-| `provider` | `platform_provider` enum | |
-| `event_family` | text | `transaction`, `invoice_paid`, `invoice_overdue`, `recurring_invoice_upcoming` |
-| `payload` | jsonb | `{ entries: [...] }` — events accumulated during the batch window |
-| `notification_context` | jsonb | Context metadata attached when sent |
-| `window_ends_at` | timestamptz | When the batch should be flushed |
-| `sent_at` | timestamptz | Set when delivered; null while pending |
+| Column                 | Type                          | Description                                                                    |
+| ---------------------- | ----------------------------- | ------------------------------------------------------------------------------ |
+| `id`                   | uuid                          | Primary key                                                                    |
+| `batch_key`            | text                          | `{identity_id}:{event_family}`, unique                                         |
+| `platform_identity_id` | uuid FK → platform_identities | Recipient                                                                      |
+| `team_id`              | uuid FK → teams               |                                                                                |
+| `user_id`              | uuid FK → users               |                                                                                |
+| `provider`             | `platform_provider` enum      |                                                                                |
+| `event_family`         | text                          | `transaction`, `invoice_paid`, `invoice_overdue`, `recurring_invoice_upcoming` |
+| `payload`              | jsonb                         | `{ entries: [...] }` — events accumulated during the batch window              |
+| `notification_context` | jsonb                         | Context metadata attached when sent                                            |
+| `window_ends_at`       | timestamptz                   | When the batch should be flushed                                               |
+| `sent_at`              | timestamptz                   | Set when delivered; null while pending                                         |
 
 ### Row-Level Security
 
@@ -291,11 +291,11 @@ graph TD
 
 #### Batch Windows
 
-| Event Type | Window |
-|------------|--------|
-| `transaction` | 10 minutes |
-| `invoice_paid` | 10 minutes |
-| `invoice_overdue` | 30 minutes |
+| Event Type                   | Window     |
+| ---------------------------- | ---------- |
+| `transaction`                | 10 minutes |
+| `invoice_paid`               | 10 minutes |
+| `invoice_overdue`            | 30 minutes |
 | `recurring_invoice_upcoming` | 60 minutes |
 
 Events of the same type for the same identity are merged into a single batch (`payload.entries[]`). When the window expires, the worker flushes the batch, builds a human-readable summary, and delivers it.
@@ -310,12 +310,12 @@ Before sending, the system checks:
 
 #### Platform Delivery
 
-| Platform | Batched notifications | Match notifications |
-|----------|----------------------|---------------------|
-| **Slack** | DM via `conversations.open` + `chat.postMessage` | Thread reply in source channel with Block Kit |
-| **Telegram** | Text message to `external_channel_id` | Text message to source chat |
-| **WhatsApp (in-session)** | Free-form text message | Interactive buttons (confirm/decline) |
-| **WhatsApp (out-of-session)** | Meta Message Template | Meta Message Template |
+| Platform                      | Batched notifications                            | Match notifications                           |
+| ----------------------------- | ------------------------------------------------ | --------------------------------------------- |
+| **Slack**                     | DM via `conversations.open` + `chat.postMessage` | Thread reply in source channel with Block Kit |
+| **Telegram**                  | Text message to `external_channel_id`            | Text message to source chat                   |
+| **WhatsApp (in-session)**     | Free-form text message                           | Interactive buttons (confirm/decline)         |
+| **WhatsApp (out-of-session)** | Meta Message Template                            | Meta Message Template                         |
 
 ### 4. WhatsApp 24-Hour Session Window
 
@@ -334,13 +334,13 @@ flowchart TD
 
 `lastSeenAt` is updated on every incoming message from a WhatsApp user. Templates are pre-approved in Meta Business Manager and mapped via `WHATSAPP_TEMPLATE_NAMES`:
 
-| Internal Event | Template Name |
-|---------------|---------------|
-| `transaction` | `midday_new_transactions` |
-| `invoice_paid` | `midday_invoice_paid` |
-| `invoice_overdue` | `midday_invoice_overdue` |
+| Internal Event               | Template Name               |
+| ---------------------------- | --------------------------- |
+| `transaction`                | `midday_new_transactions`   |
+| `invoice_paid`               | `midday_invoice_paid`       |
+| `invoice_overdue`            | `midday_invoice_overdue`    |
 | `recurring_invoice_upcoming` | `midday_recurring_upcoming` |
-| `match` | `midday_receipt_matched` |
+| `match`                      | `midday_receipt_matched`    |
 
 Templates are always sent with `language.code = "en"`.
 
@@ -427,14 +427,14 @@ Connected bot users operate with `apis.all` scope, granting full Midday assistan
 
 ## Webhook Endpoints
 
-| Method | Path | Platform | Purpose |
-|--------|------|----------|---------|
-| POST | `/webhook/telegram` | Telegram | Bot API webhook updates |
-| GET | `/webhook/whatsapp` | WhatsApp | Meta webhook verification (subscribe) |
-| POST | `/webhook/whatsapp` | WhatsApp | Meta webhook events |
-| POST | `/apps/slack/webhook` | Slack | Slack Events API |
-| GET | `/apps/slack/oauth-callback` | Slack | OAuth code exchange |
-| GET | `/apps/slack/install-url` | Slack | Generate OAuth install URL |
+| Method | Path                         | Platform | Purpose                               |
+| ------ | ---------------------------- | -------- | ------------------------------------- |
+| POST   | `/webhook/telegram`          | Telegram | Bot API webhook updates               |
+| GET    | `/webhook/whatsapp`          | WhatsApp | Meta webhook verification (subscribe) |
+| POST   | `/webhook/whatsapp`          | WhatsApp | Meta webhook events                   |
+| POST   | `/apps/slack/webhook`        | Slack    | Slack Events API                      |
+| GET    | `/apps/slack/oauth-callback` | Slack    | OAuth code exchange                   |
+| GET    | `/apps/slack/install-url`    | Slack    | Generate OAuth install URL            |
 
 ---
 
@@ -442,31 +442,31 @@ Connected bot users operate with `apis.all` scope, granting full Midday assistan
 
 ### API (`apps/api`)
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `SLACK_CLIENT_ID` | Yes | Slack app client ID |
-| `SLACK_CLIENT_SECRET` | Yes | Slack app client secret |
-| `SLACK_OAUTH_REDIRECT_URL` | Yes | OAuth callback URL |
-| `SLACK_STATE_SECRET` | Yes | State parameter signing secret |
-| `SLACK_SIGNING_SECRET` | Yes | Webhook signature verification |
-| `SLACK_ENCRYPTION_KEY` | Recommended | Encrypt stored Slack installations |
-| `TELEGRAM_BOT_TOKEN` | Yes | BotFather token |
-| `TELEGRAM_WEBHOOK_SECRET_TOKEN` | Yes | Webhook verification secret |
-| `TELEGRAM_BOT_USERNAME` | Yes | Bot username (without @) |
-| `TELEGRAM_API_BASE_URL` | No | Custom Telegram API gateway |
-| `WHATSAPP_PHONE_NUMBER_ID` | Yes | Meta phone number ID |
-| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Yes | Meta Business Account ID |
-| `WHATSAPP_ACCESS_TOKEN` | Yes | Meta permanent access token |
-| `WHATSAPP_VERIFY_TOKEN` | Yes | Webhook verification token |
-| `WHATSAPP_APP_SECRET` | Yes | Webhook signature verification |
-| `REDIS_URL` | Yes | Redis for chat thread state |
+| Variable                        | Required    | Description                        |
+| ------------------------------- | ----------- | ---------------------------------- |
+| `SLACK_CLIENT_ID`               | Yes         | Slack app client ID                |
+| `SLACK_CLIENT_SECRET`           | Yes         | Slack app client secret            |
+| `SLACK_OAUTH_REDIRECT_URL`      | Yes         | OAuth callback URL                 |
+| `SLACK_STATE_SECRET`            | Yes         | State parameter signing secret     |
+| `SLACK_SIGNING_SECRET`          | Yes         | Webhook signature verification     |
+| `SLACK_ENCRYPTION_KEY`          | Recommended | Encrypt stored Slack installations |
+| `TELEGRAM_BOT_TOKEN`            | Yes         | BotFather token                    |
+| `TELEGRAM_WEBHOOK_SECRET_TOKEN` | Yes         | Webhook verification secret        |
+| `TELEGRAM_BOT_USERNAME`         | Yes         | Bot username (without @)           |
+| `TELEGRAM_API_BASE_URL`         | No          | Custom Telegram API gateway        |
+| `WHATSAPP_PHONE_NUMBER_ID`      | Yes         | Meta phone number ID               |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID`  | Yes         | Meta Business Account ID           |
+| `WHATSAPP_ACCESS_TOKEN`         | Yes         | Meta permanent access token        |
+| `WHATSAPP_VERIFY_TOKEN`         | Yes         | Webhook verification token         |
+| `WHATSAPP_APP_SECRET`           | Yes         | Webhook signature verification     |
+| `REDIS_URL`                     | Yes         | Redis for chat thread state        |
 
 ### Dashboard (`apps/dashboard`)
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Yes | Used in deep links (`t.me/{bot}?start=...`) |
-| `NEXT_PUBLIC_WHATSAPP_NUMBER` | Yes | Used in deep links (`wa.me/{number}?text=...`) |
+| Variable                            | Required | Description                                    |
+| ----------------------------------- | -------- | ---------------------------------------------- |
+| `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Yes      | Used in deep links (`t.me/{bot}?start=...`)    |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER`       | Yes      | Used in deep links (`wa.me/{number}?text=...`) |
 
 ---
 
@@ -474,14 +474,14 @@ Connected bot users operate with `apis.all` scope, granting full Midday assistan
 
 Tests live alongside the code they verify:
 
-| Test File | Covers |
-|-----------|--------|
-| `apps/api/src/__tests__/routers/bot-runtime.test.ts` | Link-code consumption for all three platforms, verifying assistant is not called during linking |
-| `apps/api/src/__tests__/routers/bot-linking.test.ts` | `extractConnectionToken` for Telegram `/start`, WhatsApp, and Slack message formats |
-| `apps/api/src/__tests__/routers/bot-conversation-identity.test.ts` | Identity hydration, notification context extraction, mismatch rejection |
-| `apps/api/src/__tests__/routers/bot-thread-state.test.ts` | Thread state reuse logic for same/different senders |
-| `apps/api/src/__tests__/routers/slack-oauth-callback.test.ts` | Slack OAuth flow ordering (DB before adapter), failure handling |
-| `packages/bot/src/activity-notifications.test.ts` | WhatsApp session window, batch template builders, match template builder |
+| Test File                                                          | Covers                                                                                          |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `apps/api/src/__tests__/routers/bot-runtime.test.ts`               | Link-code consumption for all three platforms, verifying assistant is not called during linking |
+| `apps/api/src/__tests__/routers/bot-linking.test.ts`               | `extractConnectionToken` for Telegram `/start`, WhatsApp, and Slack message formats             |
+| `apps/api/src/__tests__/routers/bot-conversation-identity.test.ts` | Identity hydration, notification context extraction, mismatch rejection                         |
+| `apps/api/src/__tests__/routers/bot-thread-state.test.ts`          | Thread state reuse logic for same/different senders                                             |
+| `apps/api/src/__tests__/routers/slack-oauth-callback.test.ts`      | Slack OAuth flow ordering (DB before adapter), failure handling                                 |
+| `packages/bot/src/activity-notifications.test.ts`                  | WhatsApp session window, batch template builders, match template builder                        |
 
 ---
 

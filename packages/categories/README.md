@@ -20,28 +20,35 @@ npm install @midday/categories
 ### Basic Category Access
 
 ```typescript
-import { CATEGORIES, getCategoryBySlug, getParentCategory } from '@midday/categories';
+import {
+  CATEGORIES,
+  getCategoryBySlug,
+  getParentCategory,
+} from "@midday/categories";
 
 // Get all categories
 const allCategories = CATEGORIES;
 
 // Find a specific category
-const softwareCategory = getCategoryBySlug('software');
+const softwareCategory = getCategoryBySlug("software");
 
 // Get parent category
-const parent = getParentCategory('software'); // Returns 'technology'
+const parent = getParentCategory("software"); // Returns 'technology'
 ```
 
 ### Tax Rate Lookup
 
 ```typescript
-import { getTaxRateForCategory, getTaxTypeForCountry } from '@midday/categories';
+import {
+  getTaxRateForCategory,
+  getTaxTypeForCountry,
+} from "@midday/categories";
 
 // Get tax rate for a category in a specific country
-const taxRate = getTaxRateForCategory('SE', 'meals'); // Returns 12 (Sweden, reduced rate)
+const taxRate = getTaxRateForCategory("SE", "meals"); // Returns 12 (Sweden, reduced rate)
 
 // Get tax type for a country
-const taxType = getTaxTypeForCountry('SE'); // Returns 'vat'
+const taxType = getTaxTypeForCountry("SE"); // Returns 'vat'
 ```
 
 ### Category Names
@@ -50,10 +57,10 @@ All categories include built-in display names that can be used directly:
 
 ```typescript
 // Access category names directly
-const revenueCategory = getCategoryBySlug('revenue');
+const revenueCategory = getCategoryBySlug("revenue");
 console.log(revenueCategory.name); // "Revenue"
 
-const officeSupplies = getCategoryBySlug('office-supplies');
+const officeSupplies = getCategoryBySlug("office-supplies");
 console.log(officeSupplies.name); // "Office Supplies"
 ```
 
@@ -62,17 +69,18 @@ console.log(officeSupplies.name); // "Office Supplies"
 Each category has a predefined color for consistent UI representation:
 
 ```typescript
-import { getCategoryColor, CATEGORY_COLOR_MAP } from '@midday/categories';
+import { getCategoryColor, CATEGORY_COLOR_MAP } from "@midday/categories";
 
 // Get color for any category
-const revenueColor = getCategoryColor('revenue'); // "#00D084" (Green)
-const officeSuppliesColor = getCategoryColor('office-supplies'); // "#8ED1FC" (Sky Blue)
+const revenueColor = getCategoryColor("revenue"); // "#00D084" (Green)
+const officeSuppliesColor = getCategoryColor("office-supplies"); // "#8ED1FC" (Sky Blue)
 
 // Access the complete color map
 const allColors = CATEGORY_COLOR_MAP;
 ```
 
 **Color Philosophy:**
+
 - **Revenue categories**: Green variations (income, growth)
 - **Cost categories**: Orange variations (expenses, caution)
 - **Each parent category**: Distinct base color

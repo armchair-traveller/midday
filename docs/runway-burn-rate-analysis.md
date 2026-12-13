@@ -55,13 +55,13 @@ sequenceDiagram
 
 ## Account Types
 
-| Type | Description | Examples |
-|------|-------------|----------|
-| `depository` | Liquid cash accounts | Checking, Savings |
-| `other_asset` | Other liquid assets | Treasury, Money Market |
-| `credit` | Credit card debt | Credit cards |
-| `loan` | Loan accounts | Business loans, Lines of credit |
-| `other_liability` | Other liabilities | - |
+| Type              | Description          | Examples                        |
+| ----------------- | -------------------- | ------------------------------- |
+| `depository`      | Liquid cash accounts | Checking, Savings               |
+| `other_asset`     | Other liquid assets  | Treasury, Money Market          |
+| `credit`          | Credit card debt     | Credit cards                    |
+| `loan`            | Loan accounts        | Business loans, Lines of credit |
+| `other_liability` | Other liabilities    | -                               |
 
 ---
 
@@ -72,6 +72,7 @@ Runway (months) = Cash Balance / Median Monthly Burn Rate (last 3 completed mont
 ```
 
 **Cash Balance includes:**
+
 - `depository` ✅
 - `other_asset` ✅
 - `credit` ❌
@@ -86,6 +87,7 @@ Runway (months) = Cash Balance / Median Monthly Burn Rate (last 3 completed mont
 Sum of expenses (negative transactions) per month.
 
 **Excluded from burn rate:**
+
 - `internal: true` transactions
 - `status: 'excluded'` transactions
 - Categories with `excluded: true`:
@@ -112,10 +114,12 @@ Net Position = Cash - Credit Card Debt
 ```
 
 **Cash includes:**
+
 - `depository` ✅
 - `other_asset` ✅
 
 **Debt includes:**
+
 - `credit` ✅
 - `loan` ❌ (shown separately in Balance Sheet)
 
@@ -123,12 +127,12 @@ Net Position = Cash - Credit Card Debt
 
 **Provider balance conventions:**
 
-| Provider | Raw API Response | Stored In Database |
-|----------|------------------|-------------------|
-| Plaid | Positive (`1000` = $1000 owed) | Positive |
-| GoCardless | Negative (`-1500` = $1500 owed) | **Normalized to positive** |
-| EnableBanking | Positive (ISO 20022 `current`) | Positive (normalized as safety) |
-| Teller | Positive | Positive (normalized as safety) |
+| Provider      | Raw API Response                | Stored In Database              |
+| ------------- | ------------------------------- | ------------------------------- |
+| Plaid         | Positive (`1000` = $1000 owed)  | Positive                        |
+| GoCardless    | Negative (`-1500` = $1500 owed) | **Normalized to positive**      |
+| EnableBanking | Positive (ISO 20022 `current`)  | Positive (normalized as safety) |
+| Teller        | Positive                        | Positive (normalized as safety) |
 
 **Normalization Strategy:**
 
@@ -144,10 +148,12 @@ This dual approach ensures data consistency while maintaining backwards compatib
 Full financial picture including all account types:
 
 **Assets:**
+
 - Cash (depository + other_asset accounts)
 - Accounts Receivable (unpaid invoices)
 
 **Liabilities:**
+
 - Credit Card Debt (credit accounts) - uses `Math.abs()`
 - Loan Account Debt (loan accounts) - uses `Math.abs()`
 - Short-term Loans (loan-proceeds < 12 months)
@@ -157,15 +163,15 @@ Full financial picture including all account types:
 
 ## Account Type Usage by Report
 
-| Report | depository | other_asset | credit | loan |
-|--------|------------|-------------|--------|------|
-| Runway (cash) | ✅ | ✅ | ❌ | ❌ |
-| Cash Balance | ✅ | ✅ | ❌ | ❌ |
-| Net Position (cash) | ✅ | ✅ | - | - |
-| Net Position (debt) | - | - | ✅ | ❌ |
-| Balance Sheet | ✅ | ✅ | ✅ | ✅ |
-| Burn Rate | Via transactions | Via transactions | Via transactions | Via transactions |
-| Cash Flow | Via transactions | Via transactions | Via transactions | Via transactions |
+| Report              | depository       | other_asset      | credit           | loan             |
+| ------------------- | ---------------- | ---------------- | ---------------- | ---------------- |
+| Runway (cash)       | ✅               | ✅               | ❌               | ❌               |
+| Cash Balance        | ✅               | ✅               | ❌               | ❌               |
+| Net Position (cash) | ✅               | ✅               | -                | -                |
+| Net Position (debt) | -                | -                | ✅               | ❌               |
+| Balance Sheet       | ✅               | ✅               | ✅               | ✅               |
+| Burn Rate           | Via transactions | Via transactions | Via transactions | Via transactions |
+| Cash Flow           | Via transactions | Via transactions | Via transactions | Via transactions |
 
 ---
 
@@ -173,20 +179,20 @@ Full financial picture including all account types:
 
 Each banking provider returns account types differently. The engine normalizes them:
 
-| Provider | Source Type | Maps To |
-|----------|-------------|---------|
-| **Plaid** | `depository` | `depository` |
-| | `credit` | `credit` |
-| | `loan` | `loan` |
-| | `investment`, `brokerage`, other | `other_asset` |
-| **GoCardless** (ISO 20022) | `CACC`, `SVGS`, `TRAN`, `CASH` | `depository` |
-| | `CARD` | `credit` |
-| | `LOAN` | `loan` |
-| **Enable Banking** (ISO 20022) | `CACC`, `SVGS`, `CASH` | `depository` |
-| | `CARD` | `credit` |
-| | `LOAN` | `loan` |
-| **Teller** | `depository` | `depository` |
-| | `credit` | `credit` |
+| Provider                       | Source Type                      | Maps To       |
+| ------------------------------ | -------------------------------- | ------------- |
+| **Plaid**                      | `depository`                     | `depository`  |
+|                                | `credit`                         | `credit`      |
+|                                | `loan`                           | `loan`        |
+|                                | `investment`, `brokerage`, other | `other_asset` |
+| **GoCardless** (ISO 20022)     | `CACC`, `SVGS`, `TRAN`, `CASH`   | `depository`  |
+|                                | `CARD`                           | `credit`      |
+|                                | `LOAN`                           | `loan`        |
+| **Enable Banking** (ISO 20022) | `CACC`, `SVGS`, `CASH`           | `depository`  |
+|                                | `CARD`                           | `credit`      |
+|                                | `LOAN`                           | `loan`        |
+| **Teller**                     | `depository`                     | `depository`  |
+|                                | `credit`                         | `credit`      |
 
 Mapping logic: `apps/engine/src/utils/account.ts`
 
@@ -198,7 +204,10 @@ Account type constants ensure consistent classification across the codebase:
 
 ```typescript
 // packages/banking/src/utils/account.ts
-import { CASH_ACCOUNT_TYPES, DEBT_ACCOUNT_TYPES } from "@midday/banking/account";
+import {
+  CASH_ACCOUNT_TYPES,
+  DEBT_ACCOUNT_TYPES,
+} from "@midday/banking/account";
 
 export const CASH_ACCOUNT_TYPES = ["depository", "other_asset"] as const;
 export const DEBT_ACCOUNT_TYPES = ["credit", "loan"] as const;
@@ -210,16 +219,16 @@ Use these constants instead of hardcoding account type strings.
 
 ## Key Files
 
-| File | Functions / Exports |
-|------|-----------|
-| `apps/engine/src/utils/account.ts` | `getType()`, `CASH_ACCOUNT_TYPES`, `DEBT_ACCOUNT_TYPES` |
-| `apps/engine/src/providers/gocardless/transform.ts` | `transformAccountBalance()` - normalizes negative credit balances |
-| `apps/engine/src/providers/enablebanking/transform.ts` | `transformBalance()` - normalizes credit balances (safety) |
-| `apps/engine/src/providers/teller/transform.ts` | `transformAccountBalance()` - normalizes credit balances (safety) |
-| `apps/engine/src/providers/plaid/transform.ts` | `transformAccountBalance()` - uses `current` for credit (Plaid returns positive) |
-| `packages/db/src/queries/reports.ts` | `getRunway()`, `getBurnRate()`, `getBalanceSheet()`, `getCashFlow()` |
-| `packages/db/src/queries/bank-accounts.ts` | `getNetPosition()`, `getCashBalance()` |
-| `packages/categories/src/categories.ts` | Category definitions with `excluded` flag |
+| File                                                   | Functions / Exports                                                              |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `apps/engine/src/utils/account.ts`                     | `getType()`, `CASH_ACCOUNT_TYPES`, `DEBT_ACCOUNT_TYPES`                          |
+| `apps/engine/src/providers/gocardless/transform.ts`    | `transformAccountBalance()` - normalizes negative credit balances                |
+| `apps/engine/src/providers/enablebanking/transform.ts` | `transformBalance()` - normalizes credit balances (safety)                       |
+| `apps/engine/src/providers/teller/transform.ts`        | `transformAccountBalance()` - normalizes credit balances (safety)                |
+| `apps/engine/src/providers/plaid/transform.ts`         | `transformAccountBalance()` - uses `current` for credit (Plaid returns positive) |
+| `packages/db/src/queries/reports.ts`                   | `getRunway()`, `getBurnRate()`, `getBalanceSheet()`, `getCashFlow()`             |
+| `packages/db/src/queries/bank-accounts.ts`             | `getNetPosition()`, `getCashBalance()`                                           |
+| `packages/categories/src/categories.ts`                | Category definitions with `excluded` flag                                        |
 
 ---
 
@@ -260,11 +269,13 @@ WHERE team_id = 'YOUR_TEAM_ID'
 **This is correct behavior.** Credit card balances are stored as positive values representing amount owed.
 
 **How it works:**
+
 - Plaid returns positive values natively
 - GoCardless returns negative values, normalized to positive at ingestion
 - `Math.abs()` is used as a safety net in queries
 
 **If you see unexpected values:**
+
 1. Check the raw `balance` column in `bank_accounts` table
 2. Verify the `type` is `credit` (not `depository`)
 3. For legacy data, `Math.abs()` handles both conventions
@@ -286,7 +297,7 @@ WHERE team_id = 'YOUR_TEAM_ID' AND enabled = true;
 ```
 
 2. **Disabled accounts** - Disabled accounts are excluded
-   
+
 3. **Treasury/Money Market** - Should be `other_asset` type, not `depository`
 
 4. **Credit accounts incorrectly typed** - Verify credit cards have `type = 'credit'`
@@ -325,11 +336,13 @@ WHERE category_slug = 'credit-card-payment'
 ### Provider Sync Issues
 
 **GoCardless showing negative balances after sync:**
+
 - This was fixed with ingestion-time normalization
 - Legacy data is handled by `Math.abs()` in queries
 - Re-syncing won't update existing records (upsert ignores duplicates)
 
 **Plaid loan accounts showing as assets:**
+
 - Fixed: `getType()` now correctly maps `loan` to `loan`
 - Legacy data may need manual type correction
 

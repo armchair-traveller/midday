@@ -1,9 +1,5 @@
 export type AccountType =
-  | "depository"
-  | "credit"
-  | "other_asset"
-  | "loan"
-  | "other_liability";
+  "depository" | "credit" | "other_asset" | "loan" | "other_liability";
 
 /**
  * Account types that represent liquid cash or cash-equivalents.

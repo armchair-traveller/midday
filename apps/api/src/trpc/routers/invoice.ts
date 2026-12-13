@@ -570,7 +570,7 @@ export const invoiceRouter = createTRPCRouter({
         teamId: teamId!,
       });
 
-      if (!invoice || invoice.status !== "scheduled") {
+      if (invoice?.status !== "scheduled") {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Scheduled invoice not found",
@@ -612,7 +612,7 @@ export const invoiceRouter = createTRPCRouter({
         teamId: teamId!,
       });
 
-      if (!invoice || invoice.status !== "scheduled") {
+      if (invoice?.status !== "scheduled") {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Scheduled invoice not found",

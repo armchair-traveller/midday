@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@date-fns/tz": "catalog:",
+    "@date-fns/utc": "catalog:",
     "@hono/trpc-server": "^0.4.2",
     "@hono/zod-openapi": "1.2.3",
     "@midday/ai": "workspace:*",
@@ -34,24 +35,21 @@
     "@midday/utils": "workspace:*",
     "@scalar/hono-api-reference": "^0.10.5",
     "@sindresorhus/slugify": "catalog:",
-    "@trpc/server": "^11.16.0",
+    "@supabase/supabase-js": "catalog:",
+    "@trpc/server": "catalog:",
     "ai": "catalog:",
     "date-fns": "catalog:",
     "hono": "catalog:",
     "hono-rate-limiter": "0.5.3",
     "jose": "catalog:",
-    "lru-cache": "^11.2.7",
-    "nanoid": "catalog:",
-    "parse-duration": "^2.1.5",
     "resend": "catalog:",
     "stripe": "^20.4.1",
-    "superjson": "^2.2.6",
+    "superjson": "catalog:",
     "toolpick": "0.4.0",
     "uuid": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "vitest": "^4.1.1"
+    "@types/bun": "catalog:"
   }
 }

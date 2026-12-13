@@ -1,5 +1,5 @@
-import type { RouterOutputs } from "@/trpc/client";
 import type { Dispatch, SetStateAction } from "react";
+import type { RouterOutputs } from "@/trpc/client";
 
 declare module "@tanstack/table-core" {
   interface TableMeta<TData extends RowData> {

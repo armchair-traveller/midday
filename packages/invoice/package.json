@@ -26,6 +26,7 @@
     "./recurring": "./src/utils/recurring.ts"
   },
   "dependencies": {
+    "@date-fns/tz": "catalog:",
     "@midday/ui": "workspace:*",
     "@midday/utils": "workspace:*",
     "@react-pdf/renderer": "catalog:",

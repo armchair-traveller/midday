@@ -17,39 +17,39 @@ The challenge is that different providers report these transactions with differe
 
 ### Teller (US)
 
-| Account Type | Transaction | Teller Reports | After Transform |
-|--------------|-------------|----------------|-----------------|
-| Credit | Purchase $100 | `+100` | `-100` (expense) |
-| Credit | Payment $200 | `-200` | `+200` (payment) |
-| Depository | Deposit $500 | `+500` | `+500` (income) |
-| Depository | Withdrawal $50 | `-50` | `-50` (expense) |
+| Account Type | Transaction    | Teller Reports | After Transform  |
+| ------------ | -------------- | -------------- | ---------------- |
+| Credit       | Purchase $100  | `+100`         | `-100` (expense) |
+| Credit       | Payment $200   | `-200`         | `+200` (payment) |
+| Depository   | Deposit $500   | `+500`         | `+500` (income)  |
+| Depository   | Withdrawal $50 | `-50`          | `-50` (expense)  |
 
 **Transform**: Credit accounts have sign inverted (`amount * -1`), depository accounts use raw value.
 
 ### Plaid (US)
 
 | Transaction | Plaid Reports | After Transform |
-|-------------|---------------|-----------------|
-| Money OUT | `+amount` | `-amount` |
-| Money IN | `-amount` | `+amount` |
+| ----------- | ------------- | --------------- |
+| Money OUT   | `+amount`     | `-amount`       |
+| Money IN    | `-amount`     | `+amount`       |
 
 **Transform**: ALL amounts are inverted (`amount * -1`). Plaid convention is "positive = money out".
 
 ### Enable Banking (EU - PSD2)
 
-| Transaction | API Reports | Result |
-|-------------|-------------|--------|
-| Money IN | `credit_debit_indicator: "CRDT"` + positive amount | Positive |
-| Money OUT | `credit_debit_indicator: "DBIT"` + positive amount | Negative |
+| Transaction | API Reports                                        | Result   |
+| ----------- | -------------------------------------------------- | -------- |
+| Money IN    | `credit_debit_indicator: "CRDT"` + positive amount | Positive |
+| Money OUT   | `credit_debit_indicator: "DBIT"` + positive amount | Negative |
 
 **Transform**: Uses `credit_debit_indicator` field. No account-type-specific handling needed.
 
 ### GoCardless (EU - PSD2)
 
-| Transaction | API Reports | Result |
-|-------------|-------------|--------|
-| Money IN | Positive amount | Positive |
-| Money OUT | Negative amount | Negative |
+| Transaction | API Reports     | Result   |
+| ----------- | --------------- | -------- |
+| Money IN    | Positive amount | Positive |
+| Money OUT   | Negative amount | Negative |
 
 **Transform**: Uses signed amounts directly. No transformation needed.
 
@@ -74,12 +74,12 @@ return null;  // Negative amounts (expenses) - let user categorize
 
 ### How "looksLikePayment" Works Per Provider
 
-| Provider | Payment Indicators |
-|----------|-------------------|
-| **Teller** | `transaction.type` is `payment`, `bill_payment`, `digital_payment`, `ach`, or `transfer` |
-| **Plaid** | `personal_finance_category.primary` is `LOAN_PAYMENTS` or `TRANSFER_IN`, or `transaction_code` is `"bill payment"` |
-| **Enable Banking** | `bank_transaction_code.description` is `"Transfer"` or `"Payment"` |
-| **GoCardless** | `proprietaryBankTransactionCode` is `"Transfer"` or `"Payment"` |
+| Provider           | Payment Indicators                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| **Teller**         | `transaction.type` is `payment`, `bill_payment`, `digital_payment`, `ach`, or `transfer`                           |
+| **Plaid**          | `personal_finance_category.primary` is `LOAN_PAYMENTS` or `TRANSFER_IN`, or `transaction_code` is `"bill payment"` |
+| **Enable Banking** | `bank_transaction_code.description` is `"Transfer"` or `"Payment"`                                                 |
+| **GoCardless**     | `proprietaryBankTransactionCode` is `"Transfer"` or `"Payment"`                                                    |
 
 ### Special Cases
 
@@ -91,15 +91,15 @@ return null;  // Negative amounts (expenses) - let user categorize
 
 ### Enable Banking & GoCardless (ISO 20022 Cash Account Types)
 
-| `cashAccountType` / `cash_account_type` | Midday Type |
-|----------------------------------------|-------------|
-| `CARD` | `credit` |
-| `LOAN` | `other_asset` |
-| `CACC` (Current Account) | `depository` |
-| `SVGS` (Savings) | `depository` |
-| `TRAN` (Transaction) | `depository` |
-| `CASH` | `depository` |
-| Others | `depository` |
+| `cashAccountType` / `cash_account_type` | Midday Type   |
+| --------------------------------------- | ------------- |
+| `CARD`                                  | `credit`      |
+| `LOAN`                                  | `other_asset` |
+| `CACC` (Current Account)                | `depository`  |
+| `SVGS` (Savings)                        | `depository`  |
+| `TRAN` (Transaction)                    | `depository`  |
+| `CASH`                                  | `depository`  |
+| Others                                  | `depository`  |
 
 ### Teller & Plaid
 
@@ -159,6 +159,7 @@ From Teller's API documentation:
 > "The signed amount of the transaction as a string."
 
 For credit accounts specifically, Teller uses opposite signs:
+
 - Positive = money OUT (purchase)
 - Negative = money IN (payment)
 
@@ -174,30 +175,31 @@ Both providers follow the **Berlin Group NextGenPSD2** standard which uses:
 - `cashAccountType`: ISO 20022 account type codes (`CACC`, `CARD`, `SVGS`, etc.)
 
 **Sources**:
+
 - [Berlin Group NextGenPSD2 Framework](https://www.berlin-group.org/)
 - [ISO 20022 External Code Sets](https://www.iso20022.org/catalogue-messages/additional-content-messages/external-code-sets)
 
 ### ISO 20022 Cash Account Types (VERIFIED)
 
-| Code | Name | Description |
-|------|------|-------------|
-| `CACC` | Current | Account for transactional operations |
-| `CARD` | CardAccount | Account for card payments |
-| `CASH` | CashPayment | Cash payment account |
-| `SVGS` | Savings | Savings account |
-| `TRAN` | Transaction | Transaction account |
-| `LOAN` | Loan | Loan account |
+| Code   | Name        | Description                          |
+| ------ | ----------- | ------------------------------------ |
+| `CACC` | Current     | Account for transactional operations |
+| `CARD` | CardAccount | Account for card payments            |
+| `CASH` | CashPayment | Cash payment account                 |
+| `SVGS` | Savings     | Savings account                      |
+| `TRAN` | Transaction | Transaction account                  |
+| `LOAN` | Loan        | Loan account                         |
 
 **Source**: [ISO 20022 External Cash Account Type Code](https://www.iso20022.org/)
 
 ## Implementation Confidence Level
 
-| Provider | Sign Convention | Category Logic | Confidence |
-|----------|----------------|----------------|------------|
-| **Plaid** | ✅ Documented in code, matches Plaid docs | ✅ Uses Plaid's own categories | **HIGH** |
-| **Teller** | ✅ Documented in code, verified with API | ✅ Uses transaction type field | **HIGH** |
-| **Enable Banking** | ✅ Uses standard CRDT/DBIT indicator | ✅ Uses bank_transaction_code | **HIGH** |
-| **GoCardless** | ✅ Uses standard signed amounts | ✅ Uses proprietaryBankTransactionCode | **HIGH** |
+| Provider           | Sign Convention                           | Category Logic                         | Confidence |
+| ------------------ | ----------------------------------------- | -------------------------------------- | ---------- |
+| **Plaid**          | ✅ Documented in code, matches Plaid docs | ✅ Uses Plaid's own categories         | **HIGH**   |
+| **Teller**         | ✅ Documented in code, verified with API  | ✅ Uses transaction type field         | **HIGH**   |
+| **Enable Banking** | ✅ Uses standard CRDT/DBIT indicator      | ✅ Uses bank_transaction_code          | **HIGH**   |
+| **GoCardless**     | ✅ Uses standard signed amounts           | ✅ Uses proprietaryBankTransactionCode | **HIGH**   |
 
 ## References
 

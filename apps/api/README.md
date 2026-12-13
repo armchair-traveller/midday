@@ -5,6 +5,7 @@
 The API requires the following environment variables:
 
 #### Redis Configuration
+
 ```bash
 # Local development (Docker):
 REDIS_URL=redis://localhost:6379
@@ -23,16 +24,19 @@ Two separate Redis instances are used:
 #### Local Development Setup
 
 1. **Start Redis with Docker:**
+
    ```bash
    docker run -d --name redis -p 6379:6379 redis:alpine
    ```
 
 2. **Set environment variable:**
+
    ```bash
    export REDIS_URL=redis://localhost:6379
    ```
 
 #### Database Configuration
+
 ```bash
 DATABASE_PRIMARY_URL=postgresql://...
 DATABASE_FRA_URL=postgresql://...  # EU replica

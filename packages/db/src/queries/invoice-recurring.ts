@@ -676,7 +676,7 @@ export async function resumeInvoiceRecurring(
       and(eq(invoiceRecurring.id, id), eq(invoiceRecurring.teamId, teamId)),
     );
 
-  if (!current || current.status !== "paused") {
+  if (current?.status !== "paused") {
     return null;
   }
 
