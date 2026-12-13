@@ -1,10 +1,8 @@
 import type { RouterOutputs } from "@api/trpc/routers/_app";
-import { Button } from "@midday/ui/button";
-import type { ColumnDef } from "@tanstack/react-table";
-import "@tanstack/react-table";
 import { scopesToName } from "@api/utils/scopes";
 import { Avatar, AvatarFallback, AvatarImageNext } from "@midday/ui/avatar";
 import { Badge } from "@midday/ui/badge";
+import { Button } from "@midday/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,12 +10,14 @@ import {
   DropdownMenuTrigger,
 } from "@midday/ui/dropdown-menu";
 import { Icons } from "@midday/ui/icons";
+import type { ColumnDef } from "@tanstack/react-table";
 import { formatDistanceToNow } from "date-fns";
+import type { CoreTableFeatures } from "@/components/tables/core";
 import { useTokenModalStore } from "@/store/token-modal";
 
 type ApiKey = RouterOutputs["apiKeys"]["get"][number];
 
-export const columns: ColumnDef<ApiKey>[] = [
+export const columns: ColumnDef<CoreTableFeatures, ApiKey, unknown>[] = [
   {
     id: "name",
     accessorKey: "name",

@@ -19,6 +19,7 @@ import { format, formatDistanceToNow } from "date-fns";
 import type { MouseEvent } from "react";
 import { FormatAmount } from "@/components/format-amount";
 import { InvoiceStatus } from "@/components/invoice-status";
+import type { SelectableDataTableFeatures } from "@/components/tables/core";
 import { useCustomerParams } from "@/hooks/use-customer-params";
 import { getDueDateStatus } from "@/utils/format";
 import { getWebsiteLogo } from "@/utils/logos";
@@ -42,7 +43,11 @@ export type Invoice = NonNullable<
   RouterOutputs["invoice"]["get"]["data"]
 >[number];
 
-export const columns: ColumnDef<Invoice>[] = [
+export const columns: ColumnDef<
+  SelectableDataTableFeatures,
+  Invoice,
+  unknown
+>[] = [
   {
     id: "select",
     size: 50,
@@ -50,7 +55,6 @@ export const columns: ColumnDef<Invoice>[] = [
     maxSize: 50,
     enableResizing: false,
     enableHiding: false,
-    enableSorting: false,
     meta: {
       sticky: true,
       skeleton: { type: "checkbox" },
@@ -94,7 +98,7 @@ export const columns: ColumnDef<Invoice>[] = [
             row.original.status === "refunded",
         })}
       >
-        {row.getValue("invoiceNumber")}
+        {row.original.invoiceNumber}
       </span>
     ),
   },
@@ -113,7 +117,7 @@ export const columns: ColumnDef<Invoice>[] = [
       className: "w-[120px] min-w-[100px]",
     },
     cell: ({ row, table }) => {
-      const status = row.getValue("status") as string;
+      const status = row.original.status;
       const scheduledAt = row.original.scheduledAt;
 
       if (status === "scheduled" && scheduledAt) {

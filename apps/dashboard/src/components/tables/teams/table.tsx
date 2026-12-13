@@ -3,14 +3,13 @@
 import { cn } from "@midday/ui/cn";
 import { Table, TableBody, TableCell, TableRow } from "@midday/ui/table";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import type { ColumnFiltersState } from "@tanstack/react-table";
 import {
+  type ColumnFiltersState,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  useReactTable,
+  useTable,
 } from "@tanstack/react-table";
 import { useState } from "react";
+import { filterableTableFeatures } from "@/components/tables/core";
 import { useTRPC } from "@/trpc/client";
 import { columns } from "./columns";
 import { DataTableHeader } from "./table-header";
@@ -20,11 +19,10 @@ export function DataTable() {
   const trpc = useTRPC();
   const { data } = useSuspenseQuery(trpc.team.list.queryOptions());
 
-  const table = useReactTable({
+  const table = useTable({
+    features: filterableTableFeatures,
     data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnFiltersChange: setColumnFilters,
     state: {
       columnFilters,
@@ -38,11 +36,7 @@ export function DataTable() {
         <TableBody>
           {table.getRowModel().rows?.length ? (
             table.getRowModel().rows.map((row) => (
-              <TableRow
-                key={row.id}
-                data-state={row.getIsSelected() && "selected"}
-                className="hover:bg-transparent"
-              >
+              <TableRow key={row.id} className="hover:bg-transparent">
                 {row.getAllCells().map((cell) => (
                   <TableCell
                     key={cell.id}

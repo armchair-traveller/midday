@@ -14,13 +14,8 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import {
-  flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { flexRender, useTable } from "@tanstack/react-table";
+import { searchableSortableTableFeatures } from "@/components/tables/core";
 import { useProductParams } from "@/hooks/use-product-params";
 import { useTRPC } from "@/trpc/client";
 import { columns } from "./columns";
@@ -49,13 +44,11 @@ export function DataTable() {
     }),
   );
 
-  const table = useReactTable({
-    data: data ?? [],
+  const table = useTable({
+    features: searchableSortableTableFeatures,
+    data,
     getRowId: (row) => row.id,
     columns,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     globalFilterFn: "includesString",
     meta: {
       handleDelete: (id: string) => {
@@ -98,7 +91,7 @@ export function DataTable() {
               key={row.id}
               onClick={() => setParams({ productId: row.original.id })}
             >
-              {row.getVisibleCells().map((cell, index) => (
+              {row.getAllCells().map((cell, index) => (
                 <TableCell
                   key={cell.id}
                   className={cn(

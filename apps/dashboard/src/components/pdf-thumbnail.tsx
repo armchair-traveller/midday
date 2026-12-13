@@ -75,7 +75,10 @@ export function PdfThumbnail({ url, cacheKey, width = 60, height }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef(false);
   const urlRef = useRef(url);
-  urlRef.current = url;
+
+  useEffect(() => {
+    urlRef.current = url;
+  }, [url]);
 
   // Intersection observer -- only render when visible
   useEffect(() => {
@@ -117,11 +120,12 @@ export function PdfThumbnail({ url, cacheKey, width = 60, height }: Props) {
         return;
       }
 
-      pdfjs
-        .getDocument(urlRef.current)
-        .promise.then(async (pdf) => {
+      const loadingTask = pdfjs.getDocument({ url: urlRef.current });
+
+      loadingTask.promise
+        .then(async (pdf) => {
           if (abortRef.current) {
-            pdf.destroy();
+            void loadingTask.destroy().catch(() => {});
             dequeueRender();
             return;
           }
@@ -139,7 +143,7 @@ export function PdfThumbnail({ url, cacheKey, width = 60, height }: Props) {
 
           if (!ctx) {
             setError(true);
-            pdf.destroy();
+            void loadingTask.destroy().catch(() => {});
             dequeueRender();
             return;
           }
@@ -151,7 +155,7 @@ export function PdfThumbnail({ url, cacheKey, width = 60, height }: Props) {
           }).promise;
 
           if (abortRef.current) {
-            pdf.destroy();
+            void loadingTask.destroy().catch(() => {});
             dequeueRender();
             return;
           }
@@ -162,13 +166,14 @@ export function PdfThumbnail({ url, cacheKey, width = 60, height }: Props) {
           setThumbnailSrc(thumbUrl);
 
           // Free memory
-          pdf.destroy();
+          void loadingTask.destroy().catch(() => {});
           canvas.width = 0;
           canvas.height = 0;
 
           dequeueRender();
         })
         .catch(() => {
+          void loadingTask.destroy().catch(() => {});
           if (!abortRef.current) {
             setError(true);
           }

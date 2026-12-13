@@ -1,9 +1,13 @@
 import type { Column } from "@tanstack/react-table";
 import { create } from "zustand";
+import type { DataTableFeatures } from "@/components/tables/core";
+import type { Customer } from "@/components/tables/customers/columns";
 
 interface CustomersState {
-  columns: Column<any, unknown>[];
-  setColumns: (columns?: Column<any, unknown>[]) => void;
+  columns: Column<DataTableFeatures, Customer, unknown>[];
+  setColumns: (
+    columns?: Column<DataTableFeatures, Customer, unknown>[],
+  ) => void;
 }
 
 export const useCustomersStore = create<CustomersState>()((set) => ({

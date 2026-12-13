@@ -9,7 +9,7 @@ import {
   useQueryClient,
   useSuspenseInfiniteQuery,
 } from "@tanstack/react-query";
-import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { useTable } from "@tanstack/react-table";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import {
   useCallback,
@@ -20,7 +20,10 @@ import {
 } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useDebounceCallback } from "usehooks-ts";
-import { VirtualRow } from "@/components/tables/core";
+import {
+  selectableDataTableFeatures,
+  VirtualRow,
+} from "@/components/tables/core";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { useRealtime } from "@/hooks/use-realtime";
 import { useScrollHeader } from "@/hooks/use-scroll-header";
@@ -72,15 +75,15 @@ export function DataTable({ initialSettings, initialTab }: Props) {
   const { data: user } = useUserQuery();
   const { filter, hasFilters } = useTransactionFilterParamsWithPersistence();
   const { tab } = useTransactionTab();
-  const {
-    setRowSelection: setRowSelectionForTab,
-    rowSelectionByTab,
-    setColumns,
-    setCanDelete,
-    setTransactionIds,
-    lastClickedIndex,
-    setLastClickedIndex,
-  } = useTransactionsStore();
+  const setRowSelectionForTab = useTransactionsStore((s) => s.setRowSelection);
+  const rowSelectionByTab = useTransactionsStore((s) => s.rowSelectionByTab);
+  const setColumns = useTransactionsStore((s) => s.setColumns);
+  const setCanDelete = useTransactionsStore((s) => s.setCanDelete);
+  const setTransactionIds = useTransactionsStore((s) => s.setTransactionIds);
+  const lastClickedIndex = useTransactionsStore((s) => s.lastClickedIndex);
+  const setLastClickedIndex = useTransactionsStore(
+    (s) => s.setLastClickedIndex,
+  );
   const { exportingTransactionIds } = useExportStore();
   const deferredSearch = useDeferredValue(filter.q);
   const { params } = useSortParams();
@@ -393,11 +396,11 @@ export function DataTable({ initialSettings, initialTab }: Props) {
     ],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: selectableDataTableFeatures,
     getRowId: (row) => row?.id,
     data: tableData,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     onRowSelectionChange: setRowSelection,
     onColumnVisibilityChange: setColumnVisibility,
     // Column resizing
@@ -418,7 +421,7 @@ export function DataTable({ initialSettings, initialTab }: Props) {
   const { sensors, handleDragEnd } = useTableDnd(table);
 
   // Update handleShiftClickRange to use the table
-  handleShiftClickRangeRef.current = useCallback(
+  const shiftClickRangeHandler = useCallback(
     (startIndex: number, endIndex: number) => {
       const rows = table.getRowModel().rows;
       const start = Math.min(startIndex, endIndex);
@@ -452,6 +455,10 @@ export function DataTable({ initialSettings, initialTab }: Props) {
     },
     [table, rowSelection, setRowSelection],
   );
+
+  useEffect(() => {
+    handleShiftClickRangeRef.current = shiftClickRangeHandler;
+  }, [shiftClickRangeHandler]);
 
   // Use the reusable sticky columns hook
   const { getStickyStyle, getStickyClassName } = useStickyColumns({
@@ -495,9 +502,10 @@ export function DataTable({ initialSettings, initialTab }: Props) {
     threshold: 50,
   });
 
+  const leafColumns = table.getAllLeafColumns();
   useEffect(() => {
-    setColumns(table.getAllLeafColumns());
-  }, [columnVisibility, setColumns, table]);
+    setColumns([...leafColumns]);
+  }, [columnVisibility, leafColumns, setColumns]);
 
   // Determine if selected transactions can be deleted (only manual transactions can be deleted)
   useEffect(() => {

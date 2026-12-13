@@ -1,17 +1,21 @@
 import type { Column, RowSelectionState, Updater } from "@tanstack/react-table";
 import { create } from "zustand";
+import type { SelectableDataTableFeatures } from "@/components/tables/core";
+import type { Transaction } from "@/components/tables/transactions/columns";
 
 export type TransactionTab = "all" | "review";
 
 interface RowSelectionByTab {
-  all: Record<string, boolean>;
-  review: Record<string, boolean>;
+  all: RowSelectionState;
+  review: RowSelectionState;
 }
 
 interface TransactionsState {
   canDelete?: boolean;
-  columns: Column<any, unknown>[];
-  setColumns: (columns?: Column<any, unknown>[]) => void;
+  columns: Column<SelectableDataTableFeatures, Transaction, unknown>[];
+  setColumns: (
+    columns?: Column<SelectableDataTableFeatures, Transaction, unknown>[],
+  ) => void;
   setCanDelete: (canDelete?: boolean) => void;
   transactionIds: string[];
   setTransactionIds: (ids: string[]) => void;
@@ -22,7 +26,7 @@ interface TransactionsState {
     updater: Updater<RowSelectionState>,
   ) => void;
   // Helper to get row selection for a specific tab
-  getRowSelection: (tab: TransactionTab) => Record<string, boolean>;
+  getRowSelection: (tab: TransactionTab) => RowSelectionState;
   // Clear selection for a specific tab
   clearRowSelection: (tab: TransactionTab) => void;
   lastClickedIndex: number | null;

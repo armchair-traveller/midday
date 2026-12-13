@@ -20,6 +20,7 @@ import { DotsHorizontalIcon } from "@radix-ui/react-icons";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
+import type { CoreTableFeatures } from "@/components/tables/core";
 import { useI18n } from "@/locales/client";
 
 export interface CategoriesTableMeta {
@@ -33,8 +34,14 @@ export interface CategoriesTableMeta {
 
 export type Category = RouterOutputs["transactionCategories"]["get"][number];
 
+export type FlattenedCategory = Omit<Category, "children"> & {
+  children?: Category["children"];
+  isChild: boolean;
+  hasChildren: boolean;
+};
+
 // Check if a category should show a tooltip
-function shouldShowCategoryTooltip(category: any): boolean {
+function shouldShowCategoryTooltip(category: FlattenedCategory): boolean {
   // Show tooltip if category has a user-defined description
   if (category.description) {
     return true;
@@ -48,7 +55,7 @@ function shouldShowCategoryTooltip(category: any): boolean {
 }
 
 // Component to display category description from localization
-function CategoryTooltip({ category }: { category: any }) {
+function CategoryTooltip({ category }: { category: FlattenedCategory }) {
   const t = useI18n();
 
   // Priority 1: User-defined description
@@ -73,15 +80,15 @@ function CategoryTooltip({ category }: { category: any }) {
 }
 
 // Flatten categories to include both parents and children with hierarchy info
-export function flattenCategories(categories: any[]): any[] {
-  const flattened: any[] = [];
+export function flattenCategories(categories: Category[]): FlattenedCategory[] {
+  const flattened: FlattenedCategory[] = [];
 
   for (const category of categories) {
     // Add parent category
     flattened.push({
       ...category,
       isChild: false,
-      hasChildren: category.children && category.children.length > 0,
+      hasChildren: Boolean(category.children && category.children.length > 0),
     });
 
     // Add children if they exist
@@ -100,7 +107,11 @@ export function flattenCategories(categories: any[]): any[] {
   return flattened;
 }
 
-export const columns: ColumnDef<any>[] = [
+export const columns: ColumnDef<
+  CoreTableFeatures,
+  FlattenedCategory,
+  unknown
+>[] = [
   {
     header: "Name",
     accessorKey: "name",
@@ -169,7 +180,7 @@ export const columns: ColumnDef<any>[] = [
                         : undefined
                     }
                   >
-                    {row.getValue("name")}
+                    {row.original.name}
                   </span>
                 </TooltipTrigger>
                 <TooltipContent
@@ -195,7 +206,7 @@ export const columns: ColumnDef<any>[] = [
                   : undefined
               }
             >
-              {row.getValue("name")}
+              {row.original.name}
             </span>
           )}
 
@@ -214,18 +225,18 @@ export const columns: ColumnDef<any>[] = [
     header: "Tax Type",
     accessorKey: "taxType",
     cell: ({ row }) =>
-      row.getValue("taxType") ? getTaxTypeLabel(row.getValue("taxType")) : "-",
+      row.original.taxType ? getTaxTypeLabel(row.original.taxType) : "-",
   },
   {
     header: "Tax Rate",
     accessorKey: "taxRate",
     cell: ({ row }) =>
-      row.getValue("taxRate") ? `${row.getValue("taxRate")}%` : "-",
+      row.original.taxRate ? `${row.original.taxRate}%` : "-",
   },
   {
     header: () => <span className="whitespace-nowrap">Report Code</span>,
     accessorKey: "taxReportingCode",
-    cell: ({ row }) => row.getValue("taxReportingCode") || "-",
+    cell: ({ row }) => row.original.taxReportingCode || "-",
   },
   {
     id: "actions",

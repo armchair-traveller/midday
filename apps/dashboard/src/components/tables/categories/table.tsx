@@ -14,12 +14,9 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { flexRender, useTable } from "@tanstack/react-table";
 import React from "react";
+import { coreTableFeatures } from "@/components/tables/core";
 import { useCategoryParams } from "@/hooks/use-category-params";
 import { useTRPC } from "@/trpc/client";
 import {
@@ -124,12 +121,11 @@ export function DataTable() {
     setSearchValue,
   };
 
-  const table = useReactTable({
+  const table = useTable({
+    features: coreTableFeatures,
     data: filteredData,
     getRowId: ({ id }) => id,
     columns,
-    getCoreRowModel: getCoreRowModel(),
-    manualFiltering: true, // We handle filtering manually
     meta: tableMeta,
   });
 
@@ -164,7 +160,7 @@ export function DataTable() {
               key={row.id}
               onClick={() => setParams({ categoryId: row.original.id })}
             >
-              {row.getVisibleCells().map((cell, index) => (
+              {row.getAllCells().map((cell, index) => (
                 <TableCell
                   key={cell.id}
                   className={cn(index === 3 && "w-[50px]")}

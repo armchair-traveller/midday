@@ -24,11 +24,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef, FilterFn, Row } from "@tanstack/react-table";
 import { Ellipsis, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
+import type { FilterableTableFeatures } from "@/components/tables/core";
 import { useI18n } from "@/locales/client";
 import { useTRPC } from "@/trpc/client";
 
-const teamNameFilterFn: FilterFn<RouterOutputs["team"]["list"][number]> = (
-  row: Row<RouterOutputs["team"]["list"][number]>,
+type Team = RouterOutputs["team"]["list"][number];
+
+const teamNameFilterFn: FilterFn<FilterableTableFeatures, Team> = (
+  row: Row<FilterableTableFeatures, Team>,
   _: string,
   filterValue: string,
 ) => {
@@ -37,7 +40,7 @@ const teamNameFilterFn: FilterFn<RouterOutputs["team"]["list"][number]> = (
   return teamName?.includes(filterValue.toLowerCase()) ?? false;
 };
 
-export const columns: ColumnDef<RouterOutputs["team"]["list"][number]>[] = [
+export const columns: ColumnDef<FilterableTableFeatures, Team, unknown>[] = [
   {
     id: "team",
     accessorKey: "team.name",

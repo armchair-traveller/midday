@@ -2,7 +2,9 @@ import type {
   ColumnDef,
   ColumnOrderState,
   ColumnSizingState,
-  VisibilityState,
+  ColumnVisibilityState,
+  RowData,
+  TableFeatures,
 } from "@tanstack/react-table";
 
 /**
@@ -14,7 +16,7 @@ export type TableId = "transactions" | "customers" | "invoices" | "vault";
  * Settings for a single table
  */
 export interface TableSettings {
-  columns: VisibilityState;
+  columns: ColumnVisibilityState;
   sizing: ColumnSizingState;
   order: ColumnOrderState;
 }
@@ -61,7 +63,9 @@ export const defaultHiddenColumns: Record<TableId, string[]> = {
 /**
  * Get default column visibility for a table
  */
-export function getDefaultColumnVisibility(tableId: TableId): VisibilityState {
+export function getDefaultColumnVisibility(
+  tableId: TableId,
+): ColumnVisibilityState {
   const columnsToHide = defaultHiddenColumns[tableId];
   return columnsToHide.reduce(
     (acc, col) => {
@@ -101,13 +105,13 @@ export function mergeWithDefaults(
 /**
  * Extract column IDs from column definitions in definition order.
  */
-export function getColumnIds<TData>(columns: ColumnDef<TData>[]): string[] {
+export function getColumnIds<
+  TFeatures extends TableFeatures,
+  TData extends RowData,
+>(columns: ColumnDef<TFeatures, TData, unknown>[]): string[] {
   return columns
     .map(
-      (col) =>
-        col.id ??
-        (col as ColumnDef<TData> & { accessorKey?: string }).accessorKey ??
-        "",
+      (col) => col.id ?? ("accessorKey" in col ? String(col.accessorKey) : ""),
     )
     .filter(Boolean);
 }

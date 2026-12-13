@@ -3,7 +3,7 @@ import { create } from "zustand";
 
 interface DocumentsState {
   setRowSelection: (updater: Updater<RowSelectionState>) => void;
-  rowSelection: Record<string, boolean>;
+  rowSelection: RowSelectionState;
 }
 
 export const useDocumentsStore = create<DocumentsState>()((set) => ({

@@ -1,11 +1,15 @@
 import type { Column, RowSelectionState, Updater } from "@tanstack/react-table";
 import { create } from "zustand";
+import type { SelectableDataTableFeatures } from "@/components/tables/core";
+import type { Invoice } from "@/components/tables/invoices/columns";
 
 interface InvoiceState {
-  columns: Column<any, unknown>[];
-  setColumns: (columns?: Column<any, unknown>[]) => void;
+  columns: Column<SelectableDataTableFeatures, Invoice, unknown>[];
+  setColumns: (
+    columns?: Column<SelectableDataTableFeatures, Invoice, unknown>[],
+  ) => void;
   setRowSelection: (updater: Updater<RowSelectionState>) => void;
-  rowSelection: Record<string, boolean>;
+  rowSelection: RowSelectionState;
 }
 
 export const useInvoiceStore = create<InvoiceState>()((set) => ({

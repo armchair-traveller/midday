@@ -40,7 +40,7 @@ export function ImageViewer({ url }: { url: string }) {
           panning={{ disabled: false }}
           wheel={{ wheelDisabled: true, touchPadDisabled: false, step: 0.5 }}
           pinch={{ step: 5 }}
-          alignmentAnimation={{ sizeX: 0, sizeY: 0 }}
+          autoAlignment={{ sizeX: 0, sizeY: 0 }}
         >
           <TransformComponent
             wrapperStyle={{

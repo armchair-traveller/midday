@@ -10,13 +10,14 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef, FilterFn, Row } from "@tanstack/react-table";
 import { Ellipsis } from "lucide-react";
+import type { FilterableTableFeatures } from "@/components/tables/core";
 import { useI18n } from "@/locales/client";
 import { useTRPC } from "@/trpc/client";
 
 type TeamInvite = RouterOutputs["team"]["teamInvites"][number];
 
-const emailFilterFn: FilterFn<TeamInvite> = (
-  row: Row<TeamInvite>,
+const emailFilterFn: FilterFn<FilterableTableFeatures, TeamInvite> = (
+  row: Row<FilterableTableFeatures, TeamInvite>,
   _: string,
   filterValue: string,
 ) => {
@@ -24,7 +25,11 @@ const emailFilterFn: FilterFn<TeamInvite> = (
   return email?.includes(filterValue.toLowerCase()) ?? false;
 };
 
-export const columns: ColumnDef<TeamInvite>[] = [
+export const columns: ColumnDef<
+  FilterableTableFeatures,
+  TeamInvite,
+  unknown
+>[] = [
   {
     id: "email",
     accessorKey: "email",

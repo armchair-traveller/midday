@@ -11,22 +11,23 @@ import {
   TableRow,
 } from "@midday/ui/table";
 import type {
-  ColumnDef,
   ColumnSizingState,
-  VisibilityState,
+  ColumnVisibilityState,
+  RowData,
 } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { useStickyColumns } from "@/hooks/use-sticky-columns";
+import type { DataTableColumnDef } from "./features";
 import { SkeletonCell } from "./skeleton-cell";
 import { getColumnId, getHeaderLabel, type TableColumnMeta } from "./types";
 
-interface TableSkeletonProps<TData> {
+interface TableSkeletonProps<TData extends RowData> {
   /** Column definitions with skeleton config in meta */
-  columns: ColumnDef<TData>[];
+  columns: readonly DataTableColumnDef<TData>[];
   /** Number of skeleton rows to render */
   rowCount?: number;
   /** Column visibility state */
-  columnVisibility?: VisibilityState;
+  columnVisibility?: ColumnVisibilityState;
   /** Column sizing state */
   columnSizing?: ColumnSizingState;
   /** Column order array */
@@ -45,7 +46,7 @@ interface TableSkeletonProps<TData> {
  * Generic table skeleton component
  * Renders an adaptive skeleton based on column definitions and their meta.skeleton config
  */
-export function TableSkeleton<TData>({
+export function TableSkeleton<TData extends RowData>({
   columns,
   rowCount = 40,
   columnVisibility = {},

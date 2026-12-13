@@ -6,12 +6,13 @@ import {
 } from "@dnd-kit/sortable";
 import { Checkbox } from "@midday/ui/checkbox";
 import { TableHead, TableHeader, TableRow } from "@midday/ui/table";
-import type { Header, Table } from "@tanstack/react-table";
+import type { Header, RowData, Table } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { HorizontalPagination } from "@/components/horizontal-pagination";
 import {
   ACTIONS_FULL_WIDTH_HEADER_CLASS,
   ACTIONS_STICKY_HEADER_CLASS,
+  type SelectableDataTableFeatures,
   type TableScrollState,
 } from "@/components/tables/core";
 import { DraggableHeader } from "@/components/tables/draggable-header";
@@ -19,13 +20,13 @@ import { ResizeHandle } from "@/components/tables/resize-handle";
 import { useStickyColumns } from "@/hooks/use-sticky-columns";
 import { NON_REORDERABLE_COLUMNS, STICKY_COLUMNS } from "@/utils/table-configs";
 
-interface Props<TData> {
-  table?: Table<TData>;
+interface Props<TData extends RowData> {
+  table?: Table<SelectableDataTableFeatures, TData>;
   loading?: boolean;
   tableScroll?: TableScrollState;
 }
 
-export function DataTableHeader<TData>({
+export function DataTableHeader<TData extends RowData>({
   table,
   loading,
   tableScroll,
@@ -155,10 +156,10 @@ export function DataTableHeader<TData>({
   );
 }
 
-function renderHeaderContent<TData>(
-  header: Header<TData, unknown>,
+function renderHeaderContent<TData extends RowData>(
+  header: Header<SelectableDataTableFeatures, TData, unknown>,
   columnId: string,
-  table: Table<TData>,
+  table: Table<SelectableDataTableFeatures, TData>,
   tableScroll?: TableScrollState,
 ) {
   const meta = header.column.columnDef.meta as

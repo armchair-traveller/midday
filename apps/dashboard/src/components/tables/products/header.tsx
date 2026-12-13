@@ -3,11 +3,12 @@
 import { Button } from "@midday/ui/button";
 import { Input } from "@midday/ui/input";
 import type { Table } from "@tanstack/react-table";
+import type { SearchableSortableTableFeatures } from "@/components/tables/core";
 import { useProductParams } from "@/hooks/use-product-params";
 import type { Product } from "./columns";
 
 type Props = {
-  table: Table<Product>;
+  table: Table<SearchableSortableTableFeatures, Product>;
 };
 
 export function Header({ table }: Props) {

@@ -11,11 +11,8 @@ import {
   TableRow,
 } from "@midday/ui/table";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
+import { flexRender, useTable } from "@tanstack/react-table";
+import { coreTableFeatures } from "@/components/tables/core";
 import { useTokenModalStore } from "@/store/token-modal";
 import { useTRPC } from "@/trpc/client";
 import { columns } from "./columns";
@@ -28,11 +25,11 @@ export function DataTable() {
     ...trpc.apiKeys.get.queryOptions(),
   });
 
-  const table = useReactTable({
+  const table = useTable({
+    features: coreTableFeatures,
     getRowId: (row) => row.id,
-    data: data ?? [],
+    data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   return (

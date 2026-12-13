@@ -1,14 +1,15 @@
 "use client";
 
 import { cn } from "@midday/ui/cn";
-import type { Header } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
+import type { DataTableHeaderCell } from "./core";
 
-interface ResizeHandleProps<TData> {
-  header: Header<TData, unknown>;
+interface ResizeHandleProps<TData extends RowData> {
+  header: DataTableHeaderCell<TData>;
   className?: string;
 }
 
-export function ResizeHandle<TData>({
+export function ResizeHandle<TData extends RowData>({
   header,
   className,
 }: ResizeHandleProps<TData>) {

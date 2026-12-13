@@ -1,4 +1,3 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import type { RefObject } from "react";
 import type { TableId } from "@/utils/table-settings";
 
@@ -62,19 +61,25 @@ export interface TableColumnMeta {
   headerLabel?: string;
 }
 
+interface IdentifiableColumn {
+  id?: string;
+  accessorKey?: string | number | symbol;
+  meta?: TableColumnMeta;
+}
+
 /**
  * Get column ID from a TanStack Table column definition
  * Works with both `id` and `accessorKey` columns
  */
-export function getColumnId<T>(col: ColumnDef<T>): string {
-  return col.id || (col as { accessorKey?: string }).accessorKey || "";
+export function getColumnId(col: IdentifiableColumn): string {
+  return col.id || (col.accessorKey ? String(col.accessorKey) : "") || "";
 }
 
 /**
  * Get header label from column meta or format the column ID
  */
-export function getHeaderLabel<T>(col: ColumnDef<T>): string {
-  const meta = col.meta as TableColumnMeta | undefined;
+export function getHeaderLabel(col: IdentifiableColumn): string {
+  const meta = col.meta;
   if (meta?.headerLabel) {
     return meta.headerLabel;
   }

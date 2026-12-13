@@ -6,13 +6,14 @@ import {
 } from "@dnd-kit/sortable";
 import { Button } from "@midday/ui/button";
 import { TableHead, TableHeader, TableRow } from "@midday/ui/table";
-import type { Header, Table } from "@tanstack/react-table";
+import type { Header, RowData, Table } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useMemo } from "react";
 import { HorizontalPagination } from "@/components/horizontal-pagination";
 import {
   ACTIONS_FULL_WIDTH_HEADER_CLASS,
   ACTIONS_STICKY_HEADER_CLASS,
+  type DataTableFeatures,
   type TableScrollState,
 } from "@/components/tables/core";
 import { DraggableHeader } from "@/components/tables/draggable-header";
@@ -25,13 +26,13 @@ import {
   STICKY_COLUMNS,
 } from "@/utils/table-configs";
 
-interface Props<TData> {
-  table?: Table<TData>;
+interface Props<TData extends RowData> {
+  table?: Table<DataTableFeatures, TData>;
   loading?: boolean;
   tableScroll?: TableScrollState;
 }
 
-export function DataTableHeader<TData>({
+export function DataTableHeader<TData extends RowData>({
   table,
   loading,
   tableScroll,
@@ -174,8 +175,8 @@ export function DataTableHeader<TData>({
   );
 }
 
-function renderHeaderContent<TData>(
-  header: Header<TData, unknown>,
+function renderHeaderContent<TData extends RowData>(
+  header: Header<DataTableFeatures, TData, unknown>,
   columnId: string,
   sortColumn: string | undefined,
   sortValue: string | undefined,

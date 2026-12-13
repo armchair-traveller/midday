@@ -18,6 +18,7 @@ import { formatDate } from "@midday/utils/format";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Ellipsis } from "lucide-react";
 import { useState } from "react";
+import type { SelectableDataTableFeatures } from "@/components/tables/core";
 import { useDocumentFilterParams } from "@/hooks/use-document-filter-params";
 import { useDocumentParams } from "@/hooks/use-document-params";
 import { useFileUrl } from "@/hooks/use-file-url";
@@ -68,7 +69,11 @@ function DownloadFileMenuItem({
   );
 }
 
-export const columns: ColumnDef<Document>[] = [
+export const columns: ColumnDef<
+  SelectableDataTableFeatures,
+  Document,
+  unknown
+>[] = [
   {
     id: "select",
     size: 50,
@@ -76,7 +81,6 @@ export const columns: ColumnDef<Document>[] = [
     maxSize: 50,
     enableResizing: false,
     enableHiding: false,
-    enableSorting: false,
     meta: {
       sticky: true,
       skeleton: { type: "checkbox" },

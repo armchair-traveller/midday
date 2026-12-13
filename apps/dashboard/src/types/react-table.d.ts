@@ -1,8 +1,12 @@
+import type { CellData, RowData, TableFeatures } from "@tanstack/react-table";
 import type { Dispatch, SetStateAction } from "react";
 import type { RouterOutputs } from "@/trpc/client";
 
 declare module "@tanstack/table-core" {
-  interface TableMeta<TData extends RowData> {
+  interface TableMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+  > {
     // Transaction table meta
     dateFormat?: string | null;
     timeFormat?: number | null;
@@ -29,7 +33,7 @@ declare module "@tanstack/table-core" {
     handleShare?: (pathTokens: string[]) => void;
     handleReprocess?: (id: string) => void;
 
-    // Categories table meta
+    // Categories & Products table meta
     deleteCategory?: (id: string) => void;
     onEdit?: (id: string) => void;
     expandedCategories?: Set<string>;
@@ -41,15 +45,16 @@ declare module "@tanstack/table-core" {
     deleteCustomer?: (id: string) => void;
     enrichCustomer?: (id: string) => void;
 
-    // Products table meta
-    onEdit?: (id: string) => void;
-
     // Members table meta
     currentUser?: RouterOutputs["team"]["members"][number];
     totalOwners?: number;
   }
 
-  interface ColumnMeta<TData extends RowData, TValue> {
+  interface ColumnMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+    TValue extends CellData = CellData,
+  > {
     className?: string;
     sticky?: boolean;
     sortField?: string;

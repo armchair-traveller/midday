@@ -1,5 +1,5 @@
 import { cn } from "@midday/ui/cn";
-import type { VisibilityState } from "@tanstack/react-table";
+import type { ColumnVisibilityState } from "@tanstack/react-table";
 import { useCallback, useMemo } from "react";
 import type { StickyColumnConfig } from "@/components/tables/core";
 import { STICKY_COLUMNS } from "@/utils/table-configs";
@@ -14,7 +14,7 @@ interface TableInterface {
 }
 
 interface UseStickyColumnsProps {
-  columnVisibility?: VisibilityState;
+  columnVisibility?: ColumnVisibilityState;
   table?: TableInterface;
   loading?: boolean;
   /** Sticky column configuration - defaults to transactions columns */

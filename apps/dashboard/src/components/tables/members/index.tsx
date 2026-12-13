@@ -9,12 +9,11 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   type ColumnFiltersState,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  useReactTable,
+  useTable,
 } from "@tanstack/react-table";
 import { useState } from "react";
 import { InviteTeamMembersModal } from "@/components/modals/invite-team-members-modal";
+import { filterableTableFeatures } from "@/components/tables/core";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 import { columns } from "./columns";
@@ -28,12 +27,11 @@ export function DataTable() {
     ...trpc.team.members.queryOptions(),
   });
 
-  const table = useReactTable({
+  const table = useTable({
+    features: filterableTableFeatures,
     getRowId: (row) => row.id,
-    data: data ?? [],
+    data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnFiltersChange: setColumnFilters,
     state: {
       columnFilters,
@@ -68,11 +66,7 @@ export function DataTable() {
         <TableBody>
           {table.getRowModel().rows?.length ? (
             table.getRowModel().rows.map((row) => (
-              <TableRow
-                key={row.id}
-                data-state={row.getIsSelected() && "selected"}
-                className="hover:bg-transparent"
-              >
+              <TableRow key={row.id} className="hover:bg-transparent">
                 {row.getAllCells().map((cell) => (
                   <TableCell
                     key={cell.id}

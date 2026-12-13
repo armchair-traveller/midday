@@ -8,10 +8,10 @@ The deployment runs on a **4-service footprint**:
 
 | Service                      | Role in Personal Midday v1                                                                                                                                                                                                                                                                                                                                                    |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Vercel**                   | Hosts the Next.js 16 dashboard (`apps/dashboard`), mounts the Hono API (`@midday/api`) at `apps/dashboard/src/app/api/[[...route]]/route.ts` (`nodejs` runtime, `maxDuration = 60`), serves same-origin `/api` requests and in-process SSR tRPC (`apps/dashboard/src/trpc/server.tsx`), and triggers scheduled invoice sweeps via Vercel Cron (`apps/dashboard/vercel.json`). |
-| **Hosted Supabase**          | Provides PostgreSQL (`pgvector` + `pg_trgm`), Supabase Auth (single-owner allowlisted login), and Supabase Storage (`vault` private bucket for invoices/documents and `avatars` public bucket for avatars/logos).                                                                                                                                                             |
-| **Resend**                   | Sends outbound transactional emails (invoices with optional PDF attachments, payment reminders, overdue alerts, and upcoming recurring notices) via a lazily initialized client in `@midday/notifications`.                                                                                                                                                                   |
-| **BYOK LLMs (`@midday/ai`)** | Unified Vercel AI SDK v6 (`ai@6.0.141`) provider layer supporting Google Gemini (`@ai-sdk/google`) and OpenAI (`@ai-sdk/openai`), with graceful fallback when no API key is set.                                                                                                                                                                                              |
+| **Vercel**                   | Hosts the Next.js `16.5` / React `19.3` dashboard (`apps/dashboard`, Tailwind CSS v4, TypeScript `7`), mounts the Hono v5 API (`@midday/api`, `hono@5.x` + `@hono/vercel`) at `apps/dashboard/src/app/api/[[...route]]/route.ts` (`nodejs` runtime, `maxDuration = 60`), serves same-origin `/api` requests and in-process SSR tRPC (`apps/dashboard/src/trpc/server.tsx`), and triggers scheduled invoice sweeps via Vercel Cron (`apps/dashboard/vercel.json`). |
+| **Hosted Supabase**          | Provides PostgreSQL (`pgvector` + `pg_trgm`), Supabase Auth (single-owner allowlisted login), and Supabase Storage (`vault` private bucket for invoices/documents and `avatars` public bucket for avatars/logos).                                                                                                                                                                                                                        |
+| **Resend**                   | Sends outbound transactional emails rendered with React Email v6 (`@midday/email`: invoices with optional PDF attachments, payment reminders, overdue alerts, and upcoming recurring notices) via a lazily initialized client in `@midday/notifications`.                                                                                                                                                                                |
+| **BYOK LLMs (`@midday/ai`)** | Unified Vercel AI SDK v7 (`ai@7.x`) provider layer supporting Google Gemini (`@ai-sdk/google`) and OpenAI (`@ai-sdk/openai`), with graceful fallback when no API key is set.                                                                                                                                                                                                                                                              |
 
 ### What Was Kept vs. Stripped
 
@@ -79,7 +79,7 @@ Run the command once per secret below (each produces a 64-character / 32-byte he
 
 ### 6. Optional BYOK AI (`@midday/ai`)
 
-All AI features run through `packages/ai` on Vercel AI SDK v6. Set **either** a Google or OpenAI key (or neither):
+All AI features run through `packages/ai` on Vercel AI SDK v7 (`ai@7.x`). Set **either** a Google or OpenAI key (or neither):
 
 | Variable                       | Default / Auto-Detection                                          | Description                                                                       |
 | ------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -166,9 +166,10 @@ When you send an invoice (`create_and_send`) or reminder, Personal Midday render
 1. Import your repository in the [Vercel Dashboard](https://vercel.com/new).
 2. Set **Root Directory** to `apps/dashboard`.
 3. Verify build settings (Vercel detects Bun from root `bun.lock` and Next.js in `apps/dashboard`):
+   - **Node.js Version:** `24.x` (minimum `>= 22.13`)
    - **Framework Preset:** Next.js
    - **Install Command:** `bun install` (runs at monorepo root; leave default or set explicitly if needed)
-   - **Build Command:** `bun run build` (inside `apps/dashboard`, which runs `NODE_ENV=production next build --turbopack`)
+   - **Build Command:** `bun run build` (inside `apps/dashboard`, which runs `NODE_ENV=production next build`)
    - Ensure **Include source files outside of the Root Directory in the Build Step** stays enabled (Vercel default for monorepos).
 4. Add all required environment variables from the tables above in **Project Settings -> Environment Variables** (including `CRON_SECRET`).
 5. Deploy and verify health:
@@ -237,7 +238,7 @@ SELECT cron.schedule(
 
 ## Non-Docker Local Development
 
-**Prerequisites:** [Bun](https://bun.sh) (`1.3.11+`) and a configured Hosted Supabase project. No Docker or local Redis is needed.
+**Prerequisites:** [Bun](https://bun.sh) (`1.4.5+`), Node.js `>= 22.13` (recommended `24+`), and a configured Hosted Supabase project. No Docker or local Redis is needed.
 
 ```bash
 # 1. Install workspace dependencies

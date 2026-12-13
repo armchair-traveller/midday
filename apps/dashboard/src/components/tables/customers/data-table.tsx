@@ -5,7 +5,7 @@ import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
 import { Table, TableBody, TableCell, TableRow } from "@midday/ui/table";
 import { useMutation, useSuspenseInfiniteQuery } from "@tanstack/react-query";
-import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { useTable } from "@tanstack/react-table";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import {
   useCallback,
@@ -14,7 +14,7 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { VirtualRow } from "@/components/tables/core";
+import { dataTableFeatures, VirtualRow } from "@/components/tables/core";
 import { useCustomerFilterParams } from "@/hooks/use-customer-filter-params";
 import { useCustomerParams } from "@/hooks/use-customer-params";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
@@ -51,7 +51,7 @@ export function DataTable({ initialSettings }: Props) {
   const { filter, hasFilters } = useCustomerFilterParams();
   const { params } = useSortParams();
   const parentRef = useRef<HTMLDivElement>(null);
-  const { setColumns } = useCustomersStore();
+  const setColumns = useCustomersStore((s) => s.setColumns);
 
   const deferredSearch = useDeferredValue(filter.q);
 
@@ -141,11 +141,11 @@ export function DataTable({ initialSettings }: Props) {
     [handleDeleteCustomer, handleEnrichCustomer],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: dataTableFeatures,
     data: tableData,
     getRowId: (row) => row.id,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     enableColumnResizing: true,
     columnResizeMode: "onChange",
@@ -163,9 +163,10 @@ export function DataTable({ initialSettings }: Props) {
   const { sensors, handleDragEnd } = useTableDnd(table);
 
   // Sync columns to store for column visibility toggle
+  const leafColumns = table.getAllLeafColumns();
   useEffect(() => {
-    setColumns(table.getAllLeafColumns());
-  }, [table, setColumns, columnVisibility]);
+    setColumns([...leafColumns]);
+  }, [columnVisibility, leafColumns, setColumns]);
 
   // Use the reusable sticky columns hook
   const { getStickyStyle, getStickyClassName } = useStickyColumns({

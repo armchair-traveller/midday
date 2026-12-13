@@ -7,14 +7,17 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
-import type { Table } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
 import { useCallback } from "react";
+import type { DataTableInstance } from "@/components/tables/core";
 
 /**
  * Hook for table column drag-and-drop reordering
  * Provides sensors and drag end handler for DndContext
  */
-export function useTableDnd<TData>(table: Table<TData>) {
+export function useTableDnd<TData extends RowData>(
+  table: DataTableInstance<TData>,
+) {
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {

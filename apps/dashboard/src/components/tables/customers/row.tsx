@@ -3,10 +3,11 @@
 import { cn } from "@midday/ui/cn";
 import { TableCell, TableRow } from "@midday/ui/table";
 import { flexRender, type Row } from "@tanstack/react-table";
+import type { DataTableFeatures } from "@/components/tables/core";
 import type { Customer } from "./columns";
 
 type Props = {
-  row: Row<Customer>;
+  row: Row<DataTableFeatures, Customer>;
   setOpen: (id?: string) => void;
 };
 

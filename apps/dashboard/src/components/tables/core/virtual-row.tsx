@@ -6,17 +6,30 @@ import type {
   Cell,
   ColumnOrderState,
   ColumnSizingState,
-  Row,
-  VisibilityState,
+  ColumnVisibilityState,
+  RowData,
 } from "@tanstack/react-table";
-import { flexRender } from "@tanstack/react-table";
+import { FlexRender } from "@tanstack/react-table";
 import type React from "react";
 import type { CSSProperties } from "react";
 import { memo } from "react";
+import type {
+  DataTableFeatures,
+  DataTableRow,
+  SelectableDataTableFeatures,
+} from "./features";
 import { ACTIONS_FULL_WIDTH_CELL_CLASS, type TableColumnMeta } from "./types";
 
-interface VirtualRowProps<TData> {
-  row: Row<TData>;
+function isSelectableCell<TData extends RowData>(
+  cell:
+    | Cell<DataTableFeatures, TData, unknown>
+    | Cell<SelectableDataTableFeatures, TData, unknown>,
+): cell is Cell<SelectableDataTableFeatures, TData, unknown> {
+  return "getIsSelected" in cell.row;
+}
+
+interface VirtualRowProps<TData extends RowData> {
+  row: DataTableRow<TData>;
   virtualStart: number;
   rowHeight: number;
   onCellClick?: (rowId: string, columnId: string) => void;
@@ -25,12 +38,12 @@ interface VirtualRowProps<TData> {
   nonClickableColumns?: Set<string>;
   columnSizing?: ColumnSizingState;
   columnOrder?: ColumnOrderState;
-  columnVisibility?: VisibilityState;
+  columnVisibility?: ColumnVisibilityState;
   isSelected?: boolean;
   isExporting?: boolean;
 }
 
-function VirtualRowInner<TData>({
+function VirtualRowInner<TData extends RowData>({
   row,
   virtualStart,
   rowHeight,
@@ -64,7 +77,7 @@ function VirtualRowInner<TData>({
         contain: "layout style paint",
       }}
     >
-      {cells.map((cell: Cell<TData, unknown>, cellIndex: number) => {
+      {cells.map((cell, cellIndex) => {
         const columnId = cell.column.id;
         const meta = cell.column.columnDef.meta as TableColumnMeta | undefined;
         const isSticky = meta?.sticky ?? false;
@@ -101,7 +114,11 @@ function VirtualRowInner<TData>({
             }}
           >
             <div className="w-full overflow-hidden truncate">
-              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              {isSelectableCell(cell) ? (
+                <FlexRender cell={cell} />
+              ) : (
+                <FlexRender cell={cell} />
+              )}
             </div>
           </TableCell>
         );
@@ -111,7 +128,7 @@ function VirtualRowInner<TData>({
 }
 
 // Custom comparison for memo - re-render when row data, position, or column state changes
-function arePropsEqual<TData>(
+function arePropsEqual<TData extends RowData>(
   prevProps: VirtualRowProps<TData>,
   nextProps: VirtualRowProps<TData>,
 ): boolean {
@@ -133,6 +150,8 @@ function arePropsEqual<TData>(
 }
 
 // Export memoized component with generics
-export const VirtualRow = memo(VirtualRowInner, arePropsEqual) as <TData>(
+export const VirtualRow = memo(VirtualRowInner, arePropsEqual) as <
+  TData extends RowData,
+>(
   props: VirtualRowProps<TData>,
 ) => React.ReactNode;

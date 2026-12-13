@@ -1,6 +1,22 @@
 // Core table components and utilities
 export { BottomBar } from "./bottom-bar";
 export { EmptyState, NoResults } from "./empty-states";
+export {
+  type CoreTableFeatures,
+  coreTableFeatures,
+  type DataTableColumnDef,
+  type DataTableFeatures,
+  type DataTableHeaderCell,
+  type DataTableInstance,
+  type DataTableRow,
+  dataTableFeatures,
+  type FilterableTableFeatures,
+  filterableTableFeatures,
+  type SearchableSortableTableFeatures,
+  type SelectableDataTableFeatures,
+  searchableSortableTableFeatures,
+  selectableDataTableFeatures,
+} from "./features";
 export { SkeletonCell } from "./skeleton-cell";
 export { TableSkeleton } from "./table-skeleton";
 export {

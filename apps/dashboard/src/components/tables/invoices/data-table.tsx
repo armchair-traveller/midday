@@ -3,11 +3,14 @@
 import { closestCenter, DndContext } from "@dnd-kit/core";
 import { Table, TableBody } from "@midday/ui/table";
 import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
-import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { useTable } from "@tanstack/react-table";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { VirtualRow } from "@/components/tables/core";
+import {
+  selectableDataTableFeatures,
+  VirtualRow,
+} from "@/components/tables/core";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { useInvoiceFilterParams } from "@/hooks/use-invoice-filter-params";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
@@ -44,7 +47,9 @@ export function DataTable({ initialSettings }: Props) {
   const { data: user } = useUserQuery();
   const parentRef = useRef<HTMLDivElement>(null);
 
-  const { setColumns, setRowSelection, rowSelection } = useInvoiceStore();
+  const setColumns = useInvoiceStore((s) => s.setColumns);
+  const setRowSelection = useInvoiceStore((s) => s.setRowSelection);
+  const rowSelection = useInvoiceStore((s) => s.rowSelection);
 
   // Hide header and summary grid on scroll
   useScrollHeader(parentRef, { extraOffset: SUMMARY_GRID_HEIGHTS.invoices });
@@ -89,12 +94,12 @@ export function DataTable({ initialSettings }: Props) {
     [user?.dateFormat, user?.timeFormat],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: selectableDataTableFeatures,
     data: tableData,
     getRowId: ({ id }) => id,
     columns,
     onRowSelectionChange: setRowSelection,
-    getCoreRowModel: getCoreRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     // Column resizing
     enableColumnResizing: true,
@@ -154,9 +159,10 @@ export function DataTable({ initialSettings }: Props) {
     fetchNextPage,
   });
 
+  const leafColumns = table.getAllLeafColumns();
   useEffect(() => {
-    setColumns(table.getAllLeafColumns());
-  }, [columnVisibility, setColumns, table]);
+    setColumns([...leafColumns]);
+  }, [columnVisibility, leafColumns, setColumns]);
 
   const showBottomBar = Object.keys(rowSelection).length > 0;
 

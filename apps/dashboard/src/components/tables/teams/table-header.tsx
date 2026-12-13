@@ -5,9 +5,10 @@ import { Button } from "@midday/ui/button";
 import { Input } from "@midday/ui/input";
 import type { Table } from "@tanstack/react-table";
 import Link from "next/link";
+import type { FilterableTableFeatures } from "@/components/tables/core";
 
 type Props = {
-  table?: Table<RouterOutputs["team"]["list"][number]>;
+  table?: Table<FilterableTableFeatures, RouterOutputs["team"]["list"][number]>;
 };
 
 export function DataTableHeader({ table }: Props) {

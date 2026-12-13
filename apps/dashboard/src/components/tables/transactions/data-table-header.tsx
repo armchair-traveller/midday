@@ -7,13 +7,14 @@ import {
 import { Button } from "@midday/ui/button";
 import { Checkbox } from "@midday/ui/checkbox";
 import { TableHead, TableHeader, TableRow } from "@midday/ui/table";
-import type { Header, Table } from "@tanstack/react-table";
+import type { Header, RowData, Table } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useMemo } from "react";
 import { HorizontalPagination } from "@/components/horizontal-pagination";
 import {
   ACTIONS_FULL_WIDTH_HEADER_CLASS,
   ACTIONS_STICKY_HEADER_CLASS,
+  type SelectableDataTableFeatures,
   type TableScrollState,
 } from "@/components/tables/core";
 import { DraggableHeader } from "@/components/tables/draggable-header";
@@ -26,13 +27,13 @@ import {
   STICKY_COLUMNS,
 } from "@/utils/table-configs";
 
-interface Props<TData> {
-  table?: Table<TData>;
+interface Props<TData extends RowData> {
+  table?: Table<SelectableDataTableFeatures, TData>;
   loading?: boolean;
   tableScroll?: TableScrollState;
 }
 
-export function DataTableHeader<TData>({
+export function DataTableHeader<TData extends RowData>({
   table,
   loading,
   tableScroll,
@@ -184,13 +185,13 @@ export function DataTableHeader<TData>({
 /**
  * Renders the content inside a header cell
  */
-function renderHeaderContent<TData>(
-  header: Header<TData, unknown>,
+function renderHeaderContent<TData extends RowData>(
+  header: Header<SelectableDataTableFeatures, TData, unknown>,
   columnId: string,
   sortColumn: string | undefined,
   sortValue: string | undefined,
   createSortQuery: (name: string) => void,
-  table: Table<TData>,
+  table: Table<SelectableDataTableFeatures, TData>,
   tableScroll?: TableScrollState,
 ) {
   const sortField = SORT_FIELD_MAPS.transactions[columnId];

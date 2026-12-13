@@ -23,6 +23,7 @@ import { formatDistanceToNowStrict } from "date-fns";
 import Link from "next/link";
 import { memo, useCallback } from "react";
 import { FormatAmount } from "@/components/format-amount";
+import type { DataTableFeatures } from "@/components/tables/core";
 import { useCustomerParams } from "@/hooks/use-customer-params";
 import { getWebsiteLogo } from "@/utils/logos";
 
@@ -189,7 +190,7 @@ const WebsiteCell = memo(({ website }: { website: string | null }) => {
 
 WebsiteCell.displayName = "WebsiteCell";
 
-export const columns: ColumnDef<Customer>[] = [
+export const columns: ColumnDef<DataTableFeatures, Customer, unknown>[] = [
   {
     id: "name",
     accessorKey: "name",
@@ -222,7 +223,7 @@ export const columns: ColumnDef<Customer>[] = [
       headerLabel: "Contact",
       className: "w-[260px] min-w-[180px]",
     },
-    cell: ({ row }) => row.getValue("contact") ?? "-",
+    cell: ({ row }) => row.original.contact ?? "-",
   },
   {
     id: "email",
@@ -237,7 +238,7 @@ export const columns: ColumnDef<Customer>[] = [
       headerLabel: "Email",
       className: "w-[300px] min-w-[220px]",
     },
-    cell: ({ row }) => row.getValue("email") ?? "-",
+    cell: ({ row }) => row.original.email ?? "-",
   },
   {
     id: "invoices",
@@ -494,7 +495,6 @@ export const columns: ColumnDef<Customer>[] = [
     minSize: 100,
     maxSize: 100,
     enableResizing: false,
-    enableSorting: false,
     enableHiding: false,
     meta: {
       sticky: true,

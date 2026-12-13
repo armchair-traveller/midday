@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Document, Page, PasswordResponses, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import { Alert, AlertDescription } from "@midday/ui/alert";
@@ -9,6 +9,7 @@ import { Icons } from "@midday/ui/icons";
 import { Input } from "@midday/ui/input";
 import { Skeleton } from "@midday/ui/skeleton";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
@@ -184,7 +185,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
           panning={{ disabled: false }}
           wheel={{ wheelDisabled: true, touchPadDisabled: false, step: 0.5 }}
           pinch={{ step: 5 }}
-          alignmentAnimation={{ sizeX: 0, sizeY: 0 }}
+          autoAlignment={{ sizeX: 0, sizeY: 0 }}
         >
           <TransformComponent
             wrapperStyle={{
@@ -198,31 +199,46 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
             wrapperClass="[&:active]:cursor-grabbing"
           >
             <div className="pb-24">
-              <Document
+              <ErrorBoundary
                 key={`${url}_${isPasswordProtected}`}
-                file={url}
-                onLoadSuccess={onDocumentLoadSuccess}
-                onLoadError={onDocumentLoadError}
-                onPassword={onPassword}
-                loading={<Skeleton className="w-full h-[calc(100vh-6rem)]" />}
-                error={
+                onError={onDocumentLoadError}
+                fallback={
                   <div className="flex flex-col items-center justify-center h-full w-full gap-2 text-muted-foreground">
                     <Icons.BrokenImage className="size-8" />
                     <p className="text-sm">File not found</p>
                   </div>
                 }
               >
-                {numPages &&
-                  Array.from(new Array(numPages), (_, index) => (
-                    <Page
-                      width={maxWidth}
-                      key={`${url}_${index + 1}`}
-                      pageNumber={index + 1}
-                      renderAnnotationLayer={false}
-                      renderTextLayer={true}
-                    />
-                  ))}
-              </Document>
+                <Suspense
+                  fallback={
+                    <Skeleton className="w-full h-[calc(100vh-6rem)]" />
+                  }
+                >
+                  <Document
+                    file={url}
+                    onLoadSuccess={onDocumentLoadSuccess}
+                    onLoadError={onDocumentLoadError}
+                    onPassword={onPassword}
+                  >
+                    {numPages &&
+                      Array.from(new Array(numPages), (_, index) => (
+                        <Suspense
+                          key={`${url}_${index + 1}`}
+                          fallback={
+                            <Skeleton className="w-full h-[calc(100vh-6rem)]" />
+                          }
+                        >
+                          <Page
+                            width={maxWidth}
+                            pageNumber={index + 1}
+                            renderAnnotationLayer={false}
+                            renderTextLayer={true}
+                          />
+                        </Suspense>
+                      ))}
+                  </Document>
+                </Suspense>
+              </ErrorBoundary>
             </div>
           </TransformComponent>
         </TransformWrapper>

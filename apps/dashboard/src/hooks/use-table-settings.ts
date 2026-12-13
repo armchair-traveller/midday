@@ -3,7 +3,7 @@
 import type {
   ColumnOrderState,
   ColumnSizingState,
-  VisibilityState,
+  ColumnVisibilityState,
 } from "@tanstack/react-table";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { updateTableSettingsAction } from "@/actions/update-table-settings-action";
@@ -22,8 +22,10 @@ interface UseTableSettingsProps {
 }
 
 interface UseTableSettingsReturn {
-  columnVisibility: VisibilityState;
-  setColumnVisibility: React.Dispatch<React.SetStateAction<VisibilityState>>;
+  columnVisibility: ColumnVisibilityState;
+  setColumnVisibility: React.Dispatch<
+    React.SetStateAction<ColumnVisibilityState>
+  >;
   columnSizing: ColumnSizingState;
   setColumnSizing: React.Dispatch<React.SetStateAction<ColumnSizingState>>;
   columnOrder: ColumnOrderState;
@@ -42,9 +44,8 @@ export function useTableSettings({
   // Merge initial settings with defaults
   const settings = mergeWithDefaults(initialSettings, tableId);
 
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
-    settings.columns,
-  );
+  const [columnVisibility, setColumnVisibility] =
+    useState<ColumnVisibilityState>(settings.columns);
   const [columnSizing, setColumnSizing] = useState<ColumnSizingState>(
     settings.sizing,
   );
@@ -63,7 +64,7 @@ export function useTableSettings({
   // Persist settings to unified cookie
   const persistSettings = useCallback(
     (
-      visibility: VisibilityState,
+      visibility: ColumnVisibilityState,
       sizing: ColumnSizingState,
       order: ColumnOrderState,
     ) => {

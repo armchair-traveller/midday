@@ -8,12 +8,15 @@ import {
   useQueryClient,
   useSuspenseInfiniteQuery,
 } from "@tanstack/react-query";
-import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { useTable } from "@tanstack/react-table";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useMemo, useRef } from "react";
 import { useCopyToClipboard, useDebounceCallback } from "usehooks-ts";
-import { VirtualRow } from "@/components/tables/core";
+import {
+  selectableDataTableFeatures,
+  VirtualRow,
+} from "@/components/tables/core";
 import { NoResults } from "@/components/vault/empty-states";
 import { VaultGetStarted } from "@/components/vault/vault-get-started";
 import { useDocumentFilterParams } from "@/hooks/use-document-filter-params";
@@ -213,12 +216,12 @@ export function DataTable({ initialSettings }: Props) {
     [handleDelete, handleShare, handleReprocess],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: selectableDataTableFeatures,
     data: documents,
     getRowId: ({ id }) => id,
     columns,
     onRowSelectionChange: setRowSelection,
-    getCoreRowModel: getCoreRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     // Column resizing
     enableColumnResizing: true,

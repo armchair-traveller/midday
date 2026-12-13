@@ -184,7 +184,7 @@ export function TransactionAttachments({
     }
   };
 
-  const onDrop = async (acceptedFiles: Array<Attachment>) => {
+  const onDrop = async (acceptedFiles: File[]) => {
     if (acceptedFiles.length === 0) {
       return;
     }
@@ -208,7 +208,7 @@ export function TransactionAttachments({
           const { path } = await uploadFile({
             bucket: "vault",
             path: [user?.teamId ?? "", "transactions", id, filename],
-            file: acceptedFile as File,
+            file: acceptedFile,
           });
 
           return {

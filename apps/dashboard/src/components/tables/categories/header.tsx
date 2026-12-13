@@ -3,11 +3,12 @@
 import { Button } from "@midday/ui/button";
 import { Input } from "@midday/ui/input";
 import type { Table } from "@tanstack/react-table";
+import type { CoreTableFeatures } from "@/components/tables/core";
 import { useCategoryParams } from "@/hooks/use-category-params";
-import type { Category } from "./columns";
+import type { FlattenedCategory } from "./columns";
 
 type Props = {
-  table?: Table<Category>;
+  table?: Table<CoreTableFeatures, FlattenedCategory>;
 };
 
 export function Header({ table }: Props) {

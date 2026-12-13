@@ -7,9 +7,13 @@ import { Input } from "@midday/ui/input";
 import type { Table } from "@tanstack/react-table";
 import { useState } from "react";
 import { InviteTeamMembersModal } from "@/components/modals/invite-team-members-modal";
+import type { FilterableTableFeatures } from "@/components/tables/core";
 
 type Props = {
-  table?: Table<RouterOutputs["team"]["teamInvites"][number]>;
+  table?: Table<
+    FilterableTableFeatures,
+    RouterOutputs["team"]["teamInvites"][number]
+  >;
 };
 
 export function DataTableHeader({ table }: Props) {

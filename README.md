@@ -4,10 +4,10 @@ A lean, self-contained **personal-use** financial workspace adapted from [`midda
 
 ## Stack (4 Core Services)
 
-1. **Vercel** — Next.js 16 dashboard (`apps/dashboard`) with the Hono API (`@midday/api`) mounted at `/api/[[...route]]` and daily Vercel Cron for invoice sweeps.
+1. **Vercel** — Next.js `16.5` / React `19.3` dashboard (`apps/dashboard`, Tailwind CSS v4, TypeScript `7`) with the Hono v5 (`hono@5.x` + `@hono/vercel`) API (`@midday/api`) mounted at `/api/[[...route]]` and daily Vercel Cron for invoice sweeps.
 2. **Hosted Supabase** — PostgreSQL (`pgvector` + `pg_trgm`), single-owner allowlisted Auth, and Storage (`vault` + `avatars` buckets).
-3. **Resend** — Outbound email for invoice delivery, reminders, and overdue alerts.
-4. **BYOK LLMs (`@midday/ai`)** — Unified Vercel AI SDK v6 layer supporting Google Gemini and OpenAI, with graceful degradation when no API key is configured.
+3. **Resend** — Outbound email rendered with React Email v6 (`@midday/email`) for invoice delivery, reminders, and overdue alerts.
+4. **BYOK LLMs (`@midday/ai`)** — Unified Vercel AI SDK v7 (`ai@7.x`) layer supporting Google Gemini and OpenAI, with graceful degradation when no API key is configured.
 
 ## Key Features
 
@@ -18,7 +18,7 @@ A lean, self-contained **personal-use** financial workspace adapted from [`midda
 
 ## Quick Start (Local, No Docker)
 
-Requires [Bun](https://bun.sh) (`1.3.11+`) and a Hosted Supabase project initialized with the SQL scripts in `packages/db/supabase/`.
+Requires [Bun](https://bun.sh) (`1.4.5+`), Node.js `>= 22.13` (recommended `24+`), and a Hosted Supabase project initialized with the SQL scripts in `packages/db/supabase/`.
 
 ```bash
 bun install

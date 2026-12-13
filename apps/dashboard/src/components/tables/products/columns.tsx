@@ -15,6 +15,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { formatDistanceToNow } from "date-fns";
 import { memo, useCallback } from "react";
 import { FormatAmount } from "@/components/format-amount";
+import type { SearchableSortableTableFeatures } from "@/components/tables/core";
 
 export type Product = RouterOutputs["invoiceProducts"]["get"][number];
 
@@ -64,7 +65,11 @@ const ActionsCell = memo(
 
 ActionsCell.displayName = "ActionsCell";
 
-export const columns: ColumnDef<Product>[] = [
+export const columns: ColumnDef<
+  SearchableSortableTableFeatures,
+  Product,
+  unknown
+>[] = [
   {
     accessorKey: "name",
     header: "Name",

@@ -1,4 +1,5 @@
 import type { RouterOutputs } from "@api/trpc/routers/_app";
+import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
 import {
   AlertDialog,
@@ -27,19 +28,18 @@ import {
   SelectValue,
 } from "@midday/ui/select";
 import { useToast } from "@midday/ui/use-toast";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef, FilterFn, Row } from "@tanstack/react-table";
 import { Ellipsis, LoaderCircle } from "lucide-react";
-import { useI18n } from "@/locales/client";
-import "@tanstack/react-table";
-import { useOpenPanel } from "@midday/events/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import type { FilterableTableFeatures } from "@/components/tables/core";
+import { useI18n } from "@/locales/client";
 import { useTRPC } from "@/trpc/client";
 
 type TeamMember = RouterOutputs["team"]["members"][number];
 
-const userFilterFn: FilterFn<TeamMember> = (
-  row: Row<TeamMember>,
+const userFilterFn: FilterFn<FilterableTableFeatures, TeamMember> = (
+  row: Row<FilterableTableFeatures, TeamMember>,
   _: string,
   filterValue: string,
 ) => {
@@ -48,7 +48,11 @@ const userFilterFn: FilterFn<TeamMember> = (
   return memberName?.includes(filterValue.toLowerCase()) ?? false;
 };
 
-export const columns: ColumnDef<TeamMember>[] = [
+export const columns: ColumnDef<
+  FilterableTableFeatures,
+  TeamMember,
+  unknown
+>[] = [
   {
     id: "user",
     accessorKey: "user.full_name",

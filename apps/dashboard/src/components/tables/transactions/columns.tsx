@@ -23,11 +23,12 @@ import { FormatAmount } from "@/components/format-amount";
 import { InlineAssignUser } from "@/components/inline-assign-user";
 import { InlineSelectCategory } from "@/components/inline-select-category";
 import { InlineSelectTags } from "@/components/inline-select-tags";
+import type { SelectableDataTableFeatures } from "@/components/tables/core";
 import { TransactionBankAccount } from "@/components/transaction-bank-account";
 import { TransactionMethod } from "@/components/transaction-method";
 import { TransactionStatus } from "@/components/transaction-status";
 
-type Transaction = RouterOutputs["transactions"]["get"]["data"][number];
+export type Transaction = RouterOutputs["transactions"]["get"]["data"][number];
 
 const SelectCell = memo(
   ({
@@ -275,7 +276,11 @@ const ActionsCell = memo(
 
 ActionsCell.displayName = "ActionsCell";
 
-export const columns: ColumnDef<Transaction>[] = [
+export const columns: ColumnDef<
+  SelectableDataTableFeatures,
+  Transaction,
+  unknown
+>[] = [
   {
     id: "select",
     size: 50,
@@ -318,7 +323,6 @@ export const columns: ColumnDef<Transaction>[] = [
         />
       );
     },
-    enableSorting: false,
     enableHiding: false,
   },
   {
@@ -713,7 +717,6 @@ export const columns: ColumnDef<Transaction>[] = [
     minSize: 100,
     maxSize: 100,
     enableResizing: false,
-    enableSorting: false,
     enableHiding: false,
     meta: {
       sticky: true,
