@@ -78,14 +78,20 @@ type NextFetchInit = RequestInit & {
 export async function getEnabledAuthProviders(
   options: GetEnabledAuthProvidersOptions = {},
 ): Promise<EnabledAuthProviders> {
-  const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  const rawUrl = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const rawUrl = (
+    options.env !== undefined
+      ? options.env.NEXT_PUBLIC_SUPABASE_URL
+      : process.env.NEXT_PUBLIC_SUPABASE_URL
+  )?.trim();
   const apiKey =
-    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-    env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    options.env !== undefined
+      ? options.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+        options.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+      : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
   if (!rawUrl || !apiKey) {
     return createFallbackProviders();

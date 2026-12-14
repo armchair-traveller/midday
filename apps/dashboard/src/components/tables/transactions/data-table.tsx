@@ -44,6 +44,7 @@ import {
   useTransactionsStore,
 } from "@/store/transactions";
 import { useTRPC } from "@/trpc/client";
+import { getUrl } from "@/utils/environment";
 import { STICKY_COLUMNS } from "@/utils/table-configs";
 import { getColumnIds, type TableSettings } from "@/utils/table-settings";
 import { BulkEditBar } from "./bulk-edit-bar";
@@ -272,7 +273,7 @@ export function DataTable({ initialSettings, initialTab }: Props) {
   const copyUrl = useCallback((id: string) => {
     try {
       window.navigator.clipboard.writeText(
-        `${process.env.NEXT_PUBLIC_URL}/transactions/?transactionId=${id}`,
+        `${getUrl()}/transactions/?transactionId=${id}`,
       );
 
       toast({

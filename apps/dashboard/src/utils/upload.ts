@@ -9,27 +9,46 @@ type ResumableUploadParams = {
   onProgress?: (bytesUploaded: number, bytesTotal: number) => void;
 };
 
+function resolveSupabaseResumableUploadEndpoint(
+  supabaseUrl: string | undefined,
+  supabaseId: string | undefined,
+): string {
+  const normalizedUrl = supabaseUrl?.trim();
+  if (normalizedUrl) {
+    const normalized = normalizedUrl.replace(/\/+$/, "");
+    return `${normalized}/storage/v1/upload/resumable`;
+  }
+
+  const normalizedId = supabaseId?.trim();
+  if (normalizedId) {
+    return `https://${normalizedId}.supabase.co/storage/v1/upload/resumable`;
+  }
+
+  throw new Error(
+    "Missing NEXT_PUBLIC_SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_ID) for resumable upload.",
+  );
+}
+
 /**
  * Resolves the Supabase TUS resumable upload endpoint from
  * `NEXT_PUBLIC_SUPABASE_URL` (preferred) with fallback to
  * `NEXT_PUBLIC_SUPABASE_ID`.
  */
 export function getSupabaseResumableUploadEndpoint(
-  env: Record<string, string | undefined> = process.env,
+  env?: Record<string, string | undefined>,
 ): string {
-  const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  if (supabaseUrl) {
-    const normalized = supabaseUrl.replace(/\/+$/, "");
-    return `${normalized}/storage/v1/upload/resumable`;
+  if (env !== undefined) {
+    return resolveSupabaseResumableUploadEndpoint(
+      env.NEXT_PUBLIC_SUPABASE_URL,
+      env.NEXT_PUBLIC_SUPABASE_ID,
+    );
   }
 
-  const supabaseId = env.NEXT_PUBLIC_SUPABASE_ID?.trim();
-  if (supabaseId) {
-    return `https://${supabaseId}.supabase.co/storage/v1/upload/resumable`;
-  }
-
-  throw new Error(
-    "Missing NEXT_PUBLIC_SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_ID) for resumable upload.",
+  // Direct literal `process.env.NEXT_PUBLIC_*` reads are required so
+  // Next.js / Turbopack statically inlines them into client bundles.
+  return resolveSupabaseResumableUploadEndpoint(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_ID,
   );
 }
 
@@ -44,7 +63,10 @@ export async function resumableUpload(
   const filename = stripSpecialCharacters(file.name);
 
   const fullPath = decodeURIComponent([...path, filename].join("/"));
-  const endpoint = getSupabaseResumableUploadEndpoint();
+  const endpoint = resolveSupabaseResumableUploadEndpoint(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_ID,
+  );
 
   return new Promise((resolve, reject) => {
     const upload = new tus.Upload(file, {

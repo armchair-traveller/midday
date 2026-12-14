@@ -96,17 +96,26 @@ export function getAllowedLogoHosts(
   env?: Record<string, string | undefined>,
 ): Set<string> {
   const hosts = new Set<string>(STATIC_ALLOWED_HOSTS);
-  const sourceEnv = env ?? process.env;
 
-  const candidates = [
-    sourceEnv.NEXT_PUBLIC_SUPABASE_URL,
-    sourceEnv.SUPABASE_URL,
-    sourceEnv.NEXT_PUBLIC_URL,
-    sourceEnv.DASHBOARD_URL,
-    sourceEnv.VERCEL_PROJECT_PRODUCTION_URL,
-    sourceEnv.VERCEL_URL,
-    ...(env ? [] : [getAppUrl()]),
-  ];
+  const candidates =
+    env !== undefined
+      ? [
+          env.NEXT_PUBLIC_SUPABASE_URL,
+          env.SUPABASE_URL,
+          env.NEXT_PUBLIC_URL,
+          env.DASHBOARD_URL,
+          env.VERCEL_PROJECT_PRODUCTION_URL,
+          env.VERCEL_URL,
+        ]
+      : [
+          process.env.NEXT_PUBLIC_SUPABASE_URL,
+          process.env.SUPABASE_URL,
+          process.env.NEXT_PUBLIC_URL,
+          process.env.DASHBOARD_URL,
+          process.env.VERCEL_PROJECT_PRODUCTION_URL,
+          process.env.VERCEL_URL,
+          getAppUrl(),
+        ];
 
   for (const candidate of candidates) {
     const hostname = extractHostname(candidate);
@@ -126,8 +135,9 @@ export function isAllowedLogoUrl(
 
   try {
     const parsed = new URL(url);
-    const sourceEnv = env ?? process.env;
-    const isProduction = sourceEnv.NODE_ENV === "production";
+    const isProduction =
+      (env !== undefined ? env.NODE_ENV : process.env.NODE_ENV) ===
+      "production";
 
     if (parsed.protocol !== "https:") {
       if (isProduction || parsed.protocol !== "http:") {

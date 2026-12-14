@@ -1,6 +1,56 @@
 import { describe, expect, test } from "bun:test";
 import { getApiUrl, getAppUrl, getCdnUrl, getEmailUrl } from "./envs";
 
+function withEnv(
+  overrides: Record<string, string | undefined>,
+  fn: () => void,
+) {
+  const saved: Record<string, string | undefined> = {};
+  for (const key of Object.keys(overrides)) {
+    saved[key] = process.env[key];
+    const value = overrides[key];
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
+  }
+
+  try {
+    fn();
+  } finally {
+    for (const key of Object.keys(overrides)) {
+      const value = saved[key];
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  }
+}
+
+function withWindowOrigin(origin: string | undefined, fn: () => void) {
+  const globalObj = globalThis as {
+    window?: { location?: { origin?: string } };
+  };
+  const hadWindow = "window" in globalObj;
+  const originalWindow = globalObj.window;
+
+  globalObj.window =
+    origin === undefined ? { location: {} } : { location: { origin } };
+
+  try {
+    fn();
+  } finally {
+    if (hadWindow) {
+      globalObj.window = originalWindow;
+    } else {
+      delete globalObj.window;
+    }
+  }
+}
+
 describe("envs URL resolution", () => {
   test("falls back to http://localhost:3000 when no URL env vars are set", () => {
     const env = {};
@@ -63,5 +113,79 @@ describe("envs URL resolution", () => {
 
     expect(getAppUrl(env)).toBe("http://localhost:3001");
     expect(getApiUrl(env)).toBe("http://localhost:3001/api");
+  });
+
+  test("reads process.env literals directly when no env argument is provided", () => {
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: "https://midday.example.dev///",
+        VERCEL_PROJECT_PRODUCTION_URL: "ignored.vercel.app",
+        VERCEL_URL: "preview.vercel.app",
+      },
+      () => {
+        expect(getAppUrl()).toBe("https://midday.example.dev");
+        expect(getEmailUrl()).toBe("https://midday.example.dev");
+        expect(getCdnUrl()).toBe("https://midday.example.dev");
+        expect(getApiUrl()).toBe("https://midday.example.dev/api");
+      },
+    );
+
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: undefined,
+        VERCEL_PROJECT_PRODUCTION_URL: "prod.vercel.app",
+        VERCEL_URL: "preview.vercel.app",
+      },
+      () => {
+        expect(getAppUrl()).toBe("https://prod.vercel.app");
+      },
+    );
+
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: undefined,
+        VERCEL_PROJECT_PRODUCTION_URL: undefined,
+        VERCEL_URL: "preview-branch.vercel.app/",
+      },
+      () => {
+        expect(getAppUrl()).toBe("https://preview-branch.vercel.app");
+      },
+    );
+  });
+
+  test("falls back to window.location.origin in browser when env vars are unset", () => {
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: undefined,
+        VERCEL_PROJECT_PRODUCTION_URL: undefined,
+        VERCEL_URL: undefined,
+      },
+      () => {
+        withWindowOrigin("https://preview.fangjs.dev/", () => {
+          expect(getAppUrl()).toBe("https://preview.fangjs.dev");
+          // Explicit env override stays deterministic and ignores window.location
+          expect(getAppUrl({})).toBe("http://localhost:3000");
+        });
+
+        withWindowOrigin("null", () => {
+          expect(getAppUrl()).toBe("http://localhost:3000");
+        });
+      },
+    );
+  });
+
+  test("prefers NEXT_PUBLIC_URL over window.location.origin to match SSR", () => {
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: "https://midday.fangjs.dev",
+        VERCEL_PROJECT_PRODUCTION_URL: undefined,
+        VERCEL_URL: undefined,
+      },
+      () => {
+        withWindowOrigin("https://other-origin.example.com", () => {
+          expect(getAppUrl()).toBe("https://midday.fangjs.dev");
+        });
+      },
+    );
   });
 });

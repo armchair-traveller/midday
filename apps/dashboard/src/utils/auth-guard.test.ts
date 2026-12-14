@@ -6,8 +6,58 @@ import {
   isStaticAssetPath,
   stripLocaleFromPathname,
 } from "./auth-guard";
-import { buildApiUrl, getApiBaseUrl } from "./environment";
+import { buildApiUrl, getApiBaseUrl, getUrl } from "./environment";
 import { getSupabaseResumableUploadEndpoint } from "./upload";
+
+function withEnv(
+  overrides: Record<string, string | undefined>,
+  fn: () => void,
+) {
+  const saved: Record<string, string | undefined> = {};
+  for (const key of Object.keys(overrides)) {
+    saved[key] = process.env[key];
+    const value = overrides[key];
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
+  }
+
+  try {
+    fn();
+  } finally {
+    for (const key of Object.keys(overrides)) {
+      const value = saved[key];
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  }
+}
+
+function withWindowOrigin(origin: string | undefined, fn: () => void) {
+  const globalObj = globalThis as {
+    window?: { location?: { origin?: string } };
+  };
+  const hadWindow = "window" in globalObj;
+  const originalWindow = globalObj.window;
+
+  globalObj.window =
+    origin === undefined ? { location: {} } : { location: { origin } };
+
+  try {
+    fn();
+  } finally {
+    if (hadWindow) {
+      globalObj.window = originalWindow;
+    } else {
+      delete globalObj.window;
+    }
+  }
+}
 
 describe("stripLocaleFromPathname", () => {
   test("strips configured locale prefix", () => {
@@ -278,6 +328,61 @@ describe("same-origin API URL helpers", () => {
       "https://api.example.com/chat",
     );
   });
+
+  test("reads process.env.NEXT_PUBLIC_API_URL when env argument is omitted", () => {
+    withEnv({ NEXT_PUBLIC_API_URL: "https://api.fangjs.dev///" }, () => {
+      expect(getApiBaseUrl()).toBe("https://api.fangjs.dev");
+      expect(buildApiUrl("/trpc")).toBe("https://api.fangjs.dev/trpc");
+    });
+
+    withEnv({ NEXT_PUBLIC_API_URL: undefined }, () => {
+      expect(getApiBaseUrl()).toBe("/api");
+      expect(buildApiUrl("/trpc")).toBe("/api/trpc");
+    });
+  });
+});
+
+describe("getUrl", () => {
+  test("reads process.env.NEXT_PUBLIC_URL and normalizes trailing slashes", () => {
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: "https://midday.fangjs.dev///",
+        VERCEL_PROJECT_PRODUCTION_URL: undefined,
+        VERCEL_URL: undefined,
+      },
+      () => {
+        expect(getUrl()).toBe("https://midday.fangjs.dev");
+      },
+    );
+  });
+
+  test("falls back to window.location.origin when URL env vars are unset", () => {
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: undefined,
+        VERCEL_PROJECT_PRODUCTION_URL: undefined,
+        VERCEL_URL: undefined,
+      },
+      () => {
+        withWindowOrigin("https://midday-preview.vercel.app/", () => {
+          expect(getUrl()).toBe("https://midday-preview.vercel.app");
+        });
+      },
+    );
+  });
+
+  test("falls back to http://localhost:3000 when env vars and window are unset", () => {
+    withEnv(
+      {
+        NEXT_PUBLIC_URL: undefined,
+        VERCEL_PROJECT_PRODUCTION_URL: undefined,
+        VERCEL_URL: undefined,
+      },
+      () => {
+        expect(getUrl()).toBe("http://localhost:3000");
+      },
+    );
+  });
 });
 
 describe("getSupabaseResumableUploadEndpoint", () => {
@@ -296,6 +401,32 @@ describe("getSupabaseResumableUploadEndpoint", () => {
         NEXT_PUBLIC_SUPABASE_ID: "proj123",
       }),
     ).toBe("https://proj123.supabase.co/storage/v1/upload/resumable");
+  });
+
+  test("reads process.env literals when env argument is omitted", () => {
+    withEnv(
+      {
+        NEXT_PUBLIC_SUPABASE_URL: "https://liveproj.supabase.co///",
+        NEXT_PUBLIC_SUPABASE_ID: "ignored-id",
+      },
+      () => {
+        expect(getSupabaseResumableUploadEndpoint()).toBe(
+          "https://liveproj.supabase.co/storage/v1/upload/resumable",
+        );
+      },
+    );
+
+    withEnv(
+      {
+        NEXT_PUBLIC_SUPABASE_URL: undefined,
+        NEXT_PUBLIC_SUPABASE_ID: "fallbackproj",
+      },
+      () => {
+        expect(getSupabaseResumableUploadEndpoint()).toBe(
+          "https://fallbackproj.supabase.co/storage/v1/upload/resumable",
+        );
+      },
+    );
   });
 
   test("throws when neither Supabase env variable is configured", () => {
