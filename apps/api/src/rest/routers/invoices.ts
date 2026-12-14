@@ -14,7 +14,11 @@ import {
   updateInvoiceRequestSchema,
   updateInvoiceResponseSchema,
 } from "@api/schemas/invoice";
-import { generateAndDeliverInvoice } from "@api/services/invoices";
+import {
+  generateAndDeliverInvoice,
+  InvoiceDeliveryError,
+  resolveInvoiceCustomerEmail,
+} from "@api/services/invoices";
 import { validateResponse } from "@api/utils/validate-response";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
@@ -438,6 +442,15 @@ app.openapi(
       throw new HTTPException(404, { message: "Customer not found" });
     }
 
+    if (
+      input.deliveryType === "create_and_send" &&
+      !resolveInvoiceCustomerEmail(customer)
+    ) {
+      throw new HTTPException(400, {
+        message: "Customer email is required to send this invoice",
+      });
+    }
+
     const customerDetails = transformCustomerToContent(customer);
 
     const result = await draftInvoice(db, {
@@ -477,6 +490,21 @@ app.openapi(
       input.deliveryType === "create" ||
       input.deliveryType === "create_and_send"
     ) {
+      try {
+        await generateAndDeliverInvoice(db, {
+          invoiceId: result.id,
+          deliveryType: input.deliveryType,
+        });
+      } catch (error) {
+        if (error instanceof InvoiceDeliveryError) {
+          throw new HTTPException(
+            error.code === "EMAIL_DELIVERY_FAILED" ? 500 : 400,
+            { message: error.message },
+          );
+        }
+        throw error;
+      }
+
       const updatedInvoice = await updateInvoice(db, {
         id: result.id,
         status: "unpaid",
@@ -487,11 +515,6 @@ app.openapi(
       if (updatedInvoice) {
         finalResult = updatedInvoice;
       }
-
-      await generateAndDeliverInvoice(db, {
-        invoiceId: result.id,
-        deliveryType: input.deliveryType,
-      });
     } else if (input.deliveryType === "scheduled") {
       if (!input.scheduledAt) {
         throw new HTTPException(400, {

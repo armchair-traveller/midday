@@ -3,7 +3,6 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  reactCompiler: true,
   experimental: {
     optimizePackageImports: [
       "lucide-react",

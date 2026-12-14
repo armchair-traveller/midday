@@ -232,6 +232,45 @@ function buildInvoiceTemplateFromRecurring(recurring: RecurringInvoiceRecord) {
   };
 }
 
+export type InvoiceDeliveryErrorCode =
+  | "MISSING_CUSTOMER_EMAIL"
+  | "MISSING_REQUIRED_FIELDS"
+  | "EMAIL_DELIVERY_FAILED";
+
+export class InvoiceDeliveryError extends Error {
+  readonly code: InvoiceDeliveryErrorCode;
+
+  constructor(code: InvoiceDeliveryErrorCode, message: string) {
+    super(message);
+    this.name = "InvoiceDeliveryError";
+    this.code = code;
+  }
+}
+
+export function resolveInvoiceCustomerEmail(
+  customer?: { email?: string | null; billingEmail?: string | null } | null,
+): string | null {
+  const primary = customer?.email?.trim();
+  if (primary) {
+    return primary;
+  }
+
+  const billingEmail = customer?.billingEmail
+    ?.split(",")
+    .map((e) => e.trim())
+    .find(Boolean);
+
+  return billingEmail ?? null;
+}
+
+export interface GenerateAndDeliverInvoiceDeps {
+  getInvoiceByIdFn?: typeof getInvoiceById;
+  updateInvoiceFn?: typeof updateInvoice;
+  createNotifications?: (db: Database) => Pick<Notifications, "create">;
+  renderPdf?: (invoice: unknown) => Promise<Buffer>;
+  uploadPdf?: (fullPath: string, buffer: Buffer) => Promise<void>;
+}
+
 /**
  * Generates an invoice PDF, uploads it to Supabase Storage `vault`, updates
  * the invoice record, and optionally delivers the invoice email (passing the
@@ -240,8 +279,12 @@ function buildInvoiceTemplateFromRecurring(recurring: RecurringInvoiceRecord) {
 export async function generateAndDeliverInvoice(
   db: Database,
   { invoiceId, deliveryType }: GenerateAndDeliverInvoiceInput,
+  deps: GenerateAndDeliverInvoiceDeps = {},
 ): Promise<GenerateAndDeliverInvoiceResult> {
-  const invoiceData = await getInvoiceById(db, { id: invoiceId });
+  const getInvoice = deps.getInvoiceByIdFn ?? getInvoiceById;
+  const updateInvoiceFn = deps.updateInvoiceFn ?? updateInvoice;
+
+  const invoiceData = await getInvoice(db, { id: invoiceId });
 
   if (!invoiceData) {
     throw new Error(`Invoice not found: ${invoiceId}`);
@@ -253,28 +296,54 @@ export async function generateAndDeliverInvoice(
     throw new Error(`Invoice ${invoiceId} has no template configured`);
   }
 
-  const buffer = await renderToBuffer(await PdfTemplate(invoice));
+  let customerEmail: string | null = null;
+
+  if (deliveryType === "create_and_send") {
+    customerEmail = resolveInvoiceCustomerEmail(invoiceData.customer);
+
+    if (!customerEmail) {
+      throw new InvoiceDeliveryError(
+        "MISSING_CUSTOMER_EMAIL",
+        "Customer email is required to send this invoice",
+      );
+    }
+
+    if (!invoiceData.invoiceNumber || !invoiceData.customer?.name) {
+      throw new InvoiceDeliveryError(
+        "MISSING_REQUIRED_FIELDS",
+        "Invoice is missing required customer or invoice number details",
+      );
+    }
+  }
+
+  const buffer = deps.renderPdf
+    ? await deps.renderPdf(invoice)
+    : await renderToBuffer(await PdfTemplate(invoice));
   const filename = `${invoiceData.invoiceNumber}.pdf`;
   const fullPath = `${invoiceData.teamId}/invoices/${filename}`;
 
-  const supabase = await createAdminClient();
-  const { error: uploadError } = await supabase.storage
-    .from("vault")
-    .upload(fullPath, buffer, {
-      contentType: "application/pdf",
-      upsert: true,
-    });
+  if (deps.uploadPdf) {
+    await deps.uploadPdf(fullPath, buffer);
+  } else {
+    const supabase = await createAdminClient();
+    const { error: uploadError } = await supabase.storage
+      .from("vault")
+      .upload(fullPath, buffer, {
+        contentType: "application/pdf",
+        upsert: true,
+      });
 
-  if (uploadError) {
-    logger.error("Failed to upload invoice PDF", {
-      invoiceId,
-      fullPath,
-      error: uploadError.message,
-    });
-    throw new Error(`Failed to upload PDF: ${uploadError.message}`);
+    if (uploadError) {
+      logger.error("Failed to upload invoice PDF", {
+        invoiceId,
+        fullPath,
+        error: uploadError.message,
+      });
+      throw new Error(`Failed to upload PDF: ${uploadError.message}`);
+    }
   }
 
-  const updated = await updateInvoice(db, {
+  const updated = await updateInvoiceFn(db, {
     id: invoiceId,
     teamId: invoiceData.teamId,
     filePath: [invoiceData.teamId, "invoices", filename],
@@ -287,19 +356,10 @@ export async function generateAndDeliverInvoice(
 
   let emailSent = false;
 
-  if (deliveryType === "create_and_send") {
+  if (deliveryType === "create_and_send" && customerEmail) {
     const template = invoiceData.template as Record<string, unknown> | null;
-    const customerEmail = invoiceData.customer?.email;
     const userEmail = user?.email;
     const shouldSendCopy = Boolean(template?.sendCopy);
-
-    if (!customerEmail) {
-      throw new Error(`Invoice customer email not found: ${invoiceId}`);
-    }
-
-    if (!invoiceData.invoiceNumber || !invoiceData.customer?.name) {
-      throw new Error(`Invoice missing required fields: ${invoiceId}`);
-    }
 
     const attachments = template?.includePdf
       ? [
@@ -318,18 +378,21 @@ export async function generateAndDeliverInvoice(
       : [];
 
     const bcc = [
-      ...billingEmails,
+      ...billingEmails.filter((e) => e !== customerEmail),
       ...(shouldSendCopy && userEmail ? [userEmail] : []),
     ];
 
-    const notifications = new Notifications(db);
-    await notifications.create(
+    const notifications = deps.createNotifications
+      ? deps.createNotifications(db)
+      : new Notifications(db);
+
+    const notificationResult = await notifications.create(
       "invoice_sent",
       invoiceData.teamId,
       {
         invoiceId,
-        invoiceNumber: invoiceData.invoiceNumber,
-        customerName: invoiceData.customer.name,
+        invoiceNumber: invoiceData.invoiceNumber!,
+        customerName: invoiceData.customer!.name,
         customerEmail,
         token: invoiceData.token,
         amount: invoiceData.amount ?? undefined,
@@ -353,9 +416,25 @@ export async function generateAndDeliverInvoice(
       },
     );
 
+    const sent = notificationResult?.emails?.sent ?? 0;
+    const failed = notificationResult?.emails?.failed ?? 0;
+
+    if (failed > 0 || sent === 0) {
+      logger.error("Failed to deliver invoice email", {
+        invoiceId,
+        sent,
+        failed,
+        skipped: notificationResult?.emails?.skipped ?? 0,
+      });
+      throw new InvoiceDeliveryError(
+        "EMAIL_DELIVERY_FAILED",
+        "Failed to send invoice email. Please check your email settings and try again.",
+      );
+    }
+
     emailSent = true;
 
-    const statusUpdated = await updateInvoice(db, {
+    const statusUpdated = await updateInvoiceFn(db, {
       id: invoiceId,
       teamId: invoiceData.teamId,
       status: "unpaid",
@@ -385,25 +464,39 @@ export async function generateAndDeliverInvoice(
 export async function sendInvoiceReminder(
   db: Database,
   { invoiceId }: { invoiceId: string },
+  deps: Pick<
+    GenerateAndDeliverInvoiceDeps,
+    "getInvoiceByIdFn" | "createNotifications"
+  > = {},
 ): Promise<{ invoiceId: string; customerEmail: string }> {
-  const invoice = await getInvoiceById(db, { id: invoiceId });
+  const getInvoice = deps.getInvoiceByIdFn ?? getInvoiceById;
+  const invoice = await getInvoice(db, { id: invoiceId });
 
   if (!invoice) {
     throw new Error(`Invoice not found: ${invoiceId}`);
   }
 
-  const customerEmail = invoice.customer?.email;
+  const customerEmail = resolveInvoiceCustomerEmail(invoice.customer);
 
   if (!customerEmail) {
-    throw new Error(`Invoice customer email not found: ${invoiceId}`);
+    throw new InvoiceDeliveryError(
+      "MISSING_CUSTOMER_EMAIL",
+      "Customer email is required to send this invoice",
+    );
   }
 
   if (!invoice.invoiceNumber || !invoice.customer?.name) {
-    throw new Error(`Invoice missing required fields: ${invoiceId}`);
+    throw new InvoiceDeliveryError(
+      "MISSING_REQUIRED_FIELDS",
+      "Invoice is missing required customer or invoice number details",
+    );
   }
 
-  const notifications = new Notifications(db);
-  await notifications.create(
+  const notifications = deps.createNotifications
+    ? deps.createNotifications(db)
+    : new Notifications(db);
+
+  const notificationResult = await notifications.create(
     "invoice_reminder_sent",
     invoice.teamId,
     {
@@ -421,6 +514,22 @@ export async function sendInvoiceReminder(
       replyTo: invoice.team?.email ?? undefined,
     },
   );
+
+  const sent = notificationResult?.emails?.sent ?? 0;
+  const failed = notificationResult?.emails?.failed ?? 0;
+
+  if (failed > 0 || sent === 0) {
+    logger.error("Failed to deliver invoice reminder email", {
+      invoiceId,
+      sent,
+      failed,
+      skipped: notificationResult?.emails?.skipped ?? 0,
+    });
+    throw new InvoiceDeliveryError(
+      "EMAIL_DELIVERY_FAILED",
+      "Failed to send invoice reminder email. Please check your email settings and try again.",
+    );
+  }
 
   return { invoiceId, customerEmail };
 }

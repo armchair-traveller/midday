@@ -13,11 +13,14 @@ function normalizeOrigin(rawUrl: string): string {
 }
 
 function getBrowserOrigin(): string | undefined {
-  if (typeof window === "undefined") {
+  const maybeWindow = (
+    globalThis as { window?: { location?: { origin?: string } } }
+  ).window;
+  if (!maybeWindow) {
     return undefined;
   }
 
-  const origin = window.location?.origin?.trim();
+  const origin = maybeWindow.location?.origin?.trim();
   if (!origin || origin === "null") {
     return undefined;
   }

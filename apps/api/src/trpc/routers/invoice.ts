@@ -15,6 +15,8 @@ import {
 } from "@api/schemas/invoice";
 import {
   generateAndDeliverInvoice,
+  InvoiceDeliveryError,
+  resolveInvoiceCustomerEmail,
   sendInvoiceReminder,
 } from "@api/services/invoices";
 import {
@@ -513,6 +515,58 @@ export const invoiceRouter = createTRPCRouter({
         return data;
       }
 
+      const existingInvoice = await getInvoiceById(db, {
+        id: input.id,
+        teamId: teamId!,
+      });
+
+      if (!existingInvoice) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Invoice not found",
+        });
+      }
+
+      if (input.deliveryType === "create_and_send") {
+        const customerEmail = resolveInvoiceCustomerEmail(
+          existingInvoice.customer,
+        );
+
+        if (!customerEmail) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Customer email is required to send this invoice",
+          });
+        }
+
+        if (!existingInvoice.invoiceNumber || !existingInvoice.customer?.name) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Invoice is missing required customer or invoice number details",
+          });
+        }
+      }
+
+      try {
+        await generateAndDeliverInvoice(db, {
+          invoiceId: existingInvoice.id,
+          deliveryType: input.deliveryType,
+        });
+      } catch (error) {
+        if (error instanceof InvoiceDeliveryError) {
+          throw new TRPCError({
+            code:
+              error.code === "EMAIL_DELIVERY_FAILED"
+                ? "INTERNAL_SERVER_ERROR"
+                : "BAD_REQUEST",
+            message: error.message,
+            cause: error,
+          });
+        }
+        throw error;
+      }
+
       const data = await updateInvoice(db, {
         id: input.id,
         status: "unpaid",
@@ -527,20 +581,29 @@ export const invoiceRouter = createTRPCRouter({
         });
       }
 
-      await generateAndDeliverInvoice(db, {
-        invoiceId: data.id,
-        deliveryType: input.deliveryType,
-      });
-
       return data;
     }),
 
   remind: protectedProcedure
     .input(remindInvoiceSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
-      await sendInvoiceReminder(db, {
-        invoiceId: input.id,
-      });
+      try {
+        await sendInvoiceReminder(db, {
+          invoiceId: input.id,
+        });
+      } catch (error) {
+        if (error instanceof InvoiceDeliveryError) {
+          throw new TRPCError({
+            code:
+              error.code === "EMAIL_DELIVERY_FAILED"
+                ? "INTERNAL_SERVER_ERROR"
+                : "BAD_REQUEST",
+            message: error.message,
+            cause: error,
+          });
+        }
+        throw error;
+      }
 
       return updateInvoice(db, {
         id: input.id,

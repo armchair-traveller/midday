@@ -335,6 +335,20 @@ describe("tRPC: invoice.create", () => {
   beforeEach(() => {
     mocks.updateInvoice.mockReset();
     mocks.getInvoiceById.mockReset();
+    mocks.notificationsCreate.mockReset();
+    mocks.notificationsCreate.mockImplementation(
+      (
+        type: string,
+        _teamId: string,
+        _payload: unknown,
+        options?: { sendEmail?: boolean },
+      ) =>
+        Promise.resolve({
+          type,
+          activities: 1,
+          emails: { sent: options?.sendEmail ? 1 : 0, skipped: 0, failed: 0 },
+        }),
+    );
     mocks.updateInvoice.mockImplementation(() => ({
       id: INVOICE_ID,
       invoiceNumber: "INV-100",
@@ -344,6 +358,7 @@ describe("tRPC: invoice.create", () => {
       teamId: "test-team-id",
       invoiceNumber: "INV-100",
       token: "test-token",
+      status: "draft",
       template: { includePdf: false },
       customer: { name: "Acme Corp", email: "billing@acme.test" },
       team: { email: "owner@example.test" },
@@ -351,7 +366,7 @@ describe("tRPC: invoice.create", () => {
     }));
   });
 
-  test("finalizes draft inline: updateInvoice to unpaid and generates PDF", async () => {
+  test("finalizes draft inline: generates PDF and updates invoice to unpaid", async () => {
     const caller = createCaller(createTestContext());
     const result = await caller.create({
       id: INVOICE_ID,
@@ -370,7 +385,90 @@ describe("tRPC: invoice.create", () => {
     );
     expect(mocks.getInvoiceById).toHaveBeenCalledWith(expect.anything(), {
       id: INVOICE_ID,
+      teamId: "test-team-id",
     });
+    expect(mocks.getInvoiceById).toHaveBeenCalledWith(expect.anything(), {
+      id: INVOICE_ID,
+    });
+  });
+
+  test("rejects create_and_send with BAD_REQUEST when customer email is missing BEFORE mutating status", async () => {
+    mocks.getInvoiceById.mockImplementation(() => ({
+      id: INVOICE_ID,
+      teamId: "test-team-id",
+      invoiceNumber: "INV-100",
+      token: "test-token",
+      status: "draft",
+      template: { includePdf: false },
+      customer: { name: "Acme Corp", email: "", billingEmail: null },
+      team: { email: "owner@example.test" },
+      user: { email: "owner@example.test" },
+    }));
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.create({
+        id: INVOICE_ID,
+        deliveryType: "create_and_send",
+      }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Customer email is required to send this invoice",
+    });
+
+    expect(mocks.updateInvoice).not.toHaveBeenCalled();
+    expect(mocks.notificationsCreate).not.toHaveBeenCalled();
+  });
+
+  test("does NOT flip status to unpaid or write sentAt when Resend delivery fails", async () => {
+    mocks.notificationsCreate.mockImplementation(() =>
+      Promise.resolve({
+        type: "invoice_sent",
+        activities: 1,
+        emails: { sent: 0, skipped: 0, failed: 1 },
+      }),
+    );
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.create({
+        id: INVOICE_ID,
+        deliveryType: "create_and_send",
+      }),
+    ).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message:
+        "Failed to send invoice email. Please check your email settings and try again.",
+    });
+
+    // Only filePath/fileSize update ran; neither sentAt/sentTo nor status="unpaid" was written
+    for (const call of mocks.updateInvoice.mock.calls) {
+      const updateArgs = call[1] as Record<string, unknown>;
+      expect(updateArgs.status).toBeUndefined();
+      expect(updateArgs.sentAt).toBeUndefined();
+      expect(updateArgs.sentTo).toBeUndefined();
+    }
+  });
+
+  test("sends email and marks sentTo/sentAt/unpaid when Resend succeeds", async () => {
+    const caller = createCaller(createTestContext());
+    const result = await caller.create({
+      id: INVOICE_ID,
+      deliveryType: "create_and_send",
+    });
+
+    expect(result).toMatchObject({ id: INVOICE_ID, invoiceNumber: "INV-100" });
+    expect(mocks.notificationsCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.updateInvoice).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        id: INVOICE_ID,
+        teamId: "test-team-id",
+        status: "unpaid",
+        sentTo: "billing@acme.test",
+        sentAt: expect.any(String),
+      }),
+    );
   });
 });
 

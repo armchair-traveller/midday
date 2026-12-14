@@ -27,7 +27,7 @@ export const insightReady: NotificationHandler = {
       subject: `${data.periodLabel}: Your weekly insight is ready`,
       user,
       data: {
-        fullName: user.full_name,
+        fullName: user.full_name ?? "",
         periodLabel: data.periodLabel,
         title: data.title || "Your weekly breakdown is ready.",
         insightId: data.insightId,

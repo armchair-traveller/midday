@@ -47,7 +47,7 @@ export type CreateActivityInput = z.infer<typeof createActivitySchema>;
 
 export const userSchema = z.object({
   id: z.string().uuid(),
-  full_name: z.string(),
+  full_name: z.string().nullable().optional(),
   email: z.string().email(),
   locale: z.string().optional(),
   avatar_url: z.string().optional(),

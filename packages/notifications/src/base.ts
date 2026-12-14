@@ -56,7 +56,7 @@ export interface NotificationHandler<T = any> {
 
 export interface UserData {
   id: string;
-  full_name?: string;
+  full_name?: string | null;
   email: string;
   locale?: string;
   avatar_url?: string;
@@ -90,7 +90,7 @@ export interface NotificationResult {
 // Common schemas
 export const userSchema = z.object({
   id: z.string().uuid(),
-  full_name: z.string(),
+  full_name: z.string().nullable().optional(),
   email: z.string().email(),
   locale: z.string().optional(),
   avatar_url: z.string().optional(),

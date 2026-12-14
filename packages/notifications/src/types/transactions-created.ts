@@ -47,7 +47,7 @@ export const transactionsCreated: NotificationHandler = {
       data: {
         transactions: data.transactions,
         teamName: team.name,
-        fullName: user.full_name,
+        fullName: user.full_name ?? "",
       },
     };
   },

@@ -17,7 +17,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { differenceInDays } from "date-fns";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useDebounceValue } from "usehooks-ts";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
@@ -40,7 +40,7 @@ import { SettingsMenu } from "./settings-menu";
 import { SubmitButton } from "./submit-button";
 import { Summary } from "./summary";
 import { TemplateSelector } from "./template-selector";
-import { transformFormValuesToDraft } from "./utils";
+import { getInvoiceErrorMessage, transformFormValuesToDraft } from "./utils";
 
 export function Form() {
   const { invoiceId, setParams } = useInvoiceParams();
@@ -54,6 +54,8 @@ export function Form() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   // Track in-flight template upsert mutations (fired by SettingsMenu, labels, etc.)
   // so the SavingBar reacts immediately instead of waiting for the 500ms debounce.
@@ -122,10 +124,12 @@ export function Form() {
               "Please try again. If the issue persists, contact support.",
           });
         } else {
-          // Generic error handling for other invoice creation errors
           toast({
             title: "Invoice Creation Failed",
-            description: "An unexpected error occurred. Please try again.",
+            description: getInvoiceErrorMessage(
+              error,
+              "An unexpected error occurred. Please try again.",
+            ),
           });
         }
       },
@@ -156,10 +160,13 @@ export function Form() {
 
         // Don't show toast or close form here - createInvoiceMutation will handle that
       },
-      onError: (_error) => {
+      onError: (error) => {
         toast({
           title: "Recurring Invoice Failed",
-          description: "An unexpected error occurred. Please try again.",
+          description: getInvoiceErrorMessage(
+            error,
+            "An unexpected error occurred. Please try again.",
+          ),
         });
       },
     }),
@@ -211,7 +218,7 @@ export function Form() {
   });
 
   const invoiceNumberValid = !form.getFieldState("invoiceNumber").error;
-  const [debouncedValue] = useDebounceValue(formValues, 500);
+  const [debouncedValue, setDebouncedValue] = useDebounceValue(formValues, 500);
 
   // Auto-save: only save when form values have genuinely changed from what was loaded/last saved.
   // Uses a zustand snapshot store instead of isDirty (which is unreliable with computed fields).
@@ -220,7 +227,9 @@ export function Form() {
   // captures the fully hydrated state (after Summary and other child effects have settled)
   // as the baseline. Subsequent ticks compare against that baseline.
   useEffect(() => {
-    const currentFormValues = form.getValues();
+    if (isSubmittingRef.current) return;
+
+    const currentFormValues = form.getValues() as InvoiceFormValues;
     const store = useInvoiceEditorStore.getState();
 
     // First debounce after a reset: capture the settled values as baseline, don't save
@@ -257,16 +266,12 @@ export function Form() {
       }
     };
 
-    draftInvoiceMutation.mutate(
-      // @ts-expect-error
-      transformFormValuesToDraft(currentFormValues),
-      {
-        onSuccess: () => {
-          draftOk = true;
-          maybeCommitSnapshot();
-        },
+    draftInvoiceMutation.mutate(transformFormValuesToDraft(currentFormValues), {
+      onSuccess: () => {
+        draftOk = true;
+        maybeCommitSnapshot();
       },
-    );
+    });
 
     if (needsRecurringUpdate) {
       // Remove deliveryType from template since "recurring" is not a valid API deliveryType
@@ -303,115 +308,185 @@ export function Form() {
 
   // Submit the form and the draft invoice
   const handleSubmit = async (values: InvoiceFormValues) => {
-    // Handle recurring invoices differently
-    if (
-      values.template.deliveryType === "recurring" &&
-      values.recurringConfig
-    ) {
-      const config = values.recurringConfig;
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
 
-      // Calculate due date offset from issue date to due date
-      const issueDate = new Date(values.issueDate);
-      const dueDate = new Date(values.dueDate);
-      const dueDateOffset = differenceInDays(dueDate, issueDate);
+    // Cancel any pending debounced auto-save so we flush deterministically
+    // before finalizing, preventing NOT_FOUND or stale PDF/email races.
+    setDebouncedValue.cancel();
 
-      // Remove deliveryType from template since recurring is handled differently
-      const { deliveryType: _, ...templateWithoutDeliveryType } =
-        values.template;
+    try {
+      const store = useInvoiceEditorStore.getState();
+      const currentFormValues = form.getValues() as InvoiceFormValues;
+      const needsDraftSave =
+        !invoiceId || !store.initialized || store.hasChanged(currentFormValues);
 
-      try {
-        // First create the recurring series and link the draft invoice
-        const recurringResult =
-          await createRecurringInvoiceMutation.mutateAsync({
-            invoiceId: values.id, // Link the draft invoice to the recurring series
-            customerId: values.customerId,
-            customerName: values.customerName ?? undefined,
-            frequency: config.frequency,
-            frequencyDay: config.frequencyDay,
-            frequencyWeek: config.frequencyWeek,
-            frequencyInterval: config.frequencyInterval,
-            endType: config.endType ?? "never",
-            endDate: config.endDate,
-            endCount: config.endCount,
-            timezone:
-              user?.timezone ||
-              Intl.DateTimeFormat().resolvedOptions().timeZone,
-            dueDateOffset: dueDateOffset >= 0 ? dueDateOffset : 30,
-            amount: values.amount,
-            currency: values.template.currency,
-            lineItems: values.lineItems,
-            template: {
-              ...templateWithoutDeliveryType,
-              deliveryType: "create_and_send" as const, // Recurring invoices are sent automatically
-            },
-            templateId: values.template.id, // Save the template reference
-            paymentDetails: values.paymentDetails,
-            fromDetails: values.fromDetails,
-            noteDetails: values.noteDetails,
-            vat: values.vat,
-            tax: values.tax,
-            discount: values.discount,
-            subtotal: values.subtotal,
-            topBlock: values.topBlock,
-            bottomBlock: values.bottomBlock,
+      if (needsDraftSave) {
+        const serialized = JSON.stringify(currentFormValues);
+        try {
+          await draftInvoiceMutation.mutateAsync(
+            transformFormValuesToDraft(values),
+          );
+
+          if (currentFormValues.invoiceRecurringId) {
+            const { deliveryType: _, ...templateWithoutDeliveryType } =
+              currentFormValues.template;
+
+            await updateRecurringTemplateMutation.mutateAsync({
+              id: currentFormValues.invoiceRecurringId,
+              lineItems: currentFormValues.lineItems,
+              template: templateWithoutDeliveryType,
+              paymentDetails: currentFormValues.paymentDetails,
+              fromDetails: currentFormValues.fromDetails,
+              noteDetails: currentFormValues.noteDetails,
+              vat: currentFormValues.vat,
+              tax: currentFormValues.tax,
+              discount: currentFormValues.discount,
+              subtotal: currentFormValues.subtotal,
+              topBlock: currentFormValues.topBlock,
+              bottomBlock: currentFormValues.bottomBlock,
+              amount: currentFormValues.amount,
+            });
+          }
+
+          if (!store.initialized) {
+            store.initialize(currentFormValues);
+          } else {
+            store.setSnapshot(serialized);
+          }
+        } catch (error) {
+          toast({
+            title: "Invoice Creation Failed",
+            description: getInvoiceErrorMessage(
+              error instanceof Error ? error : undefined,
+              "Failed to save draft before creating invoice. Please try again.",
+            ),
           });
-
-        // Update form state with the recurring series ID to prevent duplicate series
-        // if the send fails and user retries
-        if (recurringResult?.id) {
-          form.setValue("invoiceRecurringId", recurringResult.id);
+          return;
         }
-
-        // Check if issue date is in the future (at the UTC day level)
-        // If so, don't send the invoice immediately - the scheduler will handle it
-        // Using isDateInFutureUTC ensures consistent behavior with the backend
-        const isIssueDateFuture = isDateInFutureUTC(issueDate);
-
-        if (isIssueDateFuture) {
-          // Future-dated recurring invoice:
-          // - Set status to "scheduled" so user understands it will be sent later
-          // - Set scheduledAt to the issue date for consistency with the status tooltip
-          // - The scheduler will send it on the issue date
-          // - Navigate to success page
-          await updateInvoiceMutation.mutateAsync({
-            id: values.id,
-            status: "scheduled",
-            scheduledAt: issueDate.toISOString(),
-          });
-
-          queryClient.invalidateQueries({
-            queryKey: trpc.invoice.get.infiniteQueryKey(),
-          });
-          queryClient.invalidateQueries({
-            queryKey: trpc.invoice.invoiceSummary.queryKey(),
-          });
-          queryClient.invalidateQueries({
-            queryKey: trpc.invoice.defaultSettings.queryKey(),
-          });
-          setParams({ invoiceType: "success", invoiceId: values.id });
-        } else {
-          // Issue date is today or in the past - send immediately
-          createInvoiceMutation.mutate({
-            id: values.id,
-            deliveryType: "create_and_send",
-          });
-        }
-      } catch {
-        // Errors are handled by each mutation's onError handler
-        // - createRecurringInvoiceMutation.onError shows "Recurring Invoice Failed"
-        // - updateInvoiceMutation.onError shows "Scheduling Failed"
       }
-      return;
-    }
 
-    // Handle regular invoice creation
-    const deliveryType = values.template.deliveryType;
-    createInvoiceMutation.mutate({
-      id: values.id,
-      deliveryType:
-        deliveryType === "recurring" ? "create" : (deliveryType ?? "create"),
-      scheduledAt: values.scheduledAt || undefined,
-    });
+      // Handle recurring invoices differently
+      if (
+        values.template.deliveryType === "recurring" &&
+        values.recurringConfig
+      ) {
+        const config = values.recurringConfig;
+
+        // Calculate due date offset from issue date to due date
+        const issueDate = new Date(values.issueDate);
+        const dueDate = new Date(values.dueDate);
+        const dueDateOffset = differenceInDays(dueDate, issueDate);
+
+        // Remove deliveryType from template since recurring is handled differently
+        const { deliveryType: _, ...templateWithoutDeliveryType } =
+          values.template;
+
+        try {
+          // First create the recurring series and link the draft invoice
+          const recurringResult =
+            await createRecurringInvoiceMutation.mutateAsync({
+              invoiceId: values.id, // Link the draft invoice to the recurring series
+              customerId: values.customerId,
+              customerName: values.customerName ?? undefined,
+              frequency: config.frequency,
+              frequencyDay: config.frequencyDay,
+              frequencyWeek: config.frequencyWeek,
+              frequencyInterval: config.frequencyInterval,
+              endType: config.endType ?? "never",
+              endDate: config.endDate,
+              endCount: config.endCount,
+              timezone:
+                user?.timezone ||
+                Intl.DateTimeFormat().resolvedOptions().timeZone,
+              dueDateOffset: dueDateOffset >= 0 ? dueDateOffset : 30,
+              amount: values.amount,
+              currency: values.template.currency,
+              lineItems: values.lineItems,
+              template: {
+                ...templateWithoutDeliveryType,
+                deliveryType: "create_and_send" as const, // Recurring invoices are sent automatically
+              },
+              templateId: values.template.id, // Save the template reference
+              paymentDetails: values.paymentDetails,
+              fromDetails: values.fromDetails,
+              noteDetails: values.noteDetails,
+              vat: values.vat,
+              tax: values.tax,
+              discount: values.discount,
+              subtotal: values.subtotal,
+              topBlock: values.topBlock,
+              bottomBlock: values.bottomBlock,
+            });
+
+          // Update form state with the recurring series ID to prevent duplicate series
+          // if the send fails and user retries
+          if (recurringResult?.id) {
+            form.setValue("invoiceRecurringId", recurringResult.id);
+          }
+
+          // Check if issue date is in the future (at the UTC day level)
+          // If so, don't send the invoice immediately - the scheduler will handle it
+          // Using isDateInFutureUTC ensures consistent behavior with the backend
+          const isIssueDateFuture = isDateInFutureUTC(issueDate);
+
+          if (isIssueDateFuture) {
+            // Future-dated recurring invoice:
+            // - Set status to "scheduled" so user understands it will be sent later
+            // - Set scheduledAt to the issue date for consistency with the status tooltip
+            // - The scheduler will send it on the issue date
+            // - Navigate to success page
+            await updateInvoiceMutation.mutateAsync({
+              id: values.id,
+              status: "scheduled",
+              scheduledAt: issueDate.toISOString(),
+            });
+
+            queryClient.invalidateQueries({
+              queryKey: trpc.invoice.get.infiniteQueryKey(),
+            });
+            queryClient.invalidateQueries({
+              queryKey: trpc.invoice.invoiceSummary.queryKey(),
+            });
+            queryClient.invalidateQueries({
+              queryKey: trpc.invoice.defaultSettings.queryKey(),
+            });
+            setParams({ invoiceType: "success", invoiceId: values.id });
+          } else {
+            // Issue date is today or in the past - send immediately
+            await createInvoiceMutation.mutateAsync({
+              id: values.id,
+              deliveryType: "create_and_send",
+            });
+          }
+        } catch {
+          // Errors are handled by each mutation's onError handler
+          // - createRecurringInvoiceMutation.onError shows "Recurring Invoice Failed"
+          // - updateInvoiceMutation.onError shows "Scheduling Failed"
+          // - createInvoiceMutation.onError shows "Invoice Creation Failed"
+        }
+        return;
+      }
+
+      // Handle regular invoice creation
+      const deliveryType = values.template.deliveryType;
+      try {
+        await createInvoiceMutation.mutateAsync({
+          id: values.id,
+          deliveryType:
+            deliveryType === "recurring"
+              ? "create"
+              : (deliveryType ?? "create"),
+          scheduledAt: values.scheduledAt || undefined,
+        });
+      } catch {
+        // Handled by createInvoiceMutation.onError
+      }
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   // Prevent form from submitting when pressing enter, but allow newlines in textareas
@@ -536,16 +611,18 @@ export function Form() {
 
               <SubmitButton
                 isSubmitting={
+                  isSubmitting ||
                   createInvoiceMutation.isPending ||
                   createRecurringInvoiceMutation.isPending
                 }
                 disabled={
+                  isSubmitting ||
                   createInvoiceMutation.isPending ||
                   createRecurringInvoiceMutation.isPending ||
                   draftInvoiceMutation.isPending
                 }
                 className={
-                  draftInvoiceMutation.isPending
+                  draftInvoiceMutation.isPending && !isSubmitting
                     ? "disabled:opacity-100 disabled:cursor-wait"
                     : undefined
                 }

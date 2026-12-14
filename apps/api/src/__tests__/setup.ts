@@ -660,6 +660,19 @@ export const mocks = {
   polarSubscriptionsUpdate: mock(() => Promise.resolve({})) as MockFn,
 
   // Notifications (activities)
+  notificationsCreate: mock(
+    (
+      type: string,
+      _teamId: string,
+      _payload: unknown,
+      options?: { sendEmail?: boolean },
+    ) =>
+      Promise.resolve({
+        type,
+        activities: 1,
+        emails: { sent: options?.sendEmail ? 1 : 0, skipped: 0, failed: 0 },
+      }),
+  ) as MockFn,
   getActivities: mock(() =>
     Promise.resolve({
       data: [],
@@ -1184,12 +1197,8 @@ mock.module("@midday/supabase/storage", () => ({
 
 mock.module("@midday/notifications", () => ({
   Notifications: class {
-    create() {
-      return Promise.resolve({
-        type: "mock",
-        activities: 0,
-        emails: { sent: 0, skipped: 0, failed: 0 },
-      });
+    create(...args: unknown[]) {
+      return mocks.notificationsCreate(...args);
     }
   },
   formatFromAddress: mock(
