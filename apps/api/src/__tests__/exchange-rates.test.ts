@@ -80,6 +80,72 @@ describe("Exchange Rates Service: buildPairwiseExchangeRates", () => {
     const madToUsd = pairs.find((p) => p.base === "MAD" && p.target === "USD");
     expect(madToUsd?.rate).toBe(0.1);
   });
+
+  test("preserves 8-decimal precision for USD->EUR, JPY->USD, and VND->KWD", () => {
+    const pairs = buildPairwiseExchangeRates(
+      "USD",
+      {
+        USD: 1,
+        EUR: 0.85432176,
+        JPY: 155,
+        VND: 25_225.59,
+        KWD: 0.3075,
+      },
+      {
+        currencies: ["USD", "EUR", "JPY", "VND", "KWD"],
+        updatedAt: "2026-12-15T00:00:00.000Z",
+      },
+    );
+
+    const byKey = new Map(pairs.map((p) => [`${p.base}:${p.target}`, p.rate]));
+
+    // USD -> EUR keeps all 8 decimal places
+    expect(byKey.get("USD:EUR")).toBe(0.85432176);
+
+    // JPY -> USD: 1 / 155 = 0.0064516129... -> 0.00645161 (8 decimals, never 0.01)
+    expect(byKey.get("JPY:USD")).toBe(0.00645161);
+
+    // VND -> KWD: 0.3075 / 25225.59 = 0.000012190002... -> 0.00001219 (8 decimals, never 0.00)
+    expect(byKey.get("VND:KWD")).toBe(0.00001219);
+  });
+
+  test("rejects non-positive, underflow-to-zero, and overflow rates", () => {
+    const pairs = buildPairwiseExchangeRates(
+      "USD",
+      {
+        USD: 1,
+        NEG: -0.5,
+        ZRO: 0,
+        BIG: 2_000_000_000_000, // exceeds numeric(20, 8) MAX_SAFE_RATE; inverse 5e-13 rounds to 0 at 8 decimals
+        HUG: 500_000_000, // USD->HUG fits MAX_SAFE_RATE, but HUG->USD = 2e-9 rounds to 0 at 8 decimals
+      },
+      {
+        currencies: ["USD", "NEG", "ZRO", "BIG", "HUG"],
+        updatedAt: "2026-12-15T00:00:00.000Z",
+      },
+    );
+
+    const byKey = new Map(pairs.map((p) => [`${p.base}:${p.target}`, p.rate]));
+
+    // NEG and ZRO are dropped at input parsing
+    expect(byKey.has("USD:NEG")).toBe(false);
+    expect(byKey.has("NEG:USD")).toBe(false);
+    expect(byKey.has("USD:ZRO")).toBe(false);
+    expect(byKey.has("ZRO:USD")).toBe(false);
+
+    // USD->BIG exceeds MAX_SAFE_RATE; BIG->USD rounds to 0 at 8 decimals
+    expect(byKey.has("USD:BIG")).toBe(false);
+    expect(byKey.has("BIG:USD")).toBe(false);
+
+    // USD->HUG is valid (<= 999_999_999_999), while HUG->USD (2e-9) rounds to 0 and is skipped
+    expect(byKey.get("USD:HUG")).toBe(500_000_000);
+    expect(byKey.has("HUG:USD")).toBe(false);
+
+    // Every emitted rate is strictly positive and within numeric(20, 8) bounds
+    expect(pairs.every((p) => p.rate > 0 && p.rate <= 999_999_999_999)).toBe(
+      true,
+    );
+  });
 });
 
 describe("Exchange Rates Service: fetchLatestExchangeRates & fallback", () => {

@@ -7,7 +7,10 @@ import {
   getCashBalance,
   getNetPosition,
 } from "../queries/bank-accounts";
-import { clearExchangeRateCache } from "../queries/exhange-rates";
+import {
+  clearExchangeRateCache,
+  getExchangeRatesBatch,
+} from "../queries/exhange-rates";
 import { calculateAverageMonthlyExpense } from "../queries/reports";
 import {
   buildRunningTimerConditions,
@@ -221,6 +224,35 @@ describe("Multi-currency Cash Balance & Net Position conversion", () => {
     expect(result.cash).toBe(1100);
     expect(result.creditDebt).toBe(220);
     expect(result.netPosition).toBe(880);
+  });
+
+  test("getExchangeRatesBatch ignores zero and negative rates", async () => {
+    clearExchangeRateCache();
+
+    const fakeDb = {
+      select: mock(() => ({
+        from: () => ({
+          where: () =>
+            Promise.resolve([
+              { base: "EUR", rate: 1.08543212 },
+              { base: "VND", rate: 0 },
+              { base: "BAD", rate: -1.5 },
+            ]),
+        }),
+      })),
+    } as unknown as Database;
+
+    const map = await getExchangeRatesBatch(fakeDb, {
+      pairs: [
+        { base: "EUR", target: "USD" },
+        { base: "VND", target: "USD" },
+        { base: "BAD", target: "USD" },
+      ],
+    });
+
+    expect(map.get("EUR:USD")).toBe(1.08543212);
+    expect(map.has("VND:USD")).toBe(false);
+    expect(map.has("BAD:USD")).toBe(false);
   });
 });
 

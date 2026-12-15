@@ -187,6 +187,7 @@ function resolvedAmount(targetCurrency: string) {
       SELECT ${exchangeRates.rate} FROM ${exchangeRates}
       WHERE ${exchangeRates.base} = ${transactions.currency}
         AND ${exchangeRates.target} = ${sql`${targetCurrency}`}
+        AND ${exchangeRates.rate} > 0
       ORDER BY ${exchangeRates.updatedAt} DESC NULLS LAST
       LIMIT 1
     )
@@ -1863,6 +1864,7 @@ export async function getOverdueInvoicesAlert(
       SELECT ${exchangeRates.rate} FROM ${exchangeRates}
       WHERE ${exchangeRates.base} = ${invoices.currency}
         AND ${exchangeRates.target} = ${effectiveCurrency}
+        AND ${exchangeRates.rate} > 0
       ORDER BY ${exchangeRates.updatedAt} DESC NULLS LAST
       LIMIT 1
     )
@@ -1939,6 +1941,7 @@ export async function getOutstandingInvoices(
       SELECT ${exchangeRates.rate} FROM ${exchangeRates}
       WHERE ${exchangeRates.base} = ${invoices.currency}
         AND ${exchangeRates.target} = ${effectiveCurrency}
+        AND ${exchangeRates.rate} > 0
       ORDER BY ${exchangeRates.updatedAt} DESC NULLS LAST
       LIMIT 1
     )
@@ -2272,7 +2275,8 @@ async function getRecurringTransactionProjection(
         effectiveAmount = tx.amount;
       } else if (currency && tx.currency) {
         const rate = exchangeRateMap.get(`${tx.currency}:${currency}`);
-        effectiveAmount = rate !== undefined ? tx.amount * rate : null;
+        effectiveAmount =
+          rate !== undefined && rate > 0 ? tx.amount * rate : null;
       } else {
         effectiveAmount = tx.amount;
       }
@@ -2824,6 +2828,7 @@ export async function getRevenueForecast(
       SELECT ${exchangeRates.rate} FROM ${exchangeRates}
       WHERE ${exchangeRates.base} = ${invoices.currency}
         AND ${exchangeRates.target} = ${effectiveCurrency}
+        AND ${exchangeRates.rate} > 0
       ORDER BY ${exchangeRates.updatedAt} DESC NULLS LAST
       LIMIT 1
     )
@@ -3878,7 +3883,7 @@ export async function getBalanceSheet(
   for (const invoice of invoicesNeedingConversion) {
     const key = `${invoice.currency}:${currency}`;
     const rate = exchangeRateMap.get(key);
-    if (rate) {
+    if (rate && rate > 0) {
       const convertedAmount = invoice.amount * rate;
       accountsReceivable += convertedAmount;
     }
@@ -3890,7 +3895,7 @@ export async function getBalanceSheet(
   for (const bill of billsNeedingConversion) {
     const key = `${bill.currency}:${currency}`;
     const rate = exchangeRateMap.get(key);
-    if (rate) {
+    if (rate && rate > 0) {
       const convertedAmount = bill.amount * rate;
       accountsPayable += convertedAmount;
     }
@@ -3902,7 +3907,7 @@ export async function getBalanceSheet(
   for (const account of accountsNeedingConversion) {
     const key = `${account.currency}:${currency}`;
     const rate = exchangeRateMap.get(key);
-    if (rate) {
+    if (rate && rate > 0) {
       const convertedBalance = account.balance * rate;
 
       if (account.type === "credit") {

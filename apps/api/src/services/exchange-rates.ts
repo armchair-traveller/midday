@@ -62,7 +62,8 @@ export const MAJOR_EXCHANGE_RATE_CURRENCIES = [
 ] as const;
 
 const ISO_CURRENCY_RE = /^[A-Z]{3}$/;
-const MAX_SAFE_RATE = 99_999_999; // Fits Postgres numeric(10, 2) without overflow
+const RATE_SCALE = 100_000_000; // 8 decimal places matching Postgres numeric(20, 8)
+const MAX_SAFE_RATE = 999_999_999_999; // Fits Postgres numeric(20, 8) (12 integer digits) without overflow
 const DEFAULT_TIMEOUT_MS = 8_000;
 
 export type FxProviderConfig = {
@@ -226,8 +227,12 @@ export function buildPairwiseExchangeRates(
         continue;
       }
 
-      const roundedRate = Math.round(rawRate * 1_000_000) / 1_000_000;
-      if (roundedRate <= 0) {
+      const roundedRate = Math.round(rawRate * RATE_SCALE) / RATE_SCALE;
+      if (
+        !Number.isFinite(roundedRate) ||
+        roundedRate <= 0 ||
+        roundedRate > MAX_SAFE_RATE
+      ) {
         continue;
       }
 

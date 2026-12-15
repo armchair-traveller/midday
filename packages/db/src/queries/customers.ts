@@ -739,7 +739,7 @@ export async function getCustomerInvoiceSummary(
     // Convert to base currency if different
     if (currency !== baseCurrency) {
       const exchangeRate = exchangeRateMap.get(currency);
-      if (exchangeRate) {
+      if (exchangeRate && exchangeRate > 0) {
         convertedAmount = amount * exchangeRate;
       } else {
         // Skip invoices with missing exchange rates to avoid mixing currencies

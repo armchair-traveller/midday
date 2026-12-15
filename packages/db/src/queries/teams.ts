@@ -758,13 +758,13 @@ export async function recalculateTeamBaseCurrency(
           ba.id,
           CASE
             WHEN UPPER(ba.currency) = ${normalizedCurrency} THEN ba.balance
-            WHEN lr.rate IS NOT NULL AND ABS(ba.balance * lr.rate) < 100000000
+            WHEN lr.rate IS NOT NULL AND lr.rate > 0 AND ABS((ba.balance * lr.rate)::numeric) < 99999999.995
               THEN ROUND((ba.balance * lr.rate)::numeric, 2)
             ELSE ba.balance
           END AS next_base_balance,
           CASE
             WHEN UPPER(ba.currency) = ${normalizedCurrency} THEN ${normalizedCurrency}
-            WHEN lr.rate IS NOT NULL AND ABS(ba.balance * lr.rate) < 100000000
+            WHEN lr.rate IS NOT NULL AND lr.rate > 0 AND ABS((ba.balance * lr.rate)::numeric) < 99999999.995
               THEN ${normalizedCurrency}
             ELSE ba.currency
           END AS next_base_currency
@@ -799,13 +799,13 @@ export async function recalculateTeamBaseCurrency(
           t.id,
           CASE
             WHEN UPPER(t.currency) = ${normalizedCurrency} THEN t.amount
-            WHEN lr.rate IS NOT NULL AND ABS(t.amount * lr.rate) < 100000000
+            WHEN lr.rate IS NOT NULL AND lr.rate > 0 AND ABS((t.amount * lr.rate)::numeric) < 99999999.995
               THEN ROUND((t.amount * lr.rate)::numeric, 2)
             ELSE t.amount
           END AS next_base_amount,
           CASE
             WHEN UPPER(t.currency) = ${normalizedCurrency} THEN ${normalizedCurrency}
-            WHEN lr.rate IS NOT NULL AND ABS(t.amount * lr.rate) < 100000000
+            WHEN lr.rate IS NOT NULL AND lr.rate > 0 AND ABS((t.amount * lr.rate)::numeric) < 99999999.995
               THEN ${normalizedCurrency}
             ELSE t.currency
           END AS next_base_currency
@@ -840,13 +840,13 @@ export async function recalculateTeamBaseCurrency(
           ib.id,
           CASE
             WHEN UPPER(ib.currency) = ${normalizedCurrency} THEN ib.amount
-            WHEN lr.rate IS NOT NULL AND ABS(ib.amount * lr.rate) < 100000000
+            WHEN lr.rate IS NOT NULL AND lr.rate > 0 AND ABS((ib.amount * lr.rate)::numeric) < 99999999.995
               THEN ROUND((ib.amount * lr.rate)::numeric, 2)
             ELSE ib.amount
           END AS next_base_amount,
           CASE
             WHEN UPPER(ib.currency) = ${normalizedCurrency} THEN ${normalizedCurrency}
-            WHEN lr.rate IS NOT NULL AND ABS(ib.amount * lr.rate) < 100000000
+            WHEN lr.rate IS NOT NULL AND lr.rate > 0 AND ABS((ib.amount * lr.rate)::numeric) < 99999999.995
               THEN ${normalizedCurrency}
             ELSE ib.currency
           END AS next_base_currency

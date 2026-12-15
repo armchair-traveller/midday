@@ -171,6 +171,12 @@ WHERE inbox_id = 'generate_inbox(10)';
 ALTER TABLE public.documents
   ALTER COLUMN fts DROP NOT NULL;
 
+-- Widen `exchange_rates.rate` from `numeric(10, 2)` to `numeric(20, 8)` so
+-- cross-currency rates (e.g. USD->EUR, JPY->USD, VND->KWD) keep 8 decimals
+-- instead of rounding small rates to 0.00. Idempotent when already numeric(20, 8).
+ALTER TABLE public.exchange_rates
+  ALTER COLUMN rate TYPE numeric(20, 8);
+
 -- ============================================================================
 -- 4. Bank Account RPCs (`packages/db/src/queries/bank-accounts.ts`)
 -- ============================================================================
@@ -1217,9 +1223,11 @@ BEGIN
       FROM public.exchange_rates
       WHERE base = NEW.currency
         AND target = team_base_currency
+        AND rate > 0
+      ORDER BY updated_at DESC NULLS LAST
       LIMIT 1;
 
-      IF exchange_rate IS NULL THEN
+      IF exchange_rate IS NULL OR exchange_rate <= 0 THEN
         NEW.base_balance := NEW.balance;
         NEW.base_currency := NEW.currency;
       ELSE
@@ -1276,9 +1284,11 @@ BEGIN
       FROM public.exchange_rates
       WHERE base = NEW.currency
         AND target = team_base_currency
+        AND rate > 0
+      ORDER BY updated_at DESC NULLS LAST
       LIMIT 1;
 
-      IF exchange_rate IS NULL THEN
+      IF exchange_rate IS NULL OR exchange_rate <= 0 THEN
         NEW.base_amount := NEW.amount;
         NEW.base_currency := NEW.currency;
       ELSE
@@ -1335,9 +1345,11 @@ BEGIN
       FROM public.exchange_rates
       WHERE base = NEW.currency
         AND target = team_base_currency
+        AND rate > 0
+      ORDER BY updated_at DESC NULLS LAST
       LIMIT 1;
 
-      IF exchange_rate IS NULL THEN
+      IF exchange_rate IS NULL OR exchange_rate <= 0 THEN
         NEW.base_amount := NEW.amount;
         NEW.base_currency := NEW.currency;
       ELSE

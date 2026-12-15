@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { exchangeRates } from "../schema";
 
@@ -30,15 +30,19 @@ export const upsertExchangeRates = async (
 ) => {
   const { rates, batchSize = 1000 } = params;
 
-  if (rates.length === 0) {
+  const validRates = rates.filter(
+    (entry) => Number.isFinite(entry.rate) && entry.rate > 0,
+  );
+
+  if (validRates.length === 0) {
     return { totalProcessed: 0, batchesProcessed: 0 };
   }
 
   let totalProcessed = 0;
   let batchesProcessed = 0;
 
-  for (let i = 0; i < rates.length; i += batchSize) {
-    const batch = rates.slice(i, i + batchSize);
+  for (let i = 0; i < validRates.length; i += batchSize) {
+    const batch = validRates.slice(i, i + batchSize);
 
     await db.transaction(async (tx) => {
       await tx
@@ -80,8 +84,13 @@ export async function hasExchangeRates(
     .limit(1);
 
   const rows = target
-    ? await query.where(eq(exchangeRates.target, target.toUpperCase()))
-    : await query;
+    ? await query.where(
+        and(
+          eq(exchangeRates.target, target.toUpperCase()),
+          gt(exchangeRates.rate, 0),
+        ),
+      )
+    : await query.where(gt(exchangeRates.rate, 0));
 
   return rows.length > 0;
 }
@@ -106,12 +115,13 @@ async function getRatesForTarget(
       rate: exchangeRates.rate,
     })
     .from(exchangeRates)
-    .where(eq(exchangeRates.target, target));
+    .where(and(eq(exchangeRates.target, target), gt(exchangeRates.rate, 0)));
 
   const rates: Record<string, number> = {};
   for (const row of rows) {
-    if (row.base && row.rate) {
-      rates[row.base] = Number(row.rate);
+    const numericRate = Number(row.rate);
+    if (row.base && Number.isFinite(numericRate) && numericRate > 0) {
+      rates[row.base] = numericRate;
     }
   }
 

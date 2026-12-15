@@ -995,7 +995,7 @@ export async function getInvoiceSummary(
       invoiceCount += rowCount;
     } else {
       const rate = rateMap.get(currency);
-      if (rate) {
+      if (rate && rate > 0) {
         const convertedAmount = amount * rate;
         totalAmount += convertedAmount;
         breakdown.push({
