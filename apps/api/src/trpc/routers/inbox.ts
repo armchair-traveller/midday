@@ -17,6 +17,10 @@ import {
   unmatchTransactionSchema,
   updateInboxSchema,
 } from "@api/schemas/inbox";
+import {
+  processInboxAttachmentsInline,
+  retryInboxMatchingInline,
+} from "@api/services/inbox-processing";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
 import {
   checkInboxAttachments,
@@ -39,6 +43,7 @@ import {
 import { logger } from "@midday/logger";
 import { Notifications } from "@midday/notifications";
 import { remove } from "@midday/supabase/storage";
+import { TRPCError } from "@trpc/server";
 
 export const inboxRouter = createTRPCRouter({
   get: protectedProcedure
@@ -136,6 +141,11 @@ export const inboxRouter = createTRPCRouter({
   processAttachments: protectedProcedure
     .input(processAttachmentsSchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
+      const results = await processInboxAttachmentsInline(db, {
+        teamId: teamId!,
+        items: input,
+      });
+
       if (input.length > 0) {
         try {
           const notifications = new Notifications(db);
@@ -158,9 +168,10 @@ export const inboxRouter = createTRPCRouter({
       }
 
       return {
-        jobs: input.map((item) => ({
-          id: `inbox-${item.filePath.join("/")}`,
+        jobs: results.map((item) => ({
+          id: item.id,
         })),
+        results,
       };
     }),
 
@@ -233,8 +244,20 @@ export const inboxRouter = createTRPCRouter({
 
   retryMatching: protectedProcedure
     .input(retryMatchingSchema)
-    .mutation(async ({ input }) => {
-      return { jobId: `inbox-match-${input.id}` };
+    .mutation(async ({ ctx: { db, teamId }, input }) => {
+      const result = await retryInboxMatchingInline(db, {
+        teamId: teamId!,
+        inboxId: input.id,
+      });
+
+      if (!result) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Inbox item not found",
+        });
+      }
+
+      return result;
     }),
 
   blocklist: createTRPCRouter({

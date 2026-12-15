@@ -40,7 +40,10 @@ export function FilePreview({
   const isPdf =
     mimeType.startsWith("application/pdf") ||
     mimeType.startsWith("application/octet-stream");
-  const isImage = mimeType.startsWith("image/");
+  const isImage =
+    mimeType.startsWith("image/") &&
+    mimeType !== "image/heic" &&
+    mimeType !== "image/heif";
 
   const [imageError, setImageError] = useState(false);
   const [imageLoading, setImageLoading] = useState(true);
@@ -97,12 +100,12 @@ export function FilePreview({
         <Image
           src={src}
           alt="File Preview"
+          unoptimized
           {...(fixedSize
             ? {
                 width: fixedSize.width,
                 height: fixedSize.height,
                 sizes: `${fixedSize.width}px`,
-                unoptimized: true,
               }
             : {
                 fill: true,

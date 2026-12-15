@@ -205,3 +205,64 @@ describe("tRPC: inbox.search", () => {
     );
   });
 });
+
+describe("tRPC: inbox.retryMatching", () => {
+  beforeEach(() => {
+    mocks.getInboxById.mockReset();
+  });
+
+  test("throws NOT_FOUND when inbox item does not exist", async () => {
+    mocks.getInboxById.mockResolvedValueOnce(null);
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.retryMatching({ id: INBOX_NEW_ID }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  test("returns settled status when retrying an unmatched item", async () => {
+    mocks.getInboxById.mockResolvedValueOnce({
+      ...createValidInboxResponse(),
+      id: INBOX_NEW_ID,
+      transactionId: null,
+      status: "pending",
+      amount: 42,
+      currency: "USD",
+      date: "2026-03-10",
+      displayName: "Acme Corp",
+    });
+
+    const baseCtx = createTestContext();
+    const ctx = {
+      ...baseCtx,
+      db: {
+        ...baseCtx.db,
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              orderBy: () => ({
+                limit: () => Promise.resolve([]),
+              }),
+              limit: () => Promise.resolve([]),
+            }),
+          }),
+        }),
+        update: () => ({
+          set: () => ({
+            where: () => Promise.resolve(),
+          }),
+        }),
+      },
+    };
+
+    const caller = createCaller(ctx);
+    const result = await caller.retryMatching({ id: INBOX_NEW_ID });
+
+    expect(result).toMatchObject({
+      jobId: `inbox-match-${INBOX_NEW_ID}`,
+      inboxId: INBOX_NEW_ID,
+      status: "no_match",
+      matched: false,
+    });
+  });
+});

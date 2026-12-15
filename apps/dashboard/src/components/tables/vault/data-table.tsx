@@ -200,11 +200,14 @@ export function DataTable({ initialSettings }: Props) {
     [reprocessMutation],
   );
 
-  const files = useMemo(() => {
-    return documents.map((document) => document.pathTokens?.join("/") ?? "");
+  const selectableDocuments = useMemo(() => {
+    return documents.map((document) => ({
+      id: document.id,
+      pathTokens: document.pathTokens,
+    }));
   }, [documents]);
 
-  const showBottomBar = Object.keys(rowSelection).length > 0;
+  const showBottomBar = Object.values(rowSelection).some(Boolean);
 
   // Memoize table meta
   const tableMeta = useMemo(
@@ -367,7 +370,7 @@ export function DataTable({ initialSettings }: Props) {
       </div>
 
       <AnimatePresence>
-        {showBottomBar && <BottomBar data={files} />}
+        {showBottomBar && <BottomBar data={selectableDocuments} />}
       </AnimatePresence>
     </div>
   );

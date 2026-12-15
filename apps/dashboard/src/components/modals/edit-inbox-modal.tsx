@@ -18,7 +18,7 @@ import {
 import { Input } from "@midday/ui/input";
 import { SubmitButton } from "@midday/ui/submit-button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod/v3";
 import { useInboxParams } from "@/hooks/use-inbox-params";
 import { useZodForm } from "@/hooks/use-zod-form";
@@ -37,6 +37,7 @@ export function EditInboxModal({ children }: Props) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { params } = useInboxParams();
+  const [isOpen, setIsOpen] = useState(false);
 
   const { data } = useQuery(
     trpc.inbox.getById.queryOptions(
@@ -58,17 +59,31 @@ export function EditInboxModal({ children }: Props) {
 
   const updateInboxMutation = useMutation(
     trpc.inbox.update.mutationOptions({
-      onSuccess: () => {
+      onSuccess: (_, variables) => {
+        setIsOpen(false);
+
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.get.infiniteQueryKey(),
+        });
+
         queryClient.invalidateQueries({
           queryKey: trpc.inbox.get.queryKey(),
+        });
+
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.getById.queryKey({ id: variables.id }),
         });
       },
     }),
   );
 
   function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!data?.id) {
+      return;
+    }
+
     updateInboxMutation.mutate({
-      id: data!.id,
+      id: data.id,
       displayName: values.displayName,
       amount: values.amount,
     });
@@ -81,10 +96,10 @@ export function EditInboxModal({ children }: Props) {
         amount: data.amount ?? undefined,
       });
     }
-  }, [data]);
+  }, [data, isOpen, form]);
 
   return (
-    <Dialog>
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent
         className="max-w-[455px]"
         onOpenAutoFocus={(evt) => evt.preventDefault()}

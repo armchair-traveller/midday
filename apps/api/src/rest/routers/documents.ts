@@ -23,7 +23,8 @@ import {
   getDocumentById,
   getDocuments,
 } from "@midday/db/queries";
-import { signedUrl } from "@midday/supabase/storage";
+import { logger } from "@midday/logger";
+import { remove, signedUrl } from "@midday/supabase/storage";
 import { withRequiredScope } from "../middleware";
 
 const app = new OpenAPIHono<Context>();
@@ -252,6 +253,33 @@ app.openapi(
 
     if (!result) {
       throw new HTTPException(404, { message: "Document not found" });
+    }
+
+    if (result.pathTokens && result.pathTokens.length > 0) {
+      try {
+        const supabase = await createAdminClient();
+        const storageResult = await remove(supabase, {
+          bucket: "vault",
+          path: result.pathTokens,
+        });
+
+        if (storageResult?.error) {
+          logger.error("Failed to delete document file from storage", {
+            documentId: id,
+            teamId,
+            error:
+              storageResult.error instanceof Error
+                ? storageResult.error.message
+                : String(storageResult.error.message ?? storageResult.error),
+          });
+        }
+      } catch (error) {
+        logger.error("Failed to delete document file from storage", {
+          documentId: id,
+          teamId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     return c.json(validateResponse(result, deleteDocumentResponseSchema));

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { remove } from "@midday/supabase/storage";
 import { createCallerFactory } from "../../trpc/init";
 import { transactionAttachmentsRouter } from "../../trpc/routers/transaction-attachments";
 import { createTestContext } from "../helpers/test-context";
-import { mocks } from "../setup";
+import { asMock, mocks } from "../setup";
 
 const ATTACHMENT_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 
@@ -11,6 +12,8 @@ const createCaller = createCallerFactory(transactionAttachmentsRouter);
 describe("tRPC: transactionAttachments.delete", () => {
   beforeEach(() => {
     mocks.deleteAttachment.mockReset();
+    asMock(remove).mockReset();
+    asMock(remove).mockResolvedValue({ error: null });
     mocks.deleteAttachment.mockImplementation(() =>
       Promise.resolve({ id: ATTACHMENT_ID }),
     );
@@ -28,6 +31,35 @@ describe("tRPC: transactionAttachments.delete", () => {
         teamId: "test-team-id",
       }),
     );
+  });
+
+  test("removes unreferenced attachment file from vault storage", async () => {
+    mocks.deleteAttachment.mockResolvedValueOnce({
+      id: ATTACHMENT_ID,
+      path: ["test-team-id", "transactions", "tx-1", "receipt.pdf"],
+      shouldDeleteFromStorage: true,
+    });
+
+    const caller = createCaller(createTestContext());
+    await caller.delete({ id: ATTACHMENT_ID });
+
+    expect(asMock(remove)).toHaveBeenCalledWith(expect.anything(), {
+      bucket: "vault",
+      path: ["test-team-id", "transactions", "tx-1", "receipt.pdf"],
+    });
+  });
+
+  test("preserves vault storage object when still referenced by inbox or invoice", async () => {
+    mocks.deleteAttachment.mockResolvedValueOnce({
+      id: ATTACHMENT_ID,
+      path: ["test-team-id", "inbox", "receipt.pdf"],
+      shouldDeleteFromStorage: false,
+    });
+
+    const caller = createCaller(createTestContext());
+    await caller.delete({ id: ATTACHMENT_ID });
+
+    expect(asMock(remove)).not.toHaveBeenCalled();
   });
 
   test("rejects when id is missing", async () => {

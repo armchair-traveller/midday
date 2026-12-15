@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Document, Page, PasswordResponses, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/TextLayer.css";
 import { Alert, AlertDescription } from "@midday/ui/alert";
@@ -20,6 +20,7 @@ interface PdfViewerProps {
 
 export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>();
+  const [hasError, setHasError] = useState(false);
   const [isPasswordProtected, setIsPasswordProtected] = useState(false);
   const [passwordCancelled, setPasswordCancelled] = useState(false);
   const [password, setPassword] = useState("");
@@ -32,8 +33,21 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
     ((password: string | null) => void) | null
   >(null);
 
+  useEffect(() => {
+    setNumPages(undefined);
+    setHasError(false);
+    setIsPasswordProtected(false);
+    setPasswordCancelled(false);
+    setPassword("");
+    setPasswordError("");
+    setIsSubmittingPassword(false);
+    setSubmittedPassword(null);
+    setPendingCallback(null);
+  }, [url]);
+
   function onDocumentLoadSuccess({ numPages }: { numPages: number }): void {
     setNumPages(numPages);
+    setHasError(false);
     setIsPasswordProtected(false);
     setPasswordCancelled(false);
     setPassword("");
@@ -51,6 +65,9 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
       errorMessage.includes("encrypted")
     ) {
       setIsPasswordProtected(true);
+      setHasError(false);
+    } else {
+      setHasError(true);
     }
   }
 
@@ -69,6 +86,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
         // First time asking for password - show the form
         setPendingCallback(() => callback);
         setIsPasswordProtected(true);
+        setHasError(false);
         setPasswordError("");
         break;
       }
@@ -77,6 +95,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
         setPasswordError("Invalid password. Please try again.");
         setIsSubmittingPassword(false);
         setIsPasswordProtected(true);
+        setHasError(false);
         setSubmittedPassword(null); // Clear the submitted password
         break;
       }
@@ -89,6 +108,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
     if (pendingCallback && password.trim()) {
       setIsSubmittingPassword(true);
       setPasswordError("");
+      setHasError(false);
       setIsPasswordProtected(false); // Hide the password form while loading
       setSubmittedPassword(password); // Store the password for potential reuse
       pendingCallback(password);
@@ -118,7 +138,14 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
     );
   }
 
-  const isLoading = !numPages && !isPasswordProtected;
+  const isLoading = !numPages && !isPasswordProtected && !hasError;
+
+  const errorFallback = (
+    <div className="flex flex-col items-center justify-center h-full w-full gap-2 text-muted-foreground p-8">
+      <Icons.BrokenImage className="size-8" />
+      <p className="text-sm">File not found</p>
+    </div>
+  );
 
   return (
     <div
@@ -202,12 +229,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
               <ErrorBoundary
                 key={`${url}_${isPasswordProtected}`}
                 onError={onDocumentLoadError}
-                fallback={
-                  <div className="flex flex-col items-center justify-center h-full w-full gap-2 text-muted-foreground">
-                    <Icons.BrokenImage className="size-8" />
-                    <p className="text-sm">File not found</p>
-                  </div>
-                }
+                fallback={errorFallback}
               >
                 <Suspense
                   fallback={
@@ -219,6 +241,7 @@ export function PdfViewer({ url, maxWidth }: PdfViewerProps) {
                     onLoadSuccess={onDocumentLoadSuccess}
                     onLoadError={onDocumentLoadError}
                     onPassword={onPassword}
+                    error={errorFallback}
                   >
                     {numPages &&
                       Array.from(new Array(numPages), (_, index) => (

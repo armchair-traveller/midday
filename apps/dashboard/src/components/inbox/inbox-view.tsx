@@ -65,7 +65,7 @@ export function InboxView() {
       order: params.inboxOrder,
       sort: params.inboxSort,
       ...filter,
-      tab: filter.tab ?? "all", // Default to "all" tab
+      tab: "all",
     },
     {
       getNextPageParam: ({ meta }) => meta?.cursor,

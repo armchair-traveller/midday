@@ -12,7 +12,10 @@ const DynamicImageViewer = dynamic(
 
 const DynamicPdfViewer = dynamic(
   () => import("@/components/pdf-viewer").then((mod) => mod.PdfViewer),
-  { loading: () => <Skeleton className="h-full w-full" /> },
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-full w-full" />,
+  },
 );
 
 type Props = {
@@ -52,7 +55,11 @@ export function FileViewer({ mimeType, url, maxWidth }: Props) {
     );
   }
 
-  if (mimeType?.startsWith("image/")) {
+  if (
+    mimeType?.startsWith("image/") &&
+    mimeType !== "image/heic" &&
+    mimeType !== "image/heif"
+  ) {
     return <DynamicImageViewer url={displayUrl} key={displayUrl} />;
   }
 

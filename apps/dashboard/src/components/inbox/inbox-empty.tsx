@@ -35,11 +35,11 @@ export function InboxConnectedEmpty() {
       <div className="flex flex-col items-center">
         <Icons.Inbox2 className="mb-4" />
         <div className="text-center mb-6 space-y-2">
-          <h2 className="font-medium text-lg">No results</h2>
+          <h2 className="font-medium text-lg">No receipts yet</h2>
           <p className="text-muted-foreground text-sm">
-            We'll automatically check for new
+            Upload receipts or bills to extract details
             <br />
-            receipts several times per day
+            and match them to your transactions
           </p>
         </div>
       </div>
@@ -48,6 +48,8 @@ export function InboxConnectedEmpty() {
 }
 
 export function InboxOtherEmpty() {
+  const { setParams } = useInboxFilterParams();
+
   return (
     <div className="h-[calc(100vh-300px)] flex items-center justify-center">
       <div className="flex flex-col items-center">
@@ -55,11 +57,15 @@ export function InboxOtherEmpty() {
         <div className="text-center mb-6 space-y-2">
           <h2 className="font-medium text-lg">No other documents</h2>
           <p className="text-muted-foreground text-sm">
-            Non-financial documents from your
+            Uploaded receipts and invoices appear
             <br />
-            connected accounts will appear here
+            in your main Inbox view
           </p>
         </div>
+
+        <Button variant="outline" onClick={() => setParams({ tab: null })}>
+          View all items
+        </Button>
       </div>
     </div>
   );

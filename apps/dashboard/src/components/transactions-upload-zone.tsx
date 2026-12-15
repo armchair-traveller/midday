@@ -41,6 +41,7 @@ export function TransactionsUploadZone({ children }: Props) {
   const uploadProgress = useRef<number[]>([]);
   const { toast, dismiss, update } = useToast();
   const addPending = usePendingUploadsStore((state) => state.addPending);
+  const resetPending = usePendingUploadsStore((state) => state.reset);
   const processAttachmentsMutation = useMutation(
     trpc.inbox.processAttachments.mutationOptions(),
   );
@@ -146,8 +147,24 @@ export function TransactionsUploadZone({ children }: Props) {
         ),
       )) as UploadResult[];
 
-      // Trigger the upload jobs through inbox pipeline
-      processAttachmentsMutation.mutate(
+      // Reset upload progress toast before running inline extraction & matching
+      uploadProgress.current = [];
+      setProgress(0);
+      setShowProgress(false);
+      dismiss(toastId);
+      setToastId(undefined);
+
+      const fileCount = files.length;
+      toast({
+        id: PROCESSING_TOAST_ID,
+        title: `Processing ${fileCount} ${fileCount === 1 ? "receipt" : "receipts"}...`,
+        description: "Extracting receipt details and matching transactions",
+        variant: "spinner",
+        duration: Number.POSITIVE_INFINITY,
+      });
+
+      // Run inline extraction + SQL matching and refresh UI immediately when done
+      const processingResponse = await processAttachmentsMutation.mutateAsync(
         results.map(
           (result): ProcessAttachmentInput => ({
             filePath: [...path, result.filename],
@@ -157,27 +174,58 @@ export function TransactionsUploadZone({ children }: Props) {
         ),
       );
 
-      // Reset once done
-      uploadProgress.current = [];
+      resetPending();
 
-      setProgress(0);
-      setShowProgress(false);
-      dismiss(toastId);
-      setToastId(undefined);
+      const matchedCount = (processingResponse?.results ?? []).filter(
+        (item) => item.matched || item.suggestionCreated,
+      ).length;
 
-      // Show persistent processing toast - will be updated by data-table when matches arrive
-      const fileCount = files.length;
-      toast({
-        id: PROCESSING_TOAST_ID,
-        title: `Processing ${fileCount} ${fileCount === 1 ? "receipt" : "receipts"}...`,
-        description: "Looking for matching transactions",
-        variant: "spinner",
-        duration: Number.POSITIVE_INFINITY, // Persistent until updated
+      if (matchedCount > 0) {
+        toast({
+          id: PROCESSING_TOAST_ID,
+          title: `${matchedCount} receipt${matchedCount === 1 ? "" : "s"} matched`,
+          description: "Review matches in your transactions",
+          variant: "success",
+          duration: 5000,
+        });
+      } else {
+        toast({
+          id: PROCESSING_TOAST_ID,
+          title: "Processing complete",
+          description: "Saved to Inbox — no matching transactions found",
+          variant: "success",
+          duration: 3000,
+        });
+      }
+
+      queryClient.invalidateQueries({
+        queryKey: trpc.transactions.get.infiniteQueryKey(),
       });
-    } catch (_error) {
-      // Refresh inbox to show current state after error
+      queryClient.invalidateQueries({
+        queryKey: trpc.transactions.get.queryKey(),
+      });
+      queryClient.invalidateQueries({
+        queryKey: trpc.inbox.get.infiniteQueryKey(),
+      });
       queryClient.invalidateQueries({
         queryKey: trpc.inbox.get.queryKey(),
+      });
+      queryClient.invalidateQueries({
+        queryKey: trpc.documents.get.infiniteQueryKey(),
+      });
+    } catch (_error) {
+      resetPending();
+      dismiss(PROCESSING_TOAST_ID);
+
+      // Refresh inbox & transactions to show current state after error
+      queryClient.invalidateQueries({
+        queryKey: trpc.inbox.get.queryKey(),
+      });
+      queryClient.invalidateQueries({
+        queryKey: trpc.inbox.get.infiniteQueryKey(),
+      });
+      queryClient.invalidateQueries({
+        queryKey: trpc.transactions.get.infiniteQueryKey(),
       });
 
       setShowProgress(false);

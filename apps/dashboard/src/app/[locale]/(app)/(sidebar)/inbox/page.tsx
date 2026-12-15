@@ -32,7 +32,7 @@ export default async function Page(props: Props) {
           order: params.inboxOrder,
           sort: params.inboxSort,
           ...filter,
-          tab: filter.tab ?? "all",
+          tab: "all",
         },
         {
           getNextPageParam: ({ meta }) => meta?.cursor,
@@ -42,7 +42,6 @@ export default async function Page(props: Props) {
     .catch(() => null);
 
   const hasInboxItems = (data?.pages?.[0]?.data?.length ?? 0) > 0;
-  // Exclude 'tab' from filter check since it's a navigation param, not a filter
   const hasFilter = Object.entries(filter).some(
     ([key, value]) => key !== "tab" && value !== null,
   );

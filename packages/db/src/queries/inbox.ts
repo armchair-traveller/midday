@@ -516,7 +516,7 @@ export async function deleteInbox(db: Database, params: DeleteInboxParams) {
 
     // Check if this transaction still has other attachments before resetting tax info
     const remainingAttachments = await db
-      .select({ count: sql<number>`count(*)` })
+      .select({ count: sql<number>`count(*)::int` })
       .from(transactionAttachments)
       .where(
         and(
@@ -526,7 +526,7 @@ export async function deleteInbox(db: Database, params: DeleteInboxParams) {
       );
 
     // Only reset tax rate and type if no more attachments exist for this transaction
-    if (remainingAttachments[0]?.count === 0) {
+    if (Number(remainingAttachments[0]?.count ?? 0) === 0) {
       await db
         .update(transactions)
         .set({
@@ -622,7 +622,7 @@ export async function deleteInboxMany(
 
         // Check if this transaction still has other attachments before resetting tax info
         const remainingAttachments = await db
-          .select({ count: sql<number>`count(*)` })
+          .select({ count: sql<number>`count(*)::int` })
           .from(transactionAttachments)
           .where(
             and(
@@ -632,7 +632,7 @@ export async function deleteInboxMany(
           );
 
         // Only reset tax rate and type if no more attachments exist for this transaction
-        if (remainingAttachments[0]?.count === 0) {
+        if (Number(remainingAttachments[0]?.count ?? 0) === 0) {
           await db
             .update(transactions)
             .set({
@@ -1108,7 +1108,7 @@ export async function updateInbox(
 
       // Check if this transaction still has other attachments before resetting tax info
       const remainingAttachments = await db
-        .select({ count: sql<number>`count(*)` })
+        .select({ count: sql<number>`count(*)::int` })
         .from(transactionAttachments)
         .where(
           and(
@@ -1118,7 +1118,7 @@ export async function updateInbox(
         );
 
       // Only reset tax rate and type if no more attachments exist for this transaction
-      if (remainingAttachments[0]?.count === 0) {
+      if (Number(remainingAttachments[0]?.count ?? 0) === 0) {
         await db
           .update(transactions)
           .set({
@@ -1523,7 +1523,7 @@ export async function unmatchTransaction(
   // Check if this transaction still has other attachments before resetting tax info
   if (transactionId) {
     const remainingAttachments = await db
-      .select({ count: sql<number>`count(*)` })
+      .select({ count: sql<number>`count(*)::int` })
       .from(transactionAttachments)
       .where(
         and(
@@ -1533,7 +1533,7 @@ export async function unmatchTransaction(
       );
 
     // Only reset tax rate and type if no more attachments exist for this transaction
-    if (remainingAttachments[0]?.count === 0) {
+    if (Number(remainingAttachments[0]?.count ?? 0) === 0) {
       await db
         .update(transactions)
         .set({
@@ -1929,6 +1929,7 @@ export type UpdateInboxWithProcessedDataParams = {
   amount?: number;
   currency?: string;
   displayName?: string;
+  description?: string;
   website?: string;
   date?: string;
   taxAmount?: number;

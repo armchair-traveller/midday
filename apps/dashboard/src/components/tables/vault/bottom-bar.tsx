@@ -7,17 +7,21 @@ import { motion } from "motion/react";
 import { Portal } from "@/components/portal";
 import { useDownloadZip } from "@/hooks/use-download-zip";
 import { useDocumentsStore } from "@/store/vault";
+import {
+  getSelectedDocumentPaths,
+  type SelectableVaultDocument,
+} from "./utils";
 
 type Props = {
-  data: string[];
+  data: SelectableVaultDocument[];
 };
 
 export function BottomBar({ data }: Props) {
   const { rowSelection, setRowSelection } = useDocumentsStore();
   const { handleDownloadZip, isPending } = useDownloadZip();
 
-  // Filter the data array based on the selected row indices (keys in rowSelection)
-  const selectedFiles = data.filter((_, index) => rowSelection[index]);
+  const selectedFiles = getSelectedDocumentPaths(data, rowSelection);
+  const selectedCount = Object.values(rowSelection).filter(Boolean).length;
 
   return (
     <Portal>
@@ -38,9 +42,7 @@ export function BottomBar({ data }: Props) {
             transition={{ duration: 0.15 }}
           />
           <div className="relative h-12 justify-between items-center flex pl-4 pr-2">
-            <span className="text-sm">
-              {Object.keys(rowSelection).length} selected
-            </span>
+            <span className="text-sm">{selectedCount} selected</span>
 
             <div className="flex items-center space-x-2">
               <Button
@@ -53,6 +55,7 @@ export function BottomBar({ data }: Props) {
 
               <SubmitButton
                 isSubmitting={isPending}
+                disabled={selectedFiles.length === 0}
                 onClick={() => handleDownloadZip(selectedFiles)}
               >
                 <div className="flex items-center space-x-2">

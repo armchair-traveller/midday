@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Embed } from "@midday/documents/embed";
 import { createCallerFactory } from "../../trpc/init";
 import { documentTagsRouter } from "../../trpc/routers/document-tags";
 import { createTestContext } from "../helpers/test-context";
@@ -75,6 +76,38 @@ describe("tRPC: documentTags.create", () => {
     const caller = createCaller(createTestContext());
     expect(await caller.create({ name: "Important" })).toBeNull();
     expect(mocks.createDocumentTagEmbedding).not.toHaveBeenCalled();
+  });
+
+  test("succeeds when embedding provider throws (Gemini error resilience)", async () => {
+    const embedSpy = spyOn(Embed.prototype, "embed").mockRejectedValueOnce(
+      new Error("Gemini rate limit exceeded"),
+    );
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.create({ name: "Important" });
+
+    expect(result).toEqual({
+      id: TAG_ID,
+      name: "Important",
+      slug: "important",
+    });
+    expect(mocks.createDocumentTagEmbedding).not.toHaveBeenCalled();
+    embedSpy.mockRestore();
+  });
+
+  test("succeeds when embedding insert fails (duplicate slug resilience)", async () => {
+    mocks.createDocumentTagEmbedding.mockRejectedValueOnce(
+      new Error("duplicate key value violates unique constraint"),
+    );
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.create({ name: "Important" });
+
+    expect(result).toEqual({
+      id: TAG_ID,
+      name: "Important",
+      slug: "important",
+    });
   });
 });
 

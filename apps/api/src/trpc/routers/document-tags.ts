@@ -10,6 +10,7 @@ import {
   getDocumentTags,
 } from "@midday/db/queries";
 import { Embed } from "@midday/documents/embed";
+import { logger } from "@midday/logger";
 import slugify from "@sindresorhus/slugify";
 
 export const documentTagsRouter = createTRPCRouter({
@@ -26,17 +27,25 @@ export const documentTagsRouter = createTRPCRouter({
         slug: slugify(input.name),
       });
 
-      // Embed tag when an AI provider is configured; skip cleanly otherwise
+      // Embed tag when an AI provider is configured; best-effort so tag creation never fails
       if (data) {
-        const embedService = new Embed();
-        const embedded = await embedService.embed(input.name);
+        try {
+          const embedService = new Embed();
+          const embedded = await embedService.embed(input.name);
 
-        if (embedded) {
-          await createDocumentTagEmbedding(db, {
+          if (embedded) {
+            await createDocumentTagEmbedding(db, {
+              slug: data.slug,
+              name: input.name,
+              embedding: JSON.stringify(embedded.embedding),
+              model: embedded.model,
+            });
+          }
+        } catch (error) {
+          logger.warn("Failed to create document tag embedding", {
+            teamId: teamId!,
             slug: data.slug,
-            name: input.name,
-            embedding: JSON.stringify(embedded.embedding),
-            model: embedded.model,
+            error: error instanceof Error ? error.message : String(error),
           });
         }
       }

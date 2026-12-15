@@ -38,7 +38,25 @@ export function UploadZone({ children, onUploadComplete }: Props) {
   const uploadProgress = useRef<number[]>([]);
   const { toast, dismiss, update } = useToast();
   const processAttachmentsMutation = useMutation(
-    trpc.inbox.processAttachments.mutationOptions(),
+    trpc.inbox.processAttachments.mutationOptions({
+      onSettled: () => {
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.get.infiniteQueryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.get.queryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.getById.queryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.transactions.get.infiniteQueryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.documents.get.infiniteQueryKey(),
+        });
+      },
+    }),
   );
   const createInboxItemMutation = useMutation(
     trpc.inbox.create.mutationOptions(),

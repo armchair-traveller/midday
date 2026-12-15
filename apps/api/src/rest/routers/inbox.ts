@@ -19,7 +19,8 @@ import {
   getInboxById,
   updateInbox,
 } from "@midday/db/queries";
-import { signedUrl } from "@midday/supabase/storage";
+import { logger } from "@midday/logger";
+import { remove, signedUrl } from "@midday/supabase/storage";
 import { HTTPException } from "hono/http-exception";
 import { withRequiredScope } from "../middleware";
 
@@ -254,6 +255,33 @@ app.openapi(
       result = await deleteInbox(db, { id, teamId });
     } catch {
       throw new HTTPException(404, { message: "Inbox item not found" });
+    }
+
+    if (result?.filePath && result.filePath.length > 0) {
+      try {
+        const supabase = await createAdminClient();
+        const storageResult = await remove(supabase, {
+          bucket: "vault",
+          path: result.filePath,
+        });
+
+        if (storageResult?.error) {
+          logger.error("Failed to delete inbox file from storage", {
+            inboxId: id,
+            teamId,
+            error:
+              storageResult.error instanceof Error
+                ? storageResult.error.message
+                : String(storageResult.error.message ?? storageResult.error),
+          });
+        }
+      } catch (error) {
+        logger.error("Failed to delete inbox file from storage", {
+          inboxId: id,
+          teamId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     return c.json(validateResponse(result, deleteInboxResponseSchema));

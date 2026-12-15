@@ -29,7 +29,25 @@ export function useInboxUpload() {
     trpc.inbox.create.mutationOptions(),
   );
   const { mutate: processAttachments } = useMutation(
-    trpc.inbox.processAttachments.mutationOptions(),
+    trpc.inbox.processAttachments.mutationOptions({
+      onSettled: () => {
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.get.infiniteQueryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.get.queryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.getById.queryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.transactions.get.infiniteQueryKey(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: trpc.documents.get.infiniteQueryKey(),
+        });
+      },
+    }),
   );
 
   const uploadFiles = useCallback(

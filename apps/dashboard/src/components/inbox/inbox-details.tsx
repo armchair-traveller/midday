@@ -28,6 +28,7 @@ import { EllipsisVertical, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useCopyToClipboard } from "usehooks-ts";
+import { FilePreviewIcon } from "@/components/file-preview-icon";
 import { FileViewer } from "@/components/file-viewer";
 import { FormatAmount } from "@/components/format-amount";
 import { useFileUrl } from "@/hooks/use-file-url";
@@ -84,7 +85,29 @@ export function InboxDetails() {
   );
 
   const retryMatchingMutation = useMutation(
-    trpc.inbox.retryMatching.mutationOptions(),
+    trpc.inbox.retryMatching.mutationOptions({
+      onSettled: (_result, _error, variables) => {
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.get.infiniteQueryKey(),
+        });
+
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.get.queryKey(),
+        });
+
+        queryClient.invalidateQueries({
+          queryKey: trpc.inbox.getById.queryKey({ id: variables.id }),
+        });
+
+        queryClient.invalidateQueries({
+          queryKey: trpc.transactions.searchTransactionMatch.queryKey(),
+        });
+
+        queryClient.invalidateQueries({
+          queryKey: trpc.transactions.get.infiniteQueryKey(),
+        });
+      },
+    }),
   );
 
   const blockSenderMutation = useMutation(
@@ -203,6 +226,8 @@ export function InboxDetails() {
 
   const isProcessing = data?.status === "processing" || data?.status === "new";
   const isOtherDocument = data?.status === "other" || data?.type === "other";
+  const isHeicContentType = (contentType?: string | null) =>
+    contentType === "image/heic" || contentType === "image/heif";
 
   useEffect(() => {
     setShowFallback(false);
@@ -526,21 +551,35 @@ export function InboxDetails() {
           <div className="flex flex-col gap-4 overflow-y-auto flex-1 min-h-0 scrollbar-hide">
             {data?.filePath && (
               <div className="min-h-0 shrink-0 h-full">
-                {/* Show skeleton while HEIC is being converted (browser can't render HEIC natively) */}
-                {data.contentType === "image/heic" && isProcessing ? (
-                  <Skeleton className="h-full w-full" />
+                {isHeicContentType(data.contentType) ? (
+                  <div className="flex flex-col items-center justify-center h-full w-full gap-3 p-8 text-center bg-primary/5">
+                    <div className="size-12">
+                      <FilePreviewIcon mimetype={data.contentType} />
+                    </div>
+                    <div className="space-y-1 max-w-[280px]">
+                      <p className="text-sm font-medium truncate">
+                        {data.fileName ?? data.displayName ?? "HEIC image"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Browser preview is not available for HEIC images.
+                      </p>
+                    </div>
+                    {downloadUrl && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleDownload}
+                      >
+                        Download file
+                      </Button>
+                    )}
+                  </div>
                 ) : (
                   <FileViewer
-                    // Use jpeg mimetype if heic (file was converted, contentType not yet updated)
-                    mimeType={
-                      data.contentType === "image/heic"
-                        ? "image/jpeg"
-                        : data.contentType
-                    }
+                    mimeType={data.contentType}
                     url={buildApiUrl("/files/proxy", {
                       filePath: `vault/${data?.filePath.join("/")}`,
                     })}
-                    // Include contentType in key to remount after HEIC conversion (busts browser cache)
                     key={`${params.inboxOrder}-${JSON.stringify(filterParams)}-${data.contentType}-primary`}
                   />
                 )}
@@ -556,22 +595,30 @@ export function InboxDetails() {
                       key={relatedItem.id}
                       className="min-h-0 shrink-0 h-full"
                     >
-                      {/* Show skeleton while HEIC is being converted */}
-                      {relatedItem.contentType === "image/heic" &&
-                      isProcessing ? (
-                        <Skeleton className="h-full w-full" />
+                      {isHeicContentType(relatedItem.contentType) ? (
+                        <div className="flex flex-col items-center justify-center h-full w-full gap-3 p-8 text-center bg-primary/5">
+                          <div className="size-12">
+                            <FilePreviewIcon
+                              mimetype={relatedItem.contentType}
+                            />
+                          </div>
+                          <div className="space-y-1 max-w-[280px]">
+                            <p className="text-sm font-medium truncate">
+                              {relatedItem.fileName ??
+                                relatedItem.displayName ??
+                                "HEIC image"}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Browser preview is not available for HEIC images.
+                            </p>
+                          </div>
+                        </div>
                       ) : (
                         <FileViewer
-                          // Use jpeg mimetype if heic (file was converted, contentType not yet updated)
-                          mimeType={
-                            relatedItem.contentType === "image/heic"
-                              ? "image/jpeg"
-                              : relatedItem.contentType
-                          }
+                          mimeType={relatedItem.contentType}
                           url={buildApiUrl("/files/proxy", {
                             filePath: `vault/${relatedItem.filePath.join("/")}`,
                           })}
-                          // Include contentType in key to remount after HEIC conversion
                           key={`${relatedItem.id}-${params.inboxOrder}-${JSON.stringify(filterParams)}-${relatedItem.contentType}`}
                         />
                       )}

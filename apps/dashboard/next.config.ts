@@ -17,6 +17,15 @@ const config: NextConfig = {
   },
   images: {
     qualities: [80, 100],
+    localPatterns: [
+      {
+        pathname: "/api/files/proxy",
+      },
+      {
+        pathname: "/**",
+        search: "",
+      },
+    ],
     remotePatterns: [
       {
         protocol: "https",

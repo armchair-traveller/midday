@@ -13,12 +13,17 @@ export async function createDocumentTagEmbedding(
   db: Database,
   params: CreateDocumentTagEmbeddingParams,
 ) {
-  return db.insert(documentTagEmbeddings).values({
-    slug: params.slug,
-    name: params.name,
-    embedding: JSON.parse(params.embedding),
-    model: params.model,
-  });
+  return db
+    .insert(documentTagEmbeddings)
+    .values({
+      slug: params.slug,
+      name: params.name,
+      embedding: JSON.parse(params.embedding),
+      model: params.model,
+    })
+    .onConflictDoNothing({
+      target: documentTagEmbeddings.slug,
+    });
 }
 
 export type GetDocumentTagEmbeddingsParams = {

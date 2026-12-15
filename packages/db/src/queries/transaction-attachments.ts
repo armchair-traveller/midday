@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import {
   accountingSyncRecords,
   inbox,
+  invoices,
   transactionAttachments,
   transactionMatchSuggestions,
   transactions,
@@ -134,6 +135,7 @@ export async function deleteAttachment(
       id: transactionAttachments.id,
       transactionId: transactionAttachments.transactionId,
       name: transactionAttachments.name,
+      path: transactionAttachments.path,
       teamId: transactionAttachments.teamId,
     })
     .from(transactionAttachments)
@@ -223,12 +225,34 @@ export async function deleteAttachment(
     }
   }
 
-  // Delete tax_rate and tax_type from the transaction
+  // Delete the attachment
+  await db
+    .delete(transactionAttachments)
+    .where(
+      and(
+        eq(transactionAttachments.id, params.id),
+        eq(transactionAttachments.teamId, params.teamId),
+      ),
+    );
+
+  // Reset tax info only when no other attachments remain for this transaction
   if (result.transactionId) {
-    await db
-      .update(transactions)
-      .set({ taxRate: null, taxType: null })
-      .where(eq(transactions.id, result.transactionId));
+    const remainingAttachments = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transactionAttachments)
+      .where(
+        and(
+          eq(transactionAttachments.transactionId, result.transactionId),
+          eq(transactionAttachments.teamId, params.teamId),
+        ),
+      );
+
+    if (Number(remainingAttachments[0]?.count ?? 0) === 0) {
+      await db
+        .update(transactions)
+        .set({ taxRate: null, taxType: null })
+        .where(eq(transactions.id, result.transactionId));
+    }
 
     // Reset export status so transaction reappears in review
     await db
@@ -241,13 +265,53 @@ export async function deleteAttachment(
       );
   }
 
-  // Delete the attachment
-  return db
-    .delete(transactionAttachments)
-    .where(
-      and(
-        eq(transactionAttachments.id, params.id),
-        eq(transactionAttachments.teamId, params.teamId),
-      ),
-    );
+  // Only remove the underlying Vault object if no other attachment, inbox item,
+  // or invoice still references the same storage path.
+  let shouldDeleteFromStorage = false;
+  if (result.path && result.path.length > 0) {
+    const [otherAttachment, activeInboxRef, invoiceRef] = await Promise.all([
+      db
+        .select({ id: transactionAttachments.id })
+        .from(transactionAttachments)
+        .where(
+          and(
+            eq(transactionAttachments.teamId, params.teamId),
+            eq(transactionAttachments.path, result.path),
+          ),
+        )
+        .limit(1),
+      db
+        .select({ id: inbox.id })
+        .from(inbox)
+        .where(
+          and(
+            eq(inbox.teamId, params.teamId),
+            eq(inbox.filePath, result.path),
+            ne(inbox.status, "deleted"),
+          ),
+        )
+        .limit(1),
+      db
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.teamId, params.teamId),
+            eq(invoices.filePath, result.path),
+          ),
+        )
+        .limit(1),
+    ]);
+
+    shouldDeleteFromStorage =
+      otherAttachment.length === 0 &&
+      activeInboxRef.length === 0 &&
+      invoiceRef.length === 0;
+  }
+
+  return {
+    id: result.id,
+    path: result.path,
+    shouldDeleteFromStorage,
+  };
 }
