@@ -40,6 +40,22 @@ describe("extractExportResult", () => {
     });
   });
 
+  it("extracts result from exportAllData inline result payload with string filePath and totalItems", () => {
+    const extracted = extractExportResult({
+      filePath: "team-1/exports/midday-export-2026-12-15.zip",
+      fullPath: "team-1/exports/midday-export-2026-12-15.zip",
+      fileName: "midday-export-2026-12-15.zip",
+      totalItems: 128,
+    });
+
+    expect(extracted).toEqual({
+      filePath: "team-1/exports/midday-export-2026-12-15.zip",
+      fullPath: "team-1/exports/midday-export-2026-12-15.zip",
+      fileName: "midday-export-2026-12-15.zip",
+      totalItems: 128,
+    });
+  });
+
   it("extracts result from exportAllData payload even without totalItems", () => {
     const extracted = extractExportResult({
       id: "export-all-1",

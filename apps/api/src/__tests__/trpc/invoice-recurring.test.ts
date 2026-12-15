@@ -203,6 +203,14 @@ describe("tRPC: invoiceRecurring.create", () => {
   beforeEach(() => {
     mocks.getCustomerById.mockReset();
     mocks.createInvoiceRecurring.mockReset();
+    mocks.notificationsCreate.mockReset();
+    mocks.notificationsCreate.mockImplementation(() =>
+      Promise.resolve({
+        type: "recurring_series_started",
+        activities: 1,
+        emails: { sent: 0, skipped: 0, failed: 0 },
+      }),
+    );
     mocks.createInvoiceRecurring.mockImplementation(() =>
       Promise.resolve({
         id: RECURRING_ID,
@@ -238,6 +246,62 @@ describe("tRPC: invoiceRecurring.create", () => {
       teamId: "test-team-id",
     });
     expect(mocks.createInvoiceRecurring).toHaveBeenCalled();
+  });
+
+  test("awaits recurring_series_started notification before resolving", async () => {
+    let notificationSettled = false;
+    mocks.notificationsCreate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            notificationSettled = true;
+            resolve({
+              type: "recurring_series_started",
+              activities: 1,
+              emails: { sent: 0, skipped: 0, failed: 0 },
+            });
+          }, 10);
+        }),
+    );
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.create({
+      customerId: CUSTOMER_ID,
+      frequency: "monthly_last_day",
+      timezone: "America/New_York",
+      endType: "never",
+    });
+
+    expect(result.id).toBe(RECURRING_ID);
+    expect(notificationSettled).toBe(true);
+    expect(mocks.notificationsCreate).toHaveBeenCalledWith(
+      "recurring_series_started",
+      "test-team-id",
+      expect.objectContaining({
+        recurringId: RECURRING_ID,
+        frequency: "monthly_last_day",
+        endType: "never",
+      }),
+    );
+  });
+
+  test("still succeeds if recurring_series_started notification throws", async () => {
+    mocks.notificationsCreate.mockImplementation(() =>
+      Promise.reject(new Error("Notification service down")),
+    );
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.create({
+      customerId: CUSTOMER_ID,
+      frequency: "monthly_last_day",
+      timezone: "America/New_York",
+      endType: "never",
+    });
+
+    expect(result).toMatchObject({
+      id: RECURRING_ID,
+      frequency: "monthly_last_day",
+    });
   });
 });
 

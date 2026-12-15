@@ -855,6 +855,7 @@ export async function exportTeamAllData(
   const metadata = {
     size: zipBuffer.byteLength,
     mimetype: "application/zip",
+    contentType: "application/zip",
     exportType: "team-data",
     totalItems,
   };

@@ -184,12 +184,11 @@ export const invoiceRecurringRouter = createTRPCRouter({
         return recurring;
       });
 
-      // Send notification for recurring series started
+      // Send notification for recurring series started (best-effort awaited so serverless does not drop it)
       if (result?.id) {
-        const notifications = new Notifications(db);
-        // Fire and forget - don't block the response on notification
-        notifications
-          .create("recurring_series_started", teamId, {
+        try {
+          const notifications = new Notifications(db);
+          await notifications.create("recurring_series_started", teamId, {
             recurringId: result.id,
             invoiceId: invoiceId,
             customerName: recurringData.customerName ?? undefined,
@@ -197,13 +196,12 @@ export const invoiceRecurringRouter = createTRPCRouter({
             endType: recurringData.endType,
             endDate: recurringData.endDate ?? undefined,
             endCount: recurringData.endCount ?? undefined,
-          })
-          .catch((error) => {
-            logger.error(
-              "Failed to send recurring_series_started notification",
-              { error: error instanceof Error ? error.message : String(error) },
-            );
           });
+        } catch (error) {
+          logger.error("Failed to send recurring_series_started notification", {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
       }
 
       return result;
