@@ -1,8 +1,6 @@
 "use client";
 
-import { Button } from "@midday/ui/button";
 import { cn } from "@midday/ui/cn";
-import { Dialog } from "@midday/ui/dialog";
 import { Input } from "@midday/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@midday/ui/table";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -12,7 +10,6 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useState } from "react";
-import { InviteTeamMembersModal } from "@/components/modals/invite-team-members-modal";
 import { filterableTableFeatures } from "@/components/tables/core";
 import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
@@ -21,7 +18,6 @@ import { columns } from "./columns";
 export function DataTable() {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const trpc = useTRPC();
-  const [isOpen, onOpenChange] = useState(false);
   const { data: user } = useUserQuery();
   const { data } = useSuspenseQuery({
     ...trpc.team.members.queryOptions(),
@@ -57,10 +53,6 @@ export function DataTable() {
           autoCorrect="off"
           spellCheck="false"
         />
-        <Dialog open={isOpen} onOpenChange={onOpenChange}>
-          <Button onClick={() => onOpenChange(true)}>Invite member</Button>
-          <InviteTeamMembersModal onOpenChange={onOpenChange} />
-        </Dialog>
       </div>
       <Table>
         <TableBody>

@@ -90,8 +90,8 @@ export function TrackerProjectForm({ data, defaultCurrency }: Props) {
           queryKey: trpc.trackerProjects.getById.queryKey(),
         });
 
-        // Close the tracker project form
-        setTrackerParams({ create: null });
+        // Close the tracker project form (both create and edit sheets)
+        setTrackerParams({ create: null, update: null, projectId: null });
       },
     }),
   );
@@ -126,7 +126,7 @@ export function TrackerProjectForm({ data, defaultCurrency }: Props) {
       estimate: data.estimate || null,
       status: data.status || "in_progress",
       customerId: data.customerId || null,
-      tags: data.tags?.length ? data.tags : null,
+      tags: data.tags ?? [],
     };
 
     upsertTrackerProjectMutation.mutate(formattedData);

@@ -57,11 +57,34 @@ export const upsertExchangeRates = async (
     batchesProcessed += 1;
   }
 
+  // Invalidate in-memory rate cache so newly synced rates are visible immediately
+  rateCache.clear();
+
   return {
     totalProcessed,
     batchesProcessed,
   };
 };
+
+export function clearExchangeRateCache() {
+  rateCache.clear();
+}
+
+export async function hasExchangeRates(
+  db: Database,
+  target?: string,
+): Promise<boolean> {
+  const query = db
+    .select({ id: exchangeRates.id })
+    .from(exchangeRates)
+    .limit(1);
+
+  const rows = target
+    ? await query.where(eq(exchangeRates.target, target.toUpperCase()))
+    : await query;
+
+  return rows.length > 0;
+}
 
 export type GetExchangeRateParams = {
   base: string;

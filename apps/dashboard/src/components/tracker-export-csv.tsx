@@ -16,13 +16,6 @@ import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 import { secondsToHoursAndMinutes } from "@/utils/format";
 
-interface TrackerEntry {
-  date: string;
-  description?: string | null;
-  duration?: number | null;
-  assigned?: { full_name: string } | null;
-}
-
 type Props = {
   name: string;
   projectId: string;
@@ -41,21 +34,23 @@ export function TrackerExportCSV({ name, projectId }: Props) {
     if (!date?.from || !date?.to) return;
 
     const queryOptions = trpc.trackerEntries.byRange.queryOptions({
-      from: date?.from?.toISOString(),
-      to: date?.to?.toISOString(),
+      from: format(date.from, "yyyy-MM-dd"),
+      to: format(date.to, "yyyy-MM-dd"),
       projectId,
     });
 
     const data = await queryClient.fetchQuery(queryOptions);
 
-    const entries = Object.values(data?.result ?? {}).flat() as TrackerEntry[];
+    const entries = Object.values(data?.result ?? {}).flat();
 
-    const formattedData = entries.map((item: TrackerEntry) => {
+    const formattedData = entries.map((item) => {
       const formattedItem: Record<string, string | null> = {
-        Date: format(parseISO(item.date), user?.dateFormat ?? "P"),
+        Date: item.date
+          ? format(parseISO(item.date), user?.dateFormat ?? "P")
+          : "",
         Description: item.description ?? null,
         Time: secondsToHoursAndMinutes(item.duration ?? 0),
-        Assigned: item.assigned?.full_name ?? null,
+        Assigned: item.user?.fullName ?? null,
       };
 
       return formattedItem;
@@ -85,6 +80,7 @@ export function TrackerExportCSV({ name, projectId }: Props) {
     link.click();
 
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -106,7 +102,7 @@ export function TrackerExportCSV({ name, projectId }: Props) {
               <Button
                 onClick={downloadCSV}
                 className="w-full"
-                disabled={!date}
+                disabled={!date?.from || !date?.to}
                 data-track="Tracker Exported"
               >
                 Export

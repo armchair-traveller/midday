@@ -5,7 +5,16 @@ import {
   startOfMonth,
   startOfWeek,
 } from "date-fns";
-import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+} from "drizzle-orm";
 import type { Database } from "../client";
 import { teams, trackerEntries, trackerProjects } from "../schema";
 import { createActivity } from "./activities";
@@ -619,34 +628,39 @@ export async function stopTimer(db: Database, params: StopTimerParams) {
 }
 
 /**
- * Get the current running timer for a user
+ * Build WHERE conditions for locating an actively running timer.
+ * Intentionally does NOT filter by server-local midnight so timers remain
+ * visible and stoppable across UTC 00:00Z boundaries.
  */
-export async function getCurrentTimer(
-  db: Database,
-  params: GetCurrentTimerParams,
-) {
+export function buildRunningTimerConditions(params: GetCurrentTimerParams) {
   const { teamId, assignedId } = params;
-
-  // Only include timers that started between today (00:00) and tomorrow (00:00) to handle midnight running
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
 
   const whereConditions = [
     eq(trackerEntries.teamId, teamId),
-    // stop is null means it's running
+    // stop is null and start is set means the timer is actively running
     isNull(trackerEntries.stop),
-    gte(trackerEntries.start, today.toISOString()),
-    lte(trackerEntries.start, tomorrow.toISOString()),
+    isNotNull(trackerEntries.start),
   ];
 
   if (assignedId) {
     whereConditions.push(eq(trackerEntries.assignedId, assignedId));
   }
 
+  return whereConditions;
+}
+
+/**
+ * Get the current running timer for a user
+ */
+export async function getCurrentTimer(
+  db: Database,
+  params: GetCurrentTimerParams,
+) {
+  const whereConditions = buildRunningTimerConditions(params);
+
   const result = await db.query.trackerEntries.findFirst({
     where: and(...whereConditions),
+    orderBy: [desc(trackerEntries.start), desc(trackerEntries.createdAt)],
     with: {
       user: {
         columns: {
@@ -727,27 +741,11 @@ async function getCurrentRunningTimer(
   db: Database,
   params: GetCurrentTimerParams,
 ) {
-  const { teamId, assignedId } = params;
-
-  // Only include timers that started between today (00:00) and tomorrow (00:00) to handle midnight running
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-
-  const whereConditions = [
-    eq(trackerEntries.teamId, teamId),
-    isNull(trackerEntries.stop),
-    gte(trackerEntries.start, today.toISOString()),
-    lte(trackerEntries.start, tomorrow.toISOString()),
-  ];
-
-  if (assignedId) {
-    whereConditions.push(eq(trackerEntries.assignedId, assignedId));
-  }
+  const whereConditions = buildRunningTimerConditions(params);
 
   return db.query.trackerEntries.findFirst({
     where: and(...whereConditions),
+    orderBy: [desc(trackerEntries.start), desc(trackerEntries.createdAt)],
   });
 }
 

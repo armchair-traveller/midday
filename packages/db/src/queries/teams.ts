@@ -7,7 +7,10 @@ import { createLoggerWithContext } from "@midday/logger";
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import {
+  bankAccounts,
   bankConnections,
+  exchangeRates,
+  inbox,
   invoices,
   teams,
   transactionCategories,
@@ -707,4 +710,165 @@ export async function hasTeamData(db: Database, teamId: string) {
     .limit(1);
 
   return result?.hasData ?? false;
+}
+
+export type RecalculateTeamBaseCurrencyParams = {
+  teamId: string;
+  baseCurrency: string;
+};
+
+export type RecalculateTeamBaseCurrencyResult = {
+  bankAccounts: number;
+  transactions: number;
+  inbox: number;
+};
+
+/**
+ * Recalculate `base_balance`/`base_amount` and `base_currency` across a team's
+ * existing `bank_accounts`, `transactions`, and `inbox` rows using `exchange_rates`.
+ *
+ * Mirrors the trigger convention in `02-post-push.sql`:
+ * - Matching currency -> original amount/balance, `base_currency = baseCurrency`
+ * - Foreign currency with rate (`base = source`, `target = baseCurrency`) ->
+ *   `ROUND((amount * rate)::numeric, 2)`, `base_currency = baseCurrency`
+ * - Missing rate (or overflow beyond numeric(10,2)) -> reset to original amount
+ *   and original currency so stale values from a prior base currency never remain.
+ */
+export async function recalculateTeamBaseCurrency(
+  db: Database,
+  params: RecalculateTeamBaseCurrencyParams,
+): Promise<RecalculateTeamBaseCurrencyResult> {
+  const { teamId } = params;
+  const normalizedCurrency = params.baseCurrency.trim().toUpperCase();
+
+  return db.transaction(async (tx) => {
+    const bankAccountRows = await tx.execute<{ id: string }>(sql`
+      WITH latest_rates AS (
+        SELECT DISTINCT ON (UPPER(${exchangeRates.base}))
+          UPPER(${exchangeRates.base}) AS base,
+          ${exchangeRates.rate} AS rate
+        FROM ${exchangeRates}
+        WHERE UPPER(${exchangeRates.target}) = ${normalizedCurrency}
+          AND ${exchangeRates.rate} IS NOT NULL
+          AND ${exchangeRates.rate} > 0
+        ORDER BY UPPER(${exchangeRates.base}), ${exchangeRates.updatedAt} DESC NULLS LAST
+      ),
+      computed AS (
+        SELECT
+          ba.id,
+          CASE
+            WHEN UPPER(ba.currency) = ${normalizedCurrency} THEN ba.balance
+            WHEN lr.rate IS NOT NULL AND ABS(ba.balance * lr.rate) < 100000000
+              THEN ROUND((ba.balance * lr.rate)::numeric, 2)
+            ELSE ba.balance
+          END AS next_base_balance,
+          CASE
+            WHEN UPPER(ba.currency) = ${normalizedCurrency} THEN ${normalizedCurrency}
+            WHEN lr.rate IS NOT NULL AND ABS(ba.balance * lr.rate) < 100000000
+              THEN ${normalizedCurrency}
+            ELSE ba.currency
+          END AS next_base_currency
+        FROM ${bankAccounts} ba
+        LEFT JOIN latest_rates lr ON lr.base = UPPER(ba.currency)
+        WHERE ba.team_id = ${teamId}
+          AND ba.balance IS NOT NULL
+          AND ba.currency IS NOT NULL
+      )
+      UPDATE ${bankAccounts} ba
+      SET
+        base_balance = c.next_base_balance,
+        base_currency = c.next_base_currency
+      FROM computed c
+      WHERE ba.id = c.id
+      RETURNING ba.id
+    `);
+
+    const transactionRows = await tx.execute<{ id: string }>(sql`
+      WITH latest_rates AS (
+        SELECT DISTINCT ON (UPPER(${exchangeRates.base}))
+          UPPER(${exchangeRates.base}) AS base,
+          ${exchangeRates.rate} AS rate
+        FROM ${exchangeRates}
+        WHERE UPPER(${exchangeRates.target}) = ${normalizedCurrency}
+          AND ${exchangeRates.rate} IS NOT NULL
+          AND ${exchangeRates.rate} > 0
+        ORDER BY UPPER(${exchangeRates.base}), ${exchangeRates.updatedAt} DESC NULLS LAST
+      ),
+      computed AS (
+        SELECT
+          t.id,
+          CASE
+            WHEN UPPER(t.currency) = ${normalizedCurrency} THEN t.amount
+            WHEN lr.rate IS NOT NULL AND ABS(t.amount * lr.rate) < 100000000
+              THEN ROUND((t.amount * lr.rate)::numeric, 2)
+            ELSE t.amount
+          END AS next_base_amount,
+          CASE
+            WHEN UPPER(t.currency) = ${normalizedCurrency} THEN ${normalizedCurrency}
+            WHEN lr.rate IS NOT NULL AND ABS(t.amount * lr.rate) < 100000000
+              THEN ${normalizedCurrency}
+            ELSE t.currency
+          END AS next_base_currency
+        FROM ${transactions} t
+        LEFT JOIN latest_rates lr ON lr.base = UPPER(t.currency)
+        WHERE t.team_id = ${teamId}
+          AND t.amount IS NOT NULL
+          AND t.currency IS NOT NULL
+      )
+      UPDATE ${transactions} t
+      SET
+        base_amount = c.next_base_amount,
+        base_currency = c.next_base_currency
+      FROM computed c
+      WHERE t.id = c.id
+      RETURNING t.id
+    `);
+
+    const inboxRows = await tx.execute<{ id: string }>(sql`
+      WITH latest_rates AS (
+        SELECT DISTINCT ON (UPPER(${exchangeRates.base}))
+          UPPER(${exchangeRates.base}) AS base,
+          ${exchangeRates.rate} AS rate
+        FROM ${exchangeRates}
+        WHERE UPPER(${exchangeRates.target}) = ${normalizedCurrency}
+          AND ${exchangeRates.rate} IS NOT NULL
+          AND ${exchangeRates.rate} > 0
+        ORDER BY UPPER(${exchangeRates.base}), ${exchangeRates.updatedAt} DESC NULLS LAST
+      ),
+      computed AS (
+        SELECT
+          ib.id,
+          CASE
+            WHEN UPPER(ib.currency) = ${normalizedCurrency} THEN ib.amount
+            WHEN lr.rate IS NOT NULL AND ABS(ib.amount * lr.rate) < 100000000
+              THEN ROUND((ib.amount * lr.rate)::numeric, 2)
+            ELSE ib.amount
+          END AS next_base_amount,
+          CASE
+            WHEN UPPER(ib.currency) = ${normalizedCurrency} THEN ${normalizedCurrency}
+            WHEN lr.rate IS NOT NULL AND ABS(ib.amount * lr.rate) < 100000000
+              THEN ${normalizedCurrency}
+            ELSE ib.currency
+          END AS next_base_currency
+        FROM ${inbox} ib
+        LEFT JOIN latest_rates lr ON lr.base = UPPER(ib.currency)
+        WHERE ib.team_id = ${teamId}
+          AND ib.amount IS NOT NULL
+          AND ib.currency IS NOT NULL
+      )
+      UPDATE ${inbox} ib
+      SET
+        base_amount = c.next_base_amount,
+        base_currency = c.next_base_currency
+      FROM computed c
+      WHERE ib.id = c.id
+      RETURNING ib.id
+    `);
+
+    return {
+      bankAccounts: bankAccountRows.rows?.length ?? 0,
+      transactions: transactionRows.rows?.length ?? 0,
+      inbox: inboxRows.rows?.length ?? 0,
+    };
+  });
 }

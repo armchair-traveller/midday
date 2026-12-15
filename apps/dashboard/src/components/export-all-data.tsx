@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@midday/ui/card";
+import { useToast } from "@midday/ui/use-toast";
 import { useMutation } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { extractInlineJobPayload } from "@/hooks/use-job-status";
@@ -16,17 +17,40 @@ import { useTRPC } from "@/trpc/client";
 
 export function ExportAllData() {
   const trpc = useTRPC();
+  const { toast } = useToast();
   const { exportData, setExportData } = useExportStore();
 
   const mutation = useMutation(
     trpc.team.exportAllData.mutationOptions({
       onSuccess: (data) => {
         const inline = extractInlineJobPayload(data);
+        const result =
+          inline.result ??
+          (data.fullPath && data.fileName
+            ? {
+                filePath: data.fullPath,
+                fullPath: data.fullPath,
+                fileName: data.fileName,
+                totalItems: data.totalItems ?? 0,
+              }
+            : undefined);
+
         setExportData({
           runId: inline.id ?? data.id,
           exportType: "team-data",
-          status: inline.status,
-          result: inline.result,
+          status: inline.status ?? data.status,
+          result,
+        });
+      },
+      onError: (error) => {
+        setExportData(undefined);
+        toast({
+          duration: 4000,
+          variant: "error",
+          title: "Export failed",
+          description:
+            error.message ||
+            "Could not export workspace data. Please try again.",
         });
       },
     }),

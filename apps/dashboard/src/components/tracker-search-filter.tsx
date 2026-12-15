@@ -178,6 +178,7 @@ export function TrackerSearchFilter() {
                   autoFocus
                   weekStartsOn={user?.weekStartsOnMonday ? 1 : 0}
                   endMonth={new Date()}
+                  disabled={{ after: new Date() }}
                   selected={
                     filter.start || filter.end
                       ? {

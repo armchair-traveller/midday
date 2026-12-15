@@ -57,6 +57,26 @@ function getPercentageChange(previous: number, current: number): number {
   return Math.round(Math.abs(((current - previous) / previous) * 100));
 }
 
+export function calculateAverageMonthlyExpense(
+  items: ReadonlyArray<{
+    value?: string | number | null;
+    recurring_value?: string | number | null;
+  }>,
+): number {
+  if (!items || items.length === 0) {
+    return 0;
+  }
+
+  const total = items.reduce((sum, item) => {
+    const nonRecurring = Number.parseFloat(String(item.value ?? "0")) || 0;
+    const recurring =
+      Number.parseFloat(String(item.recurring_value ?? "0")) || 0;
+    return sum + nonRecurring + recurring;
+  }, 0);
+
+  return Number((total / items.length).toFixed(2));
+}
+
 // Simple in-memory cache for team currencies (clears on server restart)
 const teamCurrencyCache = new Map<
   string,
@@ -111,6 +131,14 @@ async function getCogsCategorySlugs(
 
   cogsSlugsCache.set(teamId, { slugs, timestamp: Date.now() });
   return slugs;
+}
+
+export function clearTeamCurrencyCache(teamId?: string) {
+  if (teamId) {
+    teamCurrencyCache.delete(teamId);
+  } else {
+    teamCurrencyCache.clear();
+  }
 }
 
 async function getTargetCurrency(
@@ -805,17 +833,7 @@ export async function getExpenses(db: Database, params: GetExpensesParams) {
     };
   });
 
-  const averageExpense =
-    rawData && rawData.length > 0
-      ? Number(
-          (
-            rawData.reduce(
-              (sum, item) => sum + Number.parseFloat(item.value || "0"),
-              0,
-            ) / rawData.length
-          ).toFixed(2),
-        )
-      : 0;
+  const averageExpense = calculateAverageMonthlyExpense(rawData);
 
   return {
     summary: {

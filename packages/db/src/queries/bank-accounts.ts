@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import type { Database } from "../client";
 import { bankAccounts, teams } from "../schema";
 import { CASH_ACCOUNT_TYPES, CREDIT_ACCOUNT_TYPE } from "../utils/account";
+import { getExchangeRatesBatch } from "./exhange-rates";
 
 export type CreateBankAccountParams = {
   name: string;
@@ -177,6 +178,84 @@ export type GetCashBalanceParams = {
   currency?: string;
 };
 
+export type ConvertibleBankAccount = {
+  balance: number | string | null;
+  currency: string | null;
+  baseBalance: number | string | null;
+  baseCurrency: string | null;
+};
+
+/**
+ * Convert an account's balance into `targetCurrency` without ever summing raw
+ * foreign-currency amounts 1:1 when an exchange rate is unavailable.
+ *
+ * Resolution order:
+ * 1. Account currency already matches `targetCurrency` -> original balance
+ * 2. Stored `baseBalance` already converted into `targetCurrency` -> `baseBalance`
+ * 3. Exchange rate `accountCurrency -> targetCurrency` present in `exchangeRates` -> `balance * rate`
+ * 4. Missing rate -> `null` (caller must exclude from cross-currency totals)
+ */
+export function convertAccountBalanceToCurrency(
+  account: ConvertibleBankAccount,
+  targetCurrency: string,
+  exchangeRatesMap: ReadonlyMap<string, number>,
+): number | null {
+  const normalizedTarget = targetCurrency.toUpperCase();
+  const balance = Number(account.balance) || 0;
+  const accountCurrency = (account.currency || normalizedTarget).toUpperCase();
+
+  if (accountCurrency === normalizedTarget) {
+    return balance;
+  }
+
+  if (
+    account.baseBalance !== null &&
+    account.baseBalance !== undefined &&
+    account.baseCurrency?.toUpperCase() === normalizedTarget
+  ) {
+    return Number(account.baseBalance);
+  }
+
+  const rate = exchangeRatesMap.get(`${accountCurrency}:${normalizedTarget}`);
+  if (rate !== undefined && Number.isFinite(rate) && rate > 0) {
+    return Math.round(balance * rate * 100) / 100;
+  }
+
+  return null;
+}
+
+function collectMissingCurrencyPairs(
+  accounts: ReadonlyArray<ConvertibleBankAccount>,
+  targetCurrency: string,
+): Array<{ base: string; target: string }> {
+  const normalizedTarget = targetCurrency.toUpperCase();
+  const seen = new Set<string>();
+  const pairs: Array<{ base: string; target: string }> = [];
+
+  for (const account of accounts) {
+    const accountCurrency = (
+      account.currency || normalizedTarget
+    ).toUpperCase();
+    if (accountCurrency === normalizedTarget) continue;
+
+    if (
+      account.baseBalance !== null &&
+      account.baseBalance !== undefined &&
+      account.baseCurrency?.toUpperCase() === normalizedTarget
+    ) {
+      continue;
+    }
+
+    const key = `${accountCurrency}:${normalizedTarget}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      pairs.push({ base: accountCurrency, target: normalizedTarget });
+    }
+  }
+
+  return pairs;
+}
+
 /**
  * Get total cash balance across all cash accounts (depository + other_asset).
  * Credit cards, loans, and other liabilities are excluded.
@@ -198,6 +277,8 @@ export async function getCashBalance(
 
     baseCurrency = team[0]?.baseCurrency || "USD";
   }
+
+  baseCurrency = baseCurrency.toUpperCase();
 
   // Get cash accounts (depository + other_asset like treasury/money market)
   const accounts = await db.query.bankAccounts.findMany({
@@ -225,6 +306,12 @@ export async function getCashBalance(
     },
   });
 
+  const missingPairs = collectMissingCurrencyPairs(accounts, baseCurrency);
+  const exchangeRatesMap =
+    missingPairs.length > 0
+      ? await getExchangeRatesBatch(db, { pairs: missingPairs })
+      : new Map<string, number>();
+
   let totalBalance = 0;
   const accountBreakdown: Array<{
     id: string;
@@ -239,21 +326,19 @@ export async function getCashBalance(
 
   for (const account of accounts) {
     const balance = Number(account.balance) || 0;
-    const accountCurrency: string = account.currency || baseCurrency;
+    const accountCurrency: string = (
+      account.currency || baseCurrency
+    ).toUpperCase();
 
-    let convertedBalance = balance;
+    const convertedBalance = convertAccountBalanceToCurrency(
+      account,
+      baseCurrency,
+      exchangeRatesMap,
+    );
 
-    // Use baseBalance if available and currencies match, otherwise use original balance
-    if (
-      accountCurrency !== baseCurrency &&
-      account.baseBalance &&
-      account.baseCurrency === baseCurrency
-    ) {
-      convertedBalance = Number(account.baseBalance);
-    } else if (accountCurrency !== baseCurrency) {
-      // If no baseBalance available, use original balance as fallback
-      // In a real scenario, you'd want to fetch exchange rates here
-      convertedBalance = balance;
+    if (convertedBalance === null) {
+      // Never corrupt totals by adding unconverted foreign balances 1:1
+      continue;
     }
 
     totalBalance += convertedBalance;
@@ -346,21 +431,27 @@ export async function getNetPosition(
     }),
   ]);
 
-  const baseCurrency = teamResult[0]?.baseCurrency || "USD";
+  const baseCurrency = (teamResult[0]?.baseCurrency || "USD").toUpperCase();
+
+  const missingPairs = collectMissingCurrencyPairs(
+    [...cashAccounts, ...creditAccounts],
+    baseCurrency,
+  );
+  const exchangeRatesMap =
+    missingPairs.length > 0
+      ? await getExchangeRatesBatch(db, { pairs: missingPairs })
+      : new Map<string, number>();
 
   // Calculate cash total
   let cashTotal = 0;
   for (const account of cashAccounts) {
-    const balance = Number(account.balance) || 0;
-    const accountCurrency: string = account.currency || baseCurrency;
-
-    let convertedBalance = balance;
-    if (
-      accountCurrency !== baseCurrency &&
-      account.baseBalance &&
-      account.baseCurrency === baseCurrency
-    ) {
-      convertedBalance = Number(account.baseBalance);
+    const convertedBalance = convertAccountBalanceToCurrency(
+      account,
+      baseCurrency,
+      exchangeRatesMap,
+    );
+    if (convertedBalance === null) {
+      continue;
     }
 
     cashTotal += convertedBalance;
@@ -373,19 +464,16 @@ export async function getNetPosition(
   // We use Math.abs() to normalize both conventions
   let creditDebt = 0;
   for (const account of creditAccounts) {
-    const balance = Number(account.balance) || 0;
-    const accountCurrency: string = account.currency || baseCurrency;
-
-    let convertedBalance = Math.abs(balance);
-    if (
-      accountCurrency !== baseCurrency &&
-      account.baseBalance &&
-      account.baseCurrency === baseCurrency
-    ) {
-      convertedBalance = Math.abs(Number(account.baseBalance));
+    const convertedBalance = convertAccountBalanceToCurrency(
+      account,
+      baseCurrency,
+      exchangeRatesMap,
+    );
+    if (convertedBalance === null) {
+      continue;
     }
 
-    creditDebt += convertedBalance;
+    creditDebt += Math.abs(convertedBalance);
   }
 
   const netPosition = cashTotal - creditDebt;

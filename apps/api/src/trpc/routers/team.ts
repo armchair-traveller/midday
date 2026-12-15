@@ -11,12 +11,14 @@ import {
   updateTeamByIdSchema,
   updateTeamMemberSchema,
 } from "@api/schemas/team";
+import { syncExchangeRates } from "@api/services/exchange-rates";
+import { exportTeamAllData } from "@api/services/team-export";
 import { createTRPCRouter, protectedProcedure } from "@api/trpc/init";
 import { teamCache } from "@midday/cache/team-cache";
 import {
   acceptTeamInvite,
+  clearTeamCurrencyCache,
   createTeam,
-  createTeamInvites,
   declineTeamInvite,
   deleteTeam,
   deleteTeamInvite,
@@ -27,12 +29,17 @@ import {
   getTeamMemberRole,
   getTeamMembersByTeamId,
   getTeamsByUserId,
+  hasExchangeRates,
   hasTeamAccess,
   leaveTeam,
+  recalculateTeamBaseCurrency,
   updateTeamById,
   updateTeamMember,
 } from "@midday/db/queries";
+import { createLoggerWithContext } from "@midday/logger";
 import { TRPCError } from "@trpc/server";
+
+const logger = createLoggerWithContext("trpc:team");
 
 export const teamRouter = createTRPCRouter({
   current: protectedProcedure.query(async ({ ctx: { db, teamId } }) => {
@@ -281,31 +288,11 @@ export const teamRouter = createTRPCRouter({
 
   invite: protectedProcedure
     .input(inviteTeamMembersSchema)
-    .mutation(async ({ ctx: { db, session, teamId }, input }) => {
-      const invitedByEmail = session.user.email;
-      if (!invitedByEmail) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Email is required to invite team members",
-        });
-      }
-
-      const data = await createTeamInvites(db, {
-        teamId: teamId!,
-        invites: input.map((invite) => ({
-          ...invite,
-          invitedBy: session.user.id,
-        })),
+    .mutation(async () => {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Team invitations are disabled in single-owner personal mode.",
       });
-
-      const results = data?.results ?? [];
-      const skippedInvites = data?.skippedInvites ?? [];
-
-      return {
-        sent: results.filter((invite) => Boolean(invite?.email)).length,
-        skipped: skippedInvites.length,
-        skippedInvites,
-      };
     }),
 
   deleteInvite: protectedProcedure
@@ -320,33 +307,79 @@ export const teamRouter = createTRPCRouter({
   updateBaseCurrency: protectedProcedure
     .input(updateBaseCurrencySchema)
     .mutation(async ({ ctx: { db, teamId }, input }) => {
+      if (!teamId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Team not found",
+        });
+      }
+
+      const baseCurrency = input.baseCurrency.trim().toUpperCase();
+
       await updateTeamById(db, {
-        id: teamId!,
+        id: teamId,
         data: {
-          baseCurrency: input.baseCurrency,
+          baseCurrency,
         },
       });
+
+      const ratesExist = await hasExchangeRates(db, baseCurrency);
+      if (!ratesExist) {
+        try {
+          await syncExchangeRates(db, { extraCurrencies: [baseCurrency] });
+        } catch (error) {
+          logger.warn(
+            "Opportunistic exchange rate sync failed during updateBaseCurrency",
+            {
+              teamId,
+              baseCurrency,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          );
+        }
+      }
+
+      const recalculated = await recalculateTeamBaseCurrency(db, {
+        teamId,
+        baseCurrency,
+      });
+
+      clearTeamCurrencyCache(teamId);
 
       return {
         id: `base-currency-${teamId}`,
         status: "completed" as const,
-        baseCurrency: input.baseCurrency,
+        baseCurrency,
+        recalculated,
       };
     }),
 
-  exportAllData: protectedProcedure.mutation(async ({ ctx: { teamId } }) => {
-    if (!teamId) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "Team not found",
-      });
-    }
+  exportAllData: protectedProcedure.mutation(
+    async ({ ctx: { db, teamId } }) => {
+      if (!teamId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Team not found",
+        });
+      }
 
-    return {
-      id: `export-team-${teamId}`,
-      status: "completed" as const,
-    };
-  }),
+      try {
+        return await exportTeamAllData(db, teamId);
+      } catch (error) {
+        logger.error("Failed to export all team data", {
+          teamId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to export team data",
+        });
+      }
+    },
+  ),
 
   connectionStatus: protectedProcedure.query(async () => {
     return {

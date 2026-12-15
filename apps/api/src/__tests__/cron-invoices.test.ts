@@ -35,14 +35,18 @@ describe("REST: GET /cron/invoices auth", () => {
         errors: [],
       }),
     ),
+    syncRates = mock(async () => ({
+      updated: 42,
+      provider: "open-er-api",
+    })),
   ) {
     const app = new Hono();
-    app.route("/cron", createCronRouter({ runSweeps }));
-    return { app, runSweeps };
+    app.route("/cron", createCronRouter({ runSweeps, syncRates }));
+    return { app, runSweeps, syncRates };
   }
 
   test("returns 500 fail-closed when CRON_SECRET is unset", async () => {
-    const { app, runSweeps } = createTestCronApp();
+    const { app, runSweeps, syncRates } = createTestCronApp();
 
     const res = await app.request("/cron/invoices", {
       headers: { Authorization: "Bearer anything" },
@@ -53,22 +57,24 @@ describe("REST: GET /cron/invoices auth", () => {
       error: "CRON_SECRET is not configured",
     });
     expect(runSweeps).not.toHaveBeenCalled();
+    expect(syncRates).not.toHaveBeenCalled();
   });
 
   test("returns 401 when Authorization header is missing", async () => {
     process.env.CRON_SECRET = "super-secret-cron-token";
-    const { app, runSweeps } = createTestCronApp();
+    const { app, runSweeps, syncRates } = createTestCronApp();
 
     const res = await app.request("/cron/invoices");
 
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "Unauthorized" });
     expect(runSweeps).not.toHaveBeenCalled();
+    expect(syncRates).not.toHaveBeenCalled();
   });
 
   test("returns 401 when Bearer token does not match CRON_SECRET", async () => {
     process.env.CRON_SECRET = "super-secret-cron-token";
-    const { app, runSweeps } = createTestCronApp();
+    const { app, runSweeps, syncRates } = createTestCronApp();
 
     const res = await app.request("/cron/invoices", {
       headers: { Authorization: "Bearer wrong-token" },
@@ -77,11 +83,12 @@ describe("REST: GET /cron/invoices auth", () => {
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "Unauthorized" });
     expect(runSweeps).not.toHaveBeenCalled();
+    expect(syncRates).not.toHaveBeenCalled();
   });
 
-  test("returns 200 and runs sweeps on valid CRON_SECRET", async () => {
+  test("returns 200 and runs sweeps + daily FX sync on valid CRON_SECRET", async () => {
     process.env.CRON_SECRET = "super-secret-cron-token";
-    const { app, runSweeps } = createTestCronApp();
+    const { app, runSweeps, syncRates } = createTestCronApp();
 
     const res = await app.request("/cron/invoices", {
       headers: { Authorization: "Bearer super-secret-cron-token" },
@@ -89,12 +96,38 @@ describe("REST: GET /cron/invoices auth", () => {
 
     expect(res.status).toBe(200);
     expect(runSweeps).toHaveBeenCalledTimes(1);
+    expect(syncRates).toHaveBeenCalledTimes(1);
     expect(await res.json()).toEqual({
       scheduled: { processed: 1, skipped: 0, failed: 0 },
       recurring: { processed: 0, skipped: 0, failed: 0 },
       upcoming: { processed: 0, skipped: 0, failed: 0 },
       overdue: { processed: 2, skipped: 1, failed: 0 },
       errors: [],
+      exchangeRates: { updated: 42 },
+    });
+  });
+
+  test("still returns 200 with invoice sweep results if FX rate sync fails", async () => {
+    process.env.CRON_SECRET = "super-secret-cron-token";
+    const failingSyncRates = mock(async () => {
+      throw new Error("FX upstream unavailable");
+    });
+    const { app, runSweeps } = createTestCronApp(undefined, failingSyncRates);
+
+    const res = await app.request("/cron/invoices", {
+      headers: { Authorization: "Bearer super-secret-cron-token" },
+    });
+
+    expect(res.status).toBe(200);
+    expect(runSweeps).toHaveBeenCalledTimes(1);
+    expect(failingSyncRates).toHaveBeenCalledTimes(1);
+    expect(await res.json()).toEqual({
+      scheduled: { processed: 1, skipped: 0, failed: 0 },
+      recurring: { processed: 0, skipped: 0, failed: 0 },
+      upcoming: { processed: 0, skipped: 0, failed: 0 },
+      overdue: { processed: 2, skipped: 1, failed: 0 },
+      errors: [],
+      exchangeRates: { updated: 0, error: "FX upstream unavailable" },
     });
   });
 });

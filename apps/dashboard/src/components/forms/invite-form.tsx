@@ -1,7 +1,5 @@
 "use client";
 
-import { useOpenPanel } from "@midday/events/client";
-import { LogEvents } from "@midday/events/events";
 import { Button } from "@midday/ui/button";
 import { Form, FormControl, FormField, FormItem } from "@midday/ui/form";
 import { Input } from "@midday/ui/input";
@@ -39,39 +37,24 @@ export function InviteForm({ onSuccess, skippable = true }: InviteFormProps) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { track } = useOpenPanel();
 
   const inviteMutation = useMutation(
     trpc.team.invite.mutationOptions({
-      onSuccess: (data) => {
-        if (data.sent > 0) {
-          track(LogEvents.MemberInvited.name, { count: data.sent });
-        }
-
+      onSuccess: () => {
         queryClient.invalidateQueries({
           queryKey: trpc.team.teamInvites.queryKey(),
         });
 
-        // Show appropriate feedback based on results
-        if (data.sent > 0 && data.skipped === 0) {
-          toast({
-            title: "Invites sent",
-            description: `${data.sent} invite${data.sent > 1 ? "s" : ""} sent successfully`,
-            variant: "success",
-          });
-        } else if (data.sent > 0 && data.skipped > 0) {
-          toast({
-            title: "Invites partially sent",
-            description: `${data.sent} invite${data.sent > 1 ? "s" : ""} sent, ${data.skipped} skipped (already members or invited)`,
-          });
-        } else if (data.sent === 0 && data.skipped > 0) {
-          toast({
-            title: "No invites sent",
-            description: `All ${data.skipped} invite${data.skipped > 1 ? "s" : ""} were skipped (already members or invited)`,
-          });
-        }
-
         onSuccess?.();
+      },
+      onError: (error) => {
+        toast({
+          title: "Invitations disabled",
+          description:
+            error.message ||
+            "Team invitations are disabled in single-owner personal mode.",
+          variant: "error",
+        });
       },
     }),
   );

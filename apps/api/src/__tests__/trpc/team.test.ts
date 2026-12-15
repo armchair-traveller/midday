@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+import type { Database } from "@midday/db/client";
 import { getTeamMembersByTeamId, getTeamsByUserId } from "@midday/db/queries";
 import { createCallerFactory } from "../../trpc/init";
 import { teamRouter } from "../../trpc/routers/team";
 import { createTestContext } from "../helpers/test-context";
-import { asMock, mocks } from "../setup";
+import { asMock, mockDb, mocks } from "../setup";
 
 const SAMPLE_UUID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
 const OTHER_USER_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -505,39 +506,116 @@ describe("tRPC: team.invitesByEmail", () => {
 describe("tRPC: team.invite", () => {
   beforeEach(() => {
     mocks.createTeamInvites.mockReset();
-    mocks.createTeamInvites.mockImplementation(() =>
-      Promise.resolve({
-        results: [
-          {
-            email: "test@example.com",
-            team: { name: "Acme" },
-          },
-        ],
-        skippedInvites: [],
-      }),
+  });
+
+  test("rejects with FORBIDDEN in single-owner personal mode without creating invites", async () => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.invite([{ email: "test@example.com", role: "member" }]),
+    ).rejects.toThrow(
+      "Team invitations are disabled in single-owner personal mode.",
+    );
+    expect(mocks.createTeamInvites).not.toHaveBeenCalled();
+  });
+});
+
+describe("tRPC: team.updateBaseCurrency", () => {
+  beforeEach(() => {
+    mocks.updateTeam.mockReset();
+    mocks.updateTeam.mockImplementation(() =>
+      Promise.resolve({ id: "test-team-id", baseCurrency: "EUR" }),
     );
   });
 
-  test("creates invites and calls createTeamInvites", async () => {
-    const caller = createCaller(createTestContext());
-    const result = await caller.invite([
-      { email: "test@example.com", role: "member" },
-    ]);
+  test("updates base currency and recalculates bank accounts, transactions, and inbox", async () => {
+    let executeCalls = 0;
+    const txExecute = mock(async () => {
+      executeCalls += 1;
+      if (executeCalls === 1) return { rows: [{ id: "ba-1" }, { id: "ba-2" }] };
+      if (executeCalls === 2) return { rows: [{ id: "tx-1" }] };
+      return { rows: [{ id: "inbox-1" }] };
+    });
 
-    expect(result.sent).toBe(1);
-    expect(result.skipped).toBe(0);
-    expect(mocks.createTeamInvites).toHaveBeenCalledWith(
+    const fakeDb = {
+      ...mockDb,
+      select: mock(() => ({
+        from: () => ({
+          limit: () => ({
+            where: () => Promise.resolve([{ id: "rate-1" }]),
+          }),
+        }),
+      })),
+      transaction: mock(
+        async (fn: (tx: { execute: typeof txExecute }) => unknown) =>
+          fn({ execute: txExecute }),
+      ),
+      usePrimaryOnly: () => fakeDb,
+    } as unknown as Database;
+
+    const caller = createCaller({ ...createTestContext(), db: fakeDb });
+    const result = await caller.updateBaseCurrency({ baseCurrency: "eur" });
+
+    expect(mocks.updateTeam).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        teamId: "test-team-id",
-        invites: [
-          expect.objectContaining({
-            email: "test@example.com",
-            invitedBy: "test-user-id",
-          }),
-        ],
+        id: "test-team-id",
+        data: { baseCurrency: "EUR" },
       }),
     );
+    expect(txExecute).toHaveBeenCalledTimes(3);
+    expect(result).toEqual({
+      id: "base-currency-test-team-id",
+      status: "completed",
+      baseCurrency: "EUR",
+      recalculated: { bankAccounts: 2, transactions: 1, inbox: 1 },
+    });
+  });
+});
+
+describe("tRPC: team.exportAllData", () => {
+  test("exports team tables into a Vault ZIP and marks document completed", async () => {
+    const makeSelectChain = (rows: unknown[]) => ({
+      from: () => ({
+        where: () => ({
+          limit: () => Promise.resolve(rows),
+          orderBy: () => Promise.resolve(rows),
+        }),
+      }),
+    });
+
+    const updateReturning = mock(() =>
+      Promise.resolve([{ id: "doc-export-1" }]),
+    );
+    const fakeDb = {
+      ...mockDb,
+      select: mock(() => makeSelectChain([])),
+      update: mock(() => ({
+        set: () => ({
+          where: () => ({
+            returning: updateReturning,
+          }),
+        }),
+      })),
+      insert: mock(() => ({
+        values: () => Promise.resolve([]),
+      })),
+      usePrimaryOnly: () => fakeDb,
+    } as unknown as Database;
+
+    const caller = createCaller({ ...createTestContext(), db: fakeDb });
+    const result = await caller.exportAllData();
+
+    expect(result.status).toBe("completed");
+    expect(result.fileName).toMatch(/^midday-export-\d{4}-\d{2}-\d{2}\.zip$/);
+    expect(result.fullPath).toBe(`test-team-id/exports/${result.fileName}`);
+    expect(result.result).toEqual({
+      filePath: result.fullPath,
+      fullPath: result.fullPath,
+      fileName: result.fileName,
+      totalItems: 0,
+    });
+    expect(updateReturning).toHaveBeenCalledTimes(1);
   });
 });
 
