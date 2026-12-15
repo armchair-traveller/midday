@@ -4,44 +4,48 @@ import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
 import { cn } from "@midday/ui/cn";
 import { Icons } from "@midday/ui/icons";
+import { useToast } from "@midday/ui/use-toast";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ACCEPTED_CHAT_ATTACHMENT_TYPES,
+  validateChatFiles,
+} from "@/components/chat/file-utils";
 
 const SUGGESTION_POOL: Record<string, string[]> = {
   insights: [
-    "What's my burn rate and runway?",
-    "Show profit margins this quarter",
+    "What's my monthly burn rate and cash runway?",
+    "Show my profit and loss this quarter",
     "Compare revenue this month vs last month",
-    "Show my cash flow summary",
-    "What's my growth rate this year?",
+    "What are my current bank account balances?",
   ],
   transactions: [
-    "Find large transactions this month",
-    "Show recurring expenses I could cut",
-    "Categorize my uncategorized transactions",
-    "Show latest transactions",
-    "Find duplicate transactions",
+    "Show my recent expenses this month",
+    "Find my largest transactions this month",
+    "Show spending breakdown by category this month",
+    "List my latest transactions",
   ],
   invoicing: [
-    "Show unpaid invoices",
     "Which invoices are overdue?",
-    "Show invoice analytics this quarter",
-    "Create an invoice for...",
+    "Show my unpaid invoices",
+    "Summarize my invoice totals by status",
+    "List my recent paid invoices",
   ],
   tracking: [
     "How many hours did I log this week?",
-    "Show unbilled time by project",
-    "Start a timer for...",
-    "What projects have the most tracked time?",
+    "Summarize my tracked hours this month",
+    "Show my active time-tracking projects",
+    "Which projects have the most tracked time?",
   ],
   web: [
     "What's the VAT rate in my country?",
     "What are current exchange rates for my currencies?",
   ],
   operations: [
-    "Show unmatched inbox items",
-    "Which customers owe the most?",
-    "Show expense breakdown by category",
+    "Who are my top customers?",
+    "Which customers have unpaid or overdue invoices?",
+    "Search my recent vault documents",
+    "Show expense breakdown by category this quarter",
   ],
 };
 
@@ -50,9 +54,6 @@ function pickSuggestions(): string[] {
     (items) => items[Math.floor(Math.random() * items.length)]!,
   );
 }
-
-const ACCEPTED_TYPES = "image/*,application/pdf";
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 export type ChatInputProps = {
   value: string;
@@ -147,6 +148,7 @@ export function ChatInput({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const { track } = useOpenPanel();
+  const { toast } = useToast();
 
   useEffect(() => {
     const el = editableRef.current;
@@ -193,12 +195,21 @@ export function ChatInput({
 
   const addFiles = useCallback(
     (incoming: File[]) => {
-      const valid = incoming.filter((f) => f.size <= MAX_FILE_SIZE);
-      if (!valid.length) return;
-      setFiles((prev) => [...prev, ...valid]);
-      track(LogEvents.AssistantFileAttached.name, { count: valid.length });
+      const { accepted, errors } = validateChatFiles(incoming, files);
+
+      if (errors.length > 0) {
+        toast({
+          variant: "error",
+          title: "Attachment could not be added",
+          description: errors[0],
+        });
+      }
+
+      if (!accepted.length) return;
+      setFiles((prev) => [...prev, ...accepted]);
+      track(LogEvents.AssistantFileAttached.name, { count: accepted.length });
     },
-    [track],
+    [files, toast, track],
   );
 
   const removeFile = useCallback((index: number) => {
@@ -209,7 +220,7 @@ export function ChatInput({
   const openFilePicker = useCallback(() => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ACCEPTED_TYPES;
+    input.accept = ACCEPTED_CHAT_ATTACHMENT_TYPES;
     input.multiple = true;
     input.onchange = () => {
       if (input.files?.length) {

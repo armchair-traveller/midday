@@ -25,11 +25,15 @@ export const mfaVerifyAction = authActionClient
       parsedInput: { factorId, challengeId, code },
       ctx: { supabase },
     }) => {
-      const { data } = await supabase.auth.mfa.verify({
+      const { data, error } = await supabase.auth.mfa.verify({
         factorId,
         challengeId,
         code,
       });
+
+      if (error) {
+        throw new Error(error.message || "Invalid verification code");
+      }
 
       revalidatePath("/account/security");
 

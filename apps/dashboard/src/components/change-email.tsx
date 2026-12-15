@@ -17,6 +17,7 @@ import {
 } from "@midday/ui/form";
 import { Input } from "@midday/ui/input";
 import { SubmitButton } from "@midday/ui/submit-button";
+import { useToast } from "@midday/ui/use-toast";
 import { z } from "zod/v3";
 import { useUserMutation, useUserQuery } from "@/hooks/use-user";
 import { useZodForm } from "@/hooks/use-zod-form";
@@ -28,6 +29,7 @@ const formSchema = z.object({
 export function ChangeEmail() {
   const { data: user } = useUserQuery();
   const updateUserMutation = useUserMutation();
+  const { toast } = useToast();
 
   const form = useZodForm(formSchema, {
     defaultValues: {
@@ -36,9 +38,32 @@ export function ChangeEmail() {
   });
 
   const onSubmit = form.handleSubmit((data) => {
-    updateUserMutation.mutate({
-      email: data.email,
-    });
+    form.clearErrors("email");
+
+    updateUserMutation.mutate(
+      {
+        email: data.email,
+      },
+      {
+        onSuccess: () => {
+          toast({
+            variant: "success",
+            title: "Email updated",
+            description: "Your account email address has been updated.",
+          });
+        },
+        onError: (error) => {
+          const message =
+            error.message || "Failed to update your email address.";
+          form.setError("email", { message });
+          toast({
+            variant: "error",
+            title: "Could not update email",
+            description: message,
+          });
+        },
+      },
+    );
   });
 
   return (

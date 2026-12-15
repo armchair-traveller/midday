@@ -341,6 +341,9 @@ export const mocks = {
   supabaseAdminDeleteUser: mock(() =>
     Promise.resolve({ data: {}, error: null }),
   ) as MockFn,
+  supabaseAdminUpdateUserById: mock(() =>
+    Promise.resolve({ data: {}, error: null }),
+  ) as MockFn,
   resendContactsRemove: mock(() =>
     Promise.resolve({ data: {}, error: null }),
   ) as MockFn,
@@ -1307,6 +1310,8 @@ mock.module("@api/services/supabase", () => ({
       admin: {
         deleteUser: (...args: unknown[]) =>
           mocks.supabaseAdminDeleteUser(...args),
+        updateUserById: (...args: unknown[]) =>
+          mocks.supabaseAdminUpdateUserById(...args),
       },
     },
     storage: {

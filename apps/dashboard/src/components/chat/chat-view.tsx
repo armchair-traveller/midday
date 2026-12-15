@@ -2,6 +2,7 @@
 
 import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
+import { useToast } from "@midday/ui/use-toast";
 import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect } from "react";
@@ -15,7 +16,12 @@ import {
   ConversationContent,
   ConversationScrollButton,
 } from "@/components/chat/conversation";
-import { filesToUIParts } from "@/components/chat/file-utils";
+import {
+  filesToUIParts,
+  MAX_CHAT_TOTAL_ATTACHMENT_SIZE,
+  totalChatAttachmentBytes,
+  validateChatFiles,
+} from "@/components/chat/file-utils";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
 import { isAINotConfiguredError } from "@/store/chat";
 import { useInvoiceEditorStore } from "@/store/invoice-editor";
@@ -80,6 +86,7 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
     clearMentionedApps,
   } = useChatState();
   const { track } = useOpenPanel();
+  const { toast } = useToast();
 
   const { canvas, setParams: setInvoiceParams } = useInvoiceParams();
   const isCanvasOpen = canvas === true;
@@ -111,15 +118,41 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
     async (rawFiles?: File[]) => {
       if (!inputValue.trim() && !rawFiles?.length) return;
       if (isStreaming) return;
+
+      let validatedFiles: File[] | undefined;
+      if (rawFiles?.length) {
+        const { accepted, errors } = validateChatFiles(rawFiles);
+        if (
+          errors.length > 0 ||
+          totalChatAttachmentBytes(accepted) > MAX_CHAT_TOTAL_ATTACHMENT_SIZE
+        ) {
+          toast({
+            variant: "error",
+            title: "Attachment could not be sent",
+            description:
+              errors[0] ?? "Attachments exceed the 3 MB total message limit.",
+          });
+          return;
+        }
+        validatedFiles = accepted;
+      }
+
       const text = inputValue.trim();
       setInputValue("");
       clearMentionedApps();
-      const files = rawFiles?.length
-        ? await filesToUIParts(rawFiles)
+      const files = validatedFiles?.length
+        ? await filesToUIParts(validatedFiles)
         : undefined;
       sendMessage({ text: text || "Attached files", files });
     },
-    [inputValue, isStreaming, sendMessage, setInputValue, clearMentionedApps],
+    [
+      inputValue,
+      isStreaming,
+      sendMessage,
+      setInputValue,
+      clearMentionedApps,
+      toast,
+    ],
   );
 
   return (
@@ -165,7 +198,9 @@ export function ChatView({ header }: { header?: React.ReactNode }) {
 
         {error && !rateLimitExceeded && !showAINotConfigured && (
           <p className="text-xs text-destructive text-center py-2">
-            Something went wrong. Please try again.
+            {error.message && !error.message.trim().startsWith("{")
+              ? error.message
+              : "Something went wrong. Please try again."}
           </p>
         )}
       </motion.div>

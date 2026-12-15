@@ -2,11 +2,17 @@
 
 import { useOpenPanel } from "@midday/events/client";
 import { LogEvents } from "@midday/events/events";
+import { useToast } from "@midday/ui/use-toast";
 import { useCallback } from "react";
 import { flushSync } from "react-dom";
 import { useChatState } from "@/components/chat/chat-context";
 import { InputBar } from "@/components/chat/chat-view";
-import { filesToUIParts } from "@/components/chat/file-utils";
+import {
+  filesToUIParts,
+  MAX_CHAT_TOTAL_ATTACHMENT_SIZE,
+  totalChatAttachmentBytes,
+  validateChatFiles,
+} from "@/components/chat/file-utils";
 
 export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
   const {
@@ -20,6 +26,7 @@ export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
     clearMentionedApps,
   } = useChatState();
   const { track } = useOpenPanel();
+  const { toast } = useToast();
 
   const isStreaming = status === "streaming" || status === "submitted";
 
@@ -27,6 +34,25 @@ export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
     async (rawFiles?: File[]) => {
       if (!inputValue.trim() && !rawFiles?.length) return;
       if (isStreaming) return;
+
+      let validatedFiles: File[] | undefined;
+      if (rawFiles?.length) {
+        const { accepted, errors } = validateChatFiles(rawFiles);
+        if (
+          errors.length > 0 ||
+          totalChatAttachmentBytes(accepted) > MAX_CHAT_TOTAL_ATTACHMENT_SIZE
+        ) {
+          toast({
+            variant: "error",
+            title: "Attachment could not be sent",
+            description:
+              errors[0] ?? "Attachments exceed the 3 MB total message limit.",
+          });
+          return;
+        }
+        validatedFiles = accepted;
+      }
+
       const text = inputValue.trim();
       flushSync(() => {
         setInputValue("");
@@ -34,8 +60,8 @@ export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
         setChatTitle(null);
       });
       clearMentionedApps();
-      const files = rawFiles?.length
-        ? await filesToUIParts(rawFiles)
+      const files = validatedFiles?.length
+        ? await filesToUIParts(validatedFiles)
         : undefined;
       sendMessage({ text: text || "Attached files", files });
       onChatOpen();
@@ -49,6 +75,7 @@ export function AskMidday({ onChatOpen }: { onChatOpen: () => void }) {
       setChatTitle,
       clearMentionedApps,
       onChatOpen,
+      toast,
     ],
   );
 

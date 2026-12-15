@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import type { Database } from "../client";
+import type { Database, DatabaseOrTransaction } from "../client";
 import { teams, users, usersOnTeam } from "../schema";
 
 export const getUserById = async (db: Database, id: string) => {
@@ -122,30 +122,43 @@ export const getUserTeamId = async (db: Database, userId: string) => {
   return result?.teamId || null;
 };
 
-export const deleteUser = async (db: Database, id: string) => {
-  // Find teams where this user is a member
-  const teamsWithUser = await db
+/**
+ * Find all team IDs where `userId` is the sole member across the entire
+ * `users_on_team` membership table.
+ */
+export const getSoleMemberTeamIds = async (
+  db: DatabaseOrTransaction,
+  userId: string,
+): Promise<string[]> => {
+  const userTeamsSubquery = db
+    .select({ teamId: usersOnTeam.teamId })
+    .from(usersOnTeam)
+    .where(eq(usersOnTeam.userId, userId));
+
+  const soleMemberTeams = await db
     .select({
       teamId: usersOnTeam.teamId,
-      memberCount: sql<number>`count(${usersOnTeam.userId})`.as("member_count"),
     })
     .from(usersOnTeam)
-    .where(eq(usersOnTeam.userId, id))
-    .groupBy(usersOnTeam.teamId);
+    .where(inArray(usersOnTeam.teamId, userTeamsSubquery))
+    .groupBy(usersOnTeam.teamId)
+    .having(sql`count(distinct ${usersOnTeam.userId})::int = 1`);
 
-  // Extract team IDs with only one member (this user)
-  const teamIdsToDelete = teamsWithUser
-    .filter((team) => team.memberCount === 1)
-    .map((team) => team.teamId);
+  return soleMemberTeams.map((team) => team.teamId);
+};
 
-  // Delete the user and teams with only this user as a member
-  // Foreign key constraints with cascade delete will handle related records
-  await Promise.all([
-    db.delete(users).where(eq(users.id, id)),
-    teamIdsToDelete.length > 0
-      ? db.delete(teams).where(inArray(teams.id, teamIdsToDelete))
-      : Promise.resolve(),
-  ]);
+export const deleteUser = async (db: Database, id: string) => {
+  await db.transaction(async (tx) => {
+    const teamIdsToDelete = await getSoleMemberTeamIds(tx, id);
+
+    // Delete sole-member teams first (cascades team data and sets users.team_id to null),
+    // then delete the user record (cascades remaining memberships).
+    if (teamIdsToDelete.length > 0) {
+      await tx.delete(teams).where(inArray(teams.id, teamIdsToDelete));
+    }
+
+    await tx.delete(users).where(eq(users.id, id));
+  });
 
   return { id };
 };

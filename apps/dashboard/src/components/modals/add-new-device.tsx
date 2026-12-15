@@ -5,6 +5,7 @@ import { Button } from "@midday/ui/button";
 import { Dialog, DialogContent } from "@midday/ui/dialog";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@midday/ui/input-otp";
 import { Spinner } from "@midday/ui/spinner";
+import { useToast } from "@midday/ui/use-toast";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useAction } from "next-safe-action/hooks";
@@ -22,22 +23,43 @@ export function AddNewDeviceModal() {
   const [error, setError] = useState(false);
   const [qr, setQR] = useState("");
   const isOpen = searchParams.get("add") === "device";
+  const { toast } = useToast();
 
   const verify = useAction(mfaVerifyAction, {
     onSuccess: () => {
       setIsRedirecting(true);
       router.push(pathname);
     },
+    onError: ({ error: actionError }) => {
+      setValidating(false);
+      setError(true);
+      toast({
+        variant: "error",
+        title: "Verification failed",
+        description:
+          actionError.serverError ||
+          "Invalid verification code. Please try again.",
+      });
+    },
   });
 
   const onComplete = async (code: string) => {
     if (!isValidating) {
       setValidating(true);
+      setError(false);
 
       const challenge = await supabase.auth.mfa.challenge({ factorId });
 
-      if (!challenge.data) {
+      if (challenge.error || !challenge.data) {
+        setValidating(false);
         setError(true);
+        toast({
+          variant: "error",
+          title: "Verification failed",
+          description:
+            challenge.error?.message ||
+            "Could not start MFA challenge. Please try again.",
+        });
         return;
       }
 

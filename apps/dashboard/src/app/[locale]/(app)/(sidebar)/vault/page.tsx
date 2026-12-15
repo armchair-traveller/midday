@@ -8,7 +8,7 @@ import { VaultHeader } from "@/components/vault/vault-header";
 import { VaultSkeleton } from "@/components/vault/vault-skeleton";
 import { VaultView } from "@/components/vault/vault-view";
 import { loadDocumentFilterParams } from "@/hooks/use-document-filter-params";
-import { prefetch, trpc } from "@/trpc/server";
+import { HydrateClient, prefetch, trpc } from "@/trpc/server";
 import { getInitialTableSettings } from "@/utils/columns";
 
 export const metadata: Metadata = {
@@ -39,14 +39,16 @@ export default async function Page(props: Props) {
   );
 
   return (
-    <ScrollableContent>
-      <VaultHeader />
+    <HydrateClient>
+      <ScrollableContent>
+        <VaultHeader />
 
-      <ErrorBoundary errorComponent={ErrorFallback}>
-        <Suspense fallback={<VaultSkeleton />}>
-          <VaultView initialSettings={initialSettings} />
-        </Suspense>
-      </ErrorBoundary>
-    </ScrollableContent>
+        <ErrorBoundary errorComponent={ErrorFallback}>
+          <Suspense fallback={<VaultSkeleton />}>
+            <VaultView initialSettings={initialSettings} />
+          </Suspense>
+        </ErrorBoundary>
+      </ScrollableContent>
+    </HydrateClient>
   );
 }

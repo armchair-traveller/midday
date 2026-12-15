@@ -9,6 +9,7 @@ import {
 } from "@midday/db/queries";
 import { isValidApiKeyFormat } from "@midday/db/utils/api-keys";
 import { hash } from "@midday/encryption";
+import { logger } from "@midday/logger";
 import { isAllowedOwnerEmail } from "@midday/utils/owner-auth";
 import type { MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -142,7 +143,14 @@ export function createWithAuth(deps: WithAuthDeps = {}): MiddlewareHandler {
     c.set("user", user);
     c.set("scopes", expandScopes(apiKey.scopes ?? []));
 
-    touchApiKeyLastUsedAt(db, apiKey.id);
+    try {
+      await touchApiKeyLastUsedAt(db, apiKey.id);
+    } catch (error) {
+      logger.warn("Failed to update API key lastUsedAt", {
+        apiKeyId: apiKey.id,
+        error,
+      });
+    }
 
     await next();
   };

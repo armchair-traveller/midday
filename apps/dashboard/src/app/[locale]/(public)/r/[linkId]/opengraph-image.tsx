@@ -1,6 +1,5 @@
 import { isValidLogoUrl } from "@midday/invoice";
 import { format, parseISO } from "date-fns";
-import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 import { getChartDisplayName } from "@/components/metrics/utils/chart-types";
 import { getQueryClient, trpc } from "@/trpc/server";
@@ -33,12 +32,12 @@ export default async function Image({ params }: Props) {
   const report = await getReportByLinkId(linkId);
 
   if (!report) {
-    notFound();
+    return new Response("Not found", { status: 404 });
   }
 
   // Check if report has expired
   if (report.expireAt && new Date(report.expireAt) < new Date()) {
-    notFound();
+    return new Response("Not found", { status: 404 });
   }
 
   const chartName = getChartDisplayName(report.type as any);

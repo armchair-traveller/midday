@@ -77,18 +77,6 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isAuthenticated) {
-    if (
-      pathnameWithoutLocale !== "/onboarding" &&
-      pathnameWithoutLocale !== "/teams"
-    ) {
-      const inviteCodeMatch =
-        pathnameWithoutLocale.startsWith("/teams/invite/");
-
-      if (inviteCodeMatch) {
-        return NextResponse.redirect(`${origin}${request.nextUrl.pathname}`);
-      }
-    }
-
     const { data: mfaData } =
       await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (

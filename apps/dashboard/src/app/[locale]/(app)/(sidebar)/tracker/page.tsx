@@ -12,7 +12,7 @@ import { TrackerCalendar } from "@/components/tracker-calendar";
 import { TrackerSearchFilter } from "@/components/tracker-search-filter";
 import { loadSortParams } from "@/hooks/use-sort-params";
 import { loadTrackerFilterParams } from "@/hooks/use-tracker-filter-params";
-import { prefetch, trpc } from "@/trpc/server";
+import { HydrateClient, prefetch, trpc } from "@/trpc/server";
 import { Cookies } from "@/utils/constants";
 
 export const metadata: Metadata = {
@@ -42,23 +42,25 @@ export default async function Page(props: Props) {
   );
 
   return (
-    <ScrollableContent>
-      <TrackerCalendar weeklyCalendar={weeklyCalendar?.value === "true"} />
+    <HydrateClient>
+      <ScrollableContent>
+        <TrackerCalendar weeklyCalendar={weeklyCalendar?.value === "true"} />
 
-      <div className="mt-14 mb-6 flex items-center justify-between space-x-4">
-        <h2 className="text-md font-medium">Projects</h2>
+        <div className="mt-14 mb-6 flex items-center justify-between space-x-4">
+          <h2 className="text-md font-medium">Projects</h2>
 
-        <div className="flex space-x-2">
-          <TrackerSearchFilter />
-          <OpenTrackerSheet />
+          <div className="flex space-x-2">
+            <TrackerSearchFilter />
+            <OpenTrackerSheet />
+          </div>
         </div>
-      </div>
 
-      <ErrorBoundary errorComponent={ErrorFallback}>
-        <Suspense fallback={<Loading />}>
-          <DataTable />
-        </Suspense>
-      </ErrorBoundary>
-    </ScrollableContent>
+        <ErrorBoundary errorComponent={ErrorFallback}>
+          <Suspense fallback={<Loading />}>
+            <DataTable />
+          </Suspense>
+        </ErrorBoundary>
+      </ScrollableContent>
+    </HydrateClient>
   );
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { getUserInvites } from "@midday/db/queries";
 import { createCallerFactory } from "../../trpc/init";
 import { userRouter } from "../../trpc/routers/user";
@@ -66,7 +66,15 @@ describe("tRPC: user.me", () => {
 });
 
 describe("tRPC: user.update", () => {
+  const savedEnv: Record<string, string | undefined> = {};
+
   beforeEach(() => {
+    savedEnv.ALLOWED_OWNER_EMAILS = process.env.ALLOWED_OWNER_EMAILS;
+    savedEnv.OWNER_EMAIL = process.env.OWNER_EMAIL;
+    process.env.ALLOWED_OWNER_EMAILS =
+      "owner@example.com, backup-owner@example.com";
+    delete process.env.OWNER_EMAIL;
+
     mocks.updateUser.mockReset();
     mocks.updateUser.mockImplementation(() =>
       Promise.resolve({
@@ -74,6 +82,20 @@ describe("tRPC: user.update", () => {
         fullName: "New Name",
       }),
     );
+    mocks.supabaseAdminUpdateUserById.mockReset();
+    mocks.supabaseAdminUpdateUserById.mockImplementation(() =>
+      Promise.resolve({ data: { user: { id: "test-user-id" } }, error: null }),
+    );
+  });
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
   });
 
   test("updates full name", async () => {
@@ -84,6 +106,7 @@ describe("tRPC: user.update", () => {
       id: "test-user-id",
       fullName: "New Name",
     });
+    expect(mocks.supabaseAdminUpdateUserById).not.toHaveBeenCalled();
   });
 
   test("passes session user id to DB query", async () => {
@@ -103,6 +126,98 @@ describe("tRPC: user.update", () => {
     const caller = createCaller(createTestContext());
 
     await expect(caller.update({ fullName: "N" })).rejects.toThrow();
+  });
+
+  test("rejects email change to non-allowlisted address with FORBIDDEN", async () => {
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.update({ email: "not-allowed@example.com" }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: expect.stringContaining("ALLOWED_OWNER_EMAILS"),
+    });
+
+    expect(mocks.supabaseAdminUpdateUserById).not.toHaveBeenCalled();
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  test("fails closed on email change when owner allowlist is unset", async () => {
+    delete process.env.ALLOWED_OWNER_EMAILS;
+    delete process.env.OWNER_EMAIL;
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.update({ email: "owner@example.com" }),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+
+    expect(mocks.supabaseAdminUpdateUserById).not.toHaveBeenCalled();
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  test("syncs allowlisted email to Supabase Auth before updating public.users", async () => {
+    const callOrder: string[] = [];
+    mocks.supabaseAdminUpdateUserById.mockImplementation(() => {
+      callOrder.push("auth");
+      return Promise.resolve({
+        data: { user: { id: "test-user-id" } },
+        error: null,
+      });
+    });
+    mocks.updateUser.mockImplementation(() => {
+      callOrder.push("db");
+      return Promise.resolve({
+        id: "test-user-id",
+        email: "backup-owner@example.com",
+      });
+    });
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.update({
+      email: "Backup-Owner@Example.COM",
+    });
+
+    expect(callOrder).toEqual(["auth", "db"]);
+    expect(mocks.supabaseAdminUpdateUserById).toHaveBeenCalledWith(
+      "test-user-id",
+      {
+        email: "backup-owner@example.com",
+        email_confirm: true,
+      },
+    );
+    expect(mocks.updateUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        id: "test-user-id",
+        email: "backup-owner@example.com",
+      }),
+    );
+    expect(result).toMatchObject({
+      id: "test-user-id",
+      email: "backup-owner@example.com",
+    });
+  });
+
+  test("aborts public.users update when Supabase Auth updateUserById returns an error", async () => {
+    mocks.supabaseAdminUpdateUserById.mockImplementation(() =>
+      Promise.resolve({
+        data: { user: null },
+        error: { message: "Email already registered", status: 422 },
+      }),
+    );
+
+    const caller = createCaller(createTestContext());
+
+    await expect(
+      caller.update({ email: "backup-owner@example.com" }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Email already registered",
+    });
+
+    expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 });
 
@@ -224,5 +339,33 @@ describe("tRPC: user.delete", () => {
         audienceId: process.env.RESEND_AUDIENCE_ID,
       }),
     );
+  });
+
+  test("throws INTERNAL_SERVER_ERROR when Supabase Auth deleteUser returns an error", async () => {
+    mocks.supabaseAdminDeleteUser.mockImplementation(() =>
+      Promise.resolve({
+        data: { user: null },
+        error: { message: "Auth service unavailable", status: 500 },
+      }),
+    );
+
+    const caller = createCaller(createTestContext());
+
+    await expect(caller.delete()).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Auth service unavailable",
+    });
+    expect(mocks.resendContactsRemove).not.toHaveBeenCalled();
+  });
+
+  test("succeeds even if Resend audience removal fails", async () => {
+    mocks.resendContactsRemove.mockImplementation(() =>
+      Promise.reject(new Error("Resend timeout")),
+    );
+
+    const caller = createCaller(createTestContext());
+    const result = await caller.delete();
+
+    expect(result).toMatchObject({ id: "test-user-id" });
   });
 });

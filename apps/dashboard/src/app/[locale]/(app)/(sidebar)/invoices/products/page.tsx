@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ErrorFallback } from "@/components/error-fallback";
 import { ProductsSkeleton } from "@/components/tables/products/skeleton";
 import { DataTable } from "@/components/tables/products/table";
-import { prefetch, trpc } from "@/trpc/server";
+import { HydrateClient, prefetch, trpc } from "@/trpc/server";
 
 export const metadata: Metadata = {
   title: "Products | Midday",
@@ -20,12 +20,14 @@ export default function Page() {
   );
 
   return (
-    <div className="max-w-screen-lg">
-      <ErrorBoundary errorComponent={ErrorFallback}>
-        <Suspense fallback={<ProductsSkeleton />}>
-          <DataTable />
-        </Suspense>
-      </ErrorBoundary>
-    </div>
+    <HydrateClient>
+      <div className="max-w-screen-lg">
+        <ErrorBoundary errorComponent={ErrorFallback}>
+          <Suspense fallback={<ProductsSkeleton />}>
+            <DataTable />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    </HydrateClient>
   );
 }

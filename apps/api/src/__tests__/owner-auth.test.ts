@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { Hono } from "hono";
 import { SignJWT } from "jose";
-import { createWithAuth } from "../rest/middleware/auth";
+import { createWithAuth, type WithAuthDeps } from "../rest/middleware/auth";
 import type { Context } from "../rest/types";
 import { extractSession, verifyAccessToken } from "../utils/auth";
 
@@ -268,5 +268,49 @@ describe("Owner Auth: REST withAuth middleware", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; email: string };
     expect(body).toEqual({ ok: true, email: "owner@example.com" });
+  });
+
+  test("awaits updateApiKeyLastUsedAt and succeeds even if touching lastUsedAt rejects", async () => {
+    process.env.ALLOWED_OWNER_EMAILS = "owner@example.com";
+    let touchFinished = false;
+
+    const app = new Hono<Context>();
+    const withAuthMiddleware = createWithAuth({
+      getUserById: mock(async () => ({
+        id: "owner-last-used-id",
+        email: "owner@example.com",
+        fullName: "Test Owner",
+        teamId: "team-1",
+      })) as unknown as WithAuthDeps["getUserById"],
+      getApiKeyByToken: mock(async () => ({
+        id: "key-touch-test",
+        userId: "owner-last-used-id",
+        teamId: "team-1",
+        scopes: ["apis.all"],
+      })) as unknown as WithAuthDeps["getApiKeyByToken"],
+      updateApiKeyLastUsedAt: mock(async () => {
+        await Promise.resolve();
+        touchFinished = true;
+        throw new Error("Transient DB error");
+      }) as unknown as WithAuthDeps["updateApiKeyLastUsedAt"],
+    });
+
+    app.use("*", async (c, next) => {
+      c.set("db", {} as Context["Variables"]["db"]);
+      await next();
+    });
+    app.use("*", withAuthMiddleware);
+    app.get("/protected", (c) => c.json({ ok: true, touchFinished }));
+
+    const res = await app.request("/protected", {
+      headers: {
+        Authorization:
+          "Bearer mid_abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      },
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; touchFinished: boolean };
+    expect(body).toEqual({ ok: true, touchFinished: true });
   });
 });

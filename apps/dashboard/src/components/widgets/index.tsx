@@ -6,7 +6,6 @@ import { Button } from "@midday/ui/button";
 import { Icons } from "@midday/ui/icons";
 import { parseAsBoolean, useQueryState } from "nuqs";
 import { Suspense, useCallback } from "react";
-import { ChatProvider } from "@/components/chat/chat-context";
 import { ChatTitle } from "@/components/chat/chat-title";
 import { ChatView } from "@/components/chat/chat-view";
 import { NewChatButton } from "@/components/chat/new-chat-button";
@@ -35,7 +34,7 @@ export function OverviewView() {
   }, [setInvoiceParams, setAssistant]);
 
   return (
-    <ChatProvider>
+    <>
       {isChat && (
         <div>
           <ChatView
@@ -61,12 +60,12 @@ export function OverviewView() {
             </Suspense>
           </div>
           <AskMidday onChatOpen={openChat} />
-          <QuickActions onChatOpen={openChat} />
+          <QuickActions />
           <Suspense fallback={<WidgetCardsSkeleton />}>
             <WidgetCards />
           </Suspense>
         </div>
       )}
-    </ChatProvider>
+    </>
   );
 }

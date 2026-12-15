@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ErrorFallback } from "@/components/error-fallback";
 import { TeamsTable } from "@/components/tables/teams";
 import { TeamsSkeleton } from "@/components/tables/teams/skeleton";
-import { prefetch, trpc } from "@/trpc/server";
+import { HydrateClient, prefetch, trpc } from "@/trpc/server";
 
 export const metadata: Metadata = {
   title: "Teams | Midday",
@@ -15,10 +15,12 @@ export default function Teams() {
   prefetch(trpc.user.invites.queryOptions());
 
   return (
-    <ErrorBoundary errorComponent={ErrorFallback}>
-      <Suspense fallback={<TeamsSkeleton />}>
-        <TeamsTable />
-      </Suspense>
-    </ErrorBoundary>
+    <HydrateClient>
+      <ErrorBoundary errorComponent={ErrorFallback}>
+        <Suspense fallback={<TeamsSkeleton />}>
+          <TeamsTable />
+        </Suspense>
+      </ErrorBoundary>
+    </HydrateClient>
   );
 }

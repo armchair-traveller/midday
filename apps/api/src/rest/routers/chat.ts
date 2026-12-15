@@ -1,7 +1,11 @@
 import { streamMiddayAssistant } from "@api/chat/assistant-runtime";
 import { buildSystemPrompt } from "@api/chat/prompt";
 import type { ChatToolContext } from "@api/chat/tools";
-import { stripFileAndImageParts, writeChatTitle } from "@api/chat/utils";
+import {
+  formatChatStreamError,
+  prepareModelMessageAttachments,
+  writeChatTitle,
+} from "@api/chat/utils";
 import {
   type RateLimitInfo,
   rateLimiter,
@@ -125,11 +129,30 @@ app.post("/", async (c) => {
     });
 
     const modelMessages = await convertToModelMessages(uiMessages);
-    stripFileAndImageParts(modelMessages);
+    const attachmentSummary = prepareModelMessageAttachments(modelMessages);
+    if (attachmentSummary.omittedCount > 0) {
+      logger.warn("[chat] Omitted invalid or oversized chat attachments", {
+        teamId,
+        attachedCount: attachmentSummary.attachedCount,
+        omittedCount: attachmentSummary.omittedCount,
+        reasons: attachmentSummary.omittedReasons,
+      });
+    }
 
     const rateLimitInfo = c.get("rateLimit");
 
+    const handleStreamError = (error: unknown): string => {
+      const { safeMessage, logContext } = formatChatStreamError(error);
+      logger.error("[chat] Stream error", {
+        teamId,
+        userId: chatCtx.userId,
+        ...logContext,
+      });
+      return safeMessage;
+    };
+
     const stream = createUIMessageStream({
+      onError: handleStreamError,
       execute: async ({ writer }) => {
         if (rateLimitInfo) {
           writer.write({
@@ -150,7 +173,11 @@ app.post("/", async (c) => {
         });
 
         writer.merge(
-          toUIMessageStream({ stream: result.stream, sendSources: true }),
+          toUIMessageStream({
+            stream: result.stream,
+            sendSources: true,
+            onError: handleStreamError,
+          }),
         );
         await titlePromise;
       },

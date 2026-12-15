@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { ChatProvider } from "@/components/chat/chat-context";
 import { ExportStatus } from "@/components/export-status";
 import { GlobalTimerProvider } from "@/components/global-timer-provider";
 import { Header } from "@/components/header";
@@ -43,19 +44,21 @@ export default async function Layout({
 
   return (
     <HydrateClient>
-      <div className="relative">
-        <Sidebar />
+      <ChatProvider>
+        <div className="relative">
+          <Sidebar />
 
-        <div className="md:ml-[70px] pb-4">
-          <Header />
-          <div className="px-4 md:px-8">{children}</div>
+          <div className="md:ml-[70px] pb-4">
+            <Header />
+            <div className="px-4 md:px-8">{children}</div>
+          </div>
+
+          <ExportStatus />
+          <GlobalSheetsProvider />
+          <GlobalTimerProvider />
+          <TimezoneDetector />
         </div>
-
-        <ExportStatus />
-        <GlobalSheetsProvider />
-        <GlobalTimerProvider />
-        <TimezoneDetector />
-      </div>
+      </ChatProvider>
     </HydrateClient>
   );
 }
