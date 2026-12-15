@@ -86,6 +86,31 @@ describe("tRPC: bankAccounts.create", () => {
       expect.anything(),
       expect.objectContaining({
         teamId: "test-team-id",
+        currency: "EUR",
+      }),
+    );
+  });
+
+  test("defaults currency to team baseCurrency when omitted", async () => {
+    mocks.getTeamById.mockReset();
+    mocks.getTeamById.mockImplementation(() =>
+      Promise.resolve({ id: "test-team-id", baseCurrency: "GBP" }),
+    );
+
+    const caller = createCaller(createTestContext());
+    await caller.create({ name: "Petty Cash", manual: true });
+
+    expect(mocks.getTeamById).toHaveBeenCalledWith(
+      expect.anything(),
+      "test-team-id",
+    );
+    expect(mocks.createBankAccount).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        name: "Petty Cash",
+        manual: true,
+        currency: "GBP",
+        teamId: "test-team-id",
       }),
     );
   });

@@ -163,6 +163,7 @@ export type CreateTransactionCategoryParams = {
   taxRate?: number | null;
   taxType?: string | null;
   taxReportingCode?: string | null;
+  excluded?: boolean;
   parentId?: string | null;
 };
 
@@ -179,6 +180,7 @@ export const createTransactionCategory = async (
     taxRate,
     taxType,
     taxReportingCode,
+    excluded,
     parentId,
   } = params;
 
@@ -192,6 +194,7 @@ export const createTransactionCategory = async (
       taxRate,
       taxType,
       taxReportingCode,
+      excluded: excluded ?? false,
       parentId,
     })
     .returning();
@@ -212,6 +215,7 @@ export const createTransactionCategory = async (
         taxRate: result.taxRate,
         taxType: result.taxType,
         taxReportingCode: result.taxReportingCode,
+        excluded: result.excluded,
         parentId: result.parentId,
       },
     });
@@ -240,6 +244,7 @@ export type UpdateTransactionCategoryParams = {
   taxRate?: number | null;
   taxType?: string | null;
   taxReportingCode?: string | null;
+  excluded?: boolean | null;
   parentId?: string | null;
 };
 

@@ -13,7 +13,10 @@ import { useTRPC } from "@/trpc/client";
 import { FilePreview } from "./file-preview";
 import { FormatAmount } from "./format-amount";
 
-type Attachment = {
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type SelectAttachmentItem = {
   id: string;
   name: string;
   data?: unknown;
@@ -22,7 +25,7 @@ type Attachment = {
 
 type Props = {
   placeholder: string;
-  onSelect: (file: Attachment) => void;
+  onSelect: (file: SelectAttachmentItem) => void;
   transactionId?: string;
 };
 
@@ -38,17 +41,21 @@ export function SelectAttachment({
 
   const trpc = useTRPC();
 
-  // Only fetch suggestions when user is actively searching (not just on focus)
+  // Only pass valid UUID transaction IDs (omit temporary nanoid IDs during transaction creation)
+  const validTransactionId =
+    transactionId && UUID_REGEX.test(transactionId) ? transactionId : undefined;
+
+  // Fetch suggestions when user focuses/searches, or when linked to an existing transaction
   const { data: items, isLoading } = useQuery({
     ...trpc.search.attachments.queryOptions({
       q: debouncedValue.length > 0 ? debouncedValue : undefined,
-      transactionId,
+      ...(validTransactionId ? { transactionId: validTransactionId } : {}),
       limit: debouncedValue.length > 0 ? 30 : 3,
     }),
-    enabled: Boolean(debouncedValue.length > 0 || transactionId), // Enable for search OR suggestions
+    enabled: Boolean(debouncedValue.length > 0 || validTransactionId || isOpen),
   });
 
-  const handleOnSelect = (item: Attachment) => {
+  const handleOnSelect = (item: SelectAttachmentItem) => {
     onSelect(item);
   };
 
@@ -104,7 +111,7 @@ export function SelectAttachment({
         }
 
         const showBestMatch =
-          !!transactionId && index === 0 && items?.length > 1;
+          !!validTransactionId && index === 0 && items?.length > 1;
 
         return {
           id: item.id,

@@ -108,7 +108,11 @@ export function TransactionEditForm({ transaction }: Props) {
           trpc.transactions.getById.queryKey({ id: transaction.id }),
           (old: any) => {
             if (variables.categorySlug && categories) {
-              const category = categories.find(
+              const allCategories = categories.flatMap((c) => [
+                c,
+                ...(c.children ?? []),
+              ]);
+              const category = allCategories.find(
                 (c) => c.slug === variables.categorySlug,
               );
 
@@ -453,6 +457,7 @@ export function TransactionEditForm({ transaction }: Props) {
                 }}
                 autoFocus
                 endMonth={new Date()}
+                disabled={{ after: new Date() }}
               />
             </PopoverContent>
           </Popover>

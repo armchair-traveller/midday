@@ -6,6 +6,7 @@ import type { PopoverContent } from "@midday/ui/popover";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type React from "react";
 import { useEffect, useState } from "react";
+import { useTeamQuery } from "@/hooks/use-team";
 import { useTRPC } from "@/trpc/client";
 import { formatAccountName } from "@/utils/format";
 import { TransactionBankAccount } from "./transaction-bank-account";
@@ -36,6 +37,7 @@ export function SelectAccount({
 }: Props) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const { data: team } = useTeamQuery();
   const [selectedItem, setSelectedItem] = useState<SelectedItem | null>(null);
 
   const { data, isLoading } = useQuery(trpc.bankAccounts.get.queryOptions());
@@ -48,18 +50,20 @@ export function SelectAccount({
         });
 
         if (data) {
+          const createdCurrency = data.currency ?? team?.baseCurrency ?? null;
+
           onChange({
             id: data.id,
             label: data.name ?? "",
             logo: null,
-            currency: null,
+            currency: createdCurrency,
           });
 
           setSelectedItem({
             id: data.id,
             label: data.name ?? "",
             logo: null,
-            currency: null,
+            currency: createdCurrency,
           });
         }
       },
@@ -103,7 +107,11 @@ export function SelectAccount({
         onChange(item);
       }}
       onCreate={(name) => {
-        createBankAccountMutation.mutate({ name, manual: true });
+        createBankAccountMutation.mutate({
+          name,
+          manual: true,
+          currency: team?.baseCurrency ?? undefined,
+        });
       }}
       popoverProps={popoverProps}
       modal={modal}

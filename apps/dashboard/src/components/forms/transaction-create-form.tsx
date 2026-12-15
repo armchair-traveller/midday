@@ -425,6 +425,7 @@ export function TransactionCreateForm() {
                       }}
                       autoFocus
                       endMonth={new Date()}
+                      disabled={{ after: new Date() }}
                     />
                   </PopoverContent>
                 </Popover>
@@ -450,21 +451,33 @@ export function TransactionCreateForm() {
                     }}
                     hideLoading
                     selected={categories
-                      ?.map((category) => {
-                        if (!category) return undefined;
+                      ?.flatMap((category) => {
+                        if (!category) return [];
 
-                        const { id, name, color, slug } = category;
-                        return {
-                          id,
-                          name,
-                          color,
-                          slug: slug!,
-                        };
+                        const flattened = [
+                          {
+                            id: category.id,
+                            name: category.name,
+                            color: category.color,
+                            slug: category.slug!,
+                          },
+                        ];
+
+                        if (category.children?.length) {
+                          for (const child of category.children) {
+                            if (child) {
+                              flattened.push({
+                                id: child.id,
+                                name: child.name,
+                                color: child.color,
+                                slug: child.slug!,
+                              });
+                            }
+                          }
+                        }
+
+                        return flattened;
                       })
-                      .filter(
-                        (category): category is NonNullable<typeof category> =>
-                          category !== undefined,
-                      )
                       .find((category) => category.slug === field.value)}
                   />
                 </FormControl>
@@ -515,6 +528,7 @@ export function TransactionCreateForm() {
                   // Manual create: keep attachments in form state, persist on submit.
                   id={temporaryAttachmentId}
                   persistToTransaction={false}
+                  transactionDate={form.watch("date")}
                   data={attachmentPreviewData}
                   onUploadingChangeAction={handleAttachmentsUploadingChange}
                   onUploadAction={handleAttachmentUpload}

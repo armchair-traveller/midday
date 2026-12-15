@@ -16,6 +16,7 @@ import {
   getBankAccountsBalances,
   getBankAccountsCurrencies,
   getBankAccountsWithPaymentInfo,
+  getTeamById,
   getTransactionCountByBankAccountId,
   updateBankAccount,
 } from "@midday/db/queries";
@@ -99,8 +100,15 @@ export const bankAccountsRouter = createTRPCRouter({
   create: protectedProcedure
     .input(createBankAccountSchema)
     .mutation(async ({ input, ctx: { db, teamId, session } }) => {
+      let resolvedCurrency = input.currency?.trim() || undefined;
+      if (!resolvedCurrency) {
+        const team = await getTeamById(db, teamId!);
+        resolvedCurrency = team?.baseCurrency ?? undefined;
+      }
+
       const result = await createBankAccount(db, {
         ...input,
+        currency: resolvedCurrency,
         teamId: teamId!,
         userId: session.user.id,
         manual: input.manual,

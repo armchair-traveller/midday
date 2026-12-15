@@ -45,6 +45,81 @@ describe("formatAmountValue", () => {
     expect(formatAmountValue({ amount: "" })).toBe(NaN);
     expect(formatAmountValue({ amount: "   " })).toBe(NaN);
   });
+
+  it("should parse US/UK thousands-separated and million+ amounts accurately", () => {
+    expect(formatAmountValue({ amount: "1,234.56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "-1,234.56" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "1,000,000.00" })).toBe(1000000);
+    expect(formatAmountValue({ amount: "12,345,678.90" })).toBe(12345678.9);
+    expect(formatAmountValue({ amount: "1,234" })).toBe(1234);
+    expect(formatAmountValue({ amount: "1,000,000" })).toBe(1000000);
+    expect(formatAmountValue({ amount: "10,000" })).toBe(10000);
+    expect(formatAmountValue({ amount: "1,00,000.50" })).toBe(100000.5);
+  });
+
+  it("should parse currency symbols, ISO codes, spaces, and NBSP", () => {
+    expect(formatAmountValue({ amount: "$45.00" })).toBe(45);
+    expect(formatAmountValue({ amount: "-$45.00" })).toBe(-45);
+    expect(formatAmountValue({ amount: "$-45.00" })).toBe(-45);
+    expect(formatAmountValue({ amount: "£1,234.56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "€45,00" })).toBe(45);
+    expect(formatAmountValue({ amount: "45,00 €" })).toBe(45);
+    expect(formatAmountValue({ amount: "USD 1,234.56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "1,234.56 USD" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "US$1,234.56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "-$1,234.56 USD" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "1 234,56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "1\u00A0234,56" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "1\u202F234,56\u00A0€" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "1 234,56 kr" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "1 234,56 SEK" })).toBe(1234.56);
+    expect(formatAmountValue({ amount: "CHF 1'234.50" })).toBe(1234.5);
+    expect(formatAmountValue({ amount: "1.000.000,00" })).toBe(1000000);
+    expect(formatAmountValue({ amount: "1.000.000" })).toBe(1000000);
+  });
+
+  it("should handle accounting negatives, trailing signs, and unicode minus", () => {
+    expect(formatAmountValue({ amount: "(1,234.56)" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "($1,234.56)" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "$(1,234.56)" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "(1.234,56 €)" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "€ (45,00)" })).toBe(-45);
+    expect(formatAmountValue({ amount: "(1,234.56)", inverted: true })).toBe(
+      1234.56,
+    );
+    expect(formatAmountValue({ amount: "1,234.56-" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "1.234,56-" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "1.234,56- EUR" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "+45.00" })).toBe(45);
+    expect(formatAmountValue({ amount: "45.00+" })).toBe(45);
+    expect(formatAmountValue({ amount: "−45.00" })).toBe(-45);
+    expect(formatAmountValue({ amount: "–1,234.56" })).toBe(-1234.56);
+    expect(formatAmountValue({ amount: "-0.00" })).toBe(0);
+  });
+
+  it("should preserve 3-decimal currencies (BHD/KWD) accurately", () => {
+    expect(formatAmountValue({ amount: "BHD 12.345" })).toBe(12.345);
+    expect(formatAmountValue({ amount: "KWD 1,234.567" })).toBe(1234.567);
+    expect(formatAmountValue({ amount: "12.345" })).toBe(12.345);
+    expect(formatAmountValue({ amount: "0.125" })).toBe(0.125);
+    expect(formatAmountValue({ amount: "0,125" })).toBe(0.125);
+    expect(formatAmountValue({ amount: "1.234,567" })).toBe(1234.567);
+    expect(formatAmountValue({ amount: "1 234,567" })).toBe(1234.567);
+  });
+
+  it("should return NaN for invalid or malformed amounts", () => {
+    expect(formatAmountValue({ amount: "N/A" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "abc" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "$" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "USD" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "(123" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "123)" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "--50" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "1,234.56.78" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "1.234,56,78" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "12 34" })).toBe(NaN);
+    expect(formatAmountValue({ amount: "123," })).toBe(NaN);
+  });
 });
 
 describe("formatDate", () => {

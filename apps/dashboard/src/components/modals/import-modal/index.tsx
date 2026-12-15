@@ -30,7 +30,6 @@ import { useZodForm } from "@/hooks/use-zod-form";
 import { useTRPC } from "@/trpc/client";
 import { ImportCsvContext, importSchema } from "./context";
 import { FieldMapping } from "./field-mapping";
-import { getBalanceFromLatestDate } from "./field-mapping.utils";
 import { SelectFile } from "./select-file";
 
 const pages = ["select-file", "confirm-import"] as const;
@@ -246,9 +245,12 @@ export function ImportModal() {
       track(LogEvents.ImportTransactions.name);
       invalidateTransactionQueries();
 
-      // Also invalidate bank-related queries
+      // Also invalidate bank-related and vault document queries
       queryClient.invalidateQueries({
         queryKey: trpc.bankAccounts.get.queryKey(),
+      });
+      queryClient.invalidateQueries({
+        queryKey: trpc.documents.get.infiniteQueryKey(),
       });
 
       const jobResult = result as
@@ -390,37 +392,61 @@ export function ImportModal() {
                       }
 
                       setIsImporting(true);
+                      let didStartImport = false;
 
-                      const filename = stripSpecialCharacters(data.file.name);
-                      const { path } = await uploadFile({
-                        bucket: "vault",
-                        path: [user?.team?.id ?? "", "imports", filename],
-                        file,
-                      });
+                      try {
+                        const filename = stripSpecialCharacters(data.file.name);
+                        const { path } = await uploadFile({
+                          bucket: "vault",
+                          path: [user?.team?.id ?? "", "imports", filename],
+                          file,
+                        });
 
-                      const currentBalance =
-                        firstRows && data.date && data.balance
-                          ? getBalanceFromLatestDate(
-                              firstRows,
-                              data.date,
-                              data.balance,
-                            )
-                          : undefined;
+                        const normalizeOptionalColumn = (value?: string) => {
+                          const trimmed = value?.trim();
+                          return trimmed && trimmed !== "None"
+                            ? trimmed
+                            : undefined;
+                        };
 
-                      importTransactions.mutate({
-                        filePath: path,
-                        currency: data.currency,
-                        bankAccountId: data.bank_account_id,
-                        currentBalance,
-                        inverted: data.inverted,
-                        mappings: {
-                          amount: data.amount,
-                          date: data.date,
-                          description: data.description,
-                          counterparty: data.counterparty,
-                          balance: data.balance,
-                        },
-                      });
+                        didStartImport = true;
+                        importTransactions.mutate({
+                          filePath: path,
+                          currency: data.currency,
+                          bankAccountId: data.bank_account_id,
+                          inverted: data.inverted,
+                          mappings: {
+                            amount: data.amount.trim(),
+                            date: data.date.trim(),
+                            description: normalizeOptionalColumn(
+                              data.description,
+                            ),
+                            counterparty: normalizeOptionalColumn(
+                              data.counterparty,
+                            ),
+                            balance: normalizeOptionalColumn(data.balance),
+                          },
+                        });
+                      } catch (error) {
+                        toast({
+                          duration: 3500,
+                          variant: "error",
+                          title:
+                            error instanceof Error && error.message
+                              ? error.message
+                              : "Failed to upload CSV file. Please try again.",
+                        });
+                      } finally {
+                        if (!didStartImport) {
+                          setIsImporting(false);
+                          setVisibleProgressStep(undefined);
+                          sequenceIndexRef.current = 0;
+                          if (stepTimeoutRef.current) {
+                            clearTimeout(stepTimeoutRef.current);
+                            stepTimeoutRef.current = null;
+                          }
+                        }
+                      }
                     })}
                   >
                     {page === "select-file" && <SelectFile />}

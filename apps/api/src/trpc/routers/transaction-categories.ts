@@ -13,6 +13,15 @@ import {
   getCategoryById,
   updateTransactionCategory,
 } from "@midday/db/queries";
+import { TRPCError } from "@trpc/server";
+
+function isUniqueConstraintError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const err = error as { code?: string; cause?: { code?: string } };
+  return err.code === "23505" || err.cause?.code === "23505";
+}
 
 export const transactionCategoriesRouter = createTRPCRouter({
   get: protectedProcedure
@@ -35,11 +44,21 @@ export const transactionCategoriesRouter = createTRPCRouter({
   create: protectedProcedure
     .input(createTransactionCategorySchema)
     .mutation(async ({ input, ctx: { db, teamId, session } }) => {
-      return createTransactionCategory(db, {
-        teamId: teamId!,
-        userId: session.user.id,
-        ...input,
-      });
+      try {
+        return await createTransactionCategory(db, {
+          teamId: teamId!,
+          userId: session.user.id,
+          ...input,
+        });
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "A category with this name already exists.",
+          });
+        }
+        throw error;
+      }
     }),
 
   update: protectedProcedure

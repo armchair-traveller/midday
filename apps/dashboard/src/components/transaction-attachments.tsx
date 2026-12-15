@@ -16,7 +16,23 @@ import { useUserQuery } from "@/hooks/use-user";
 import { useTRPC } from "@/trpc/client";
 import { formatAmount } from "@/utils/format";
 import { type Attachment, AttachmentItem } from "./attachment-item";
-import { SelectAttachment } from "./select-attachment";
+import {
+  SelectAttachment,
+  type SelectAttachmentItem,
+} from "./select-attachment";
+
+type InvoiceSearchData = {
+  id: string;
+  invoiceNumber?: string | null;
+  filePath?: string[] | string | null;
+  size?: number | null;
+};
+
+type InboxSearchData = {
+  filePath?: string[] | string | null;
+  size?: number | null;
+  contentType?: string | null;
+};
 
 const normalizePath = (path: unknown): string[] => {
   if (Array.isArray(path)) return path;
@@ -30,6 +46,7 @@ type Props = {
   onUploadAction?: (files: Attachment[]) => void;
   onDeleteUploadAction?: (file: Attachment) => void;
   persistToTransaction?: boolean;
+  transactionDate?: string;
   onUploadingChangeAction?: (isUploading: boolean) => void;
 };
 
@@ -39,6 +56,7 @@ export function TransactionAttachments({
   onUploadAction,
   onDeleteUploadAction,
   persistToTransaction = true,
+  transactionDate,
   onUploadingChangeAction,
 }: Props) {
   const { toast } = useToast();
@@ -249,19 +267,35 @@ export function TransactionAttachments({
     }
   };
 
-  // @ts-expect-error
-  const handleOnSelectFile = async (file) => {
+  const handleOnSelectFile = async (file: SelectAttachmentItem) => {
     const isInvoice = file.type === "invoice";
 
     if (isInvoice) {
       // Handle invoice selection
       try {
-        // Fetch transaction to get the date
-        const transactionData = await queryClient.fetchQuery(
-          trpc.transactions.getById.queryOptions({ id }),
-        );
+        const invoiceData = (file.data ?? {}) as InvoiceSearchData;
+        const invoiceFilePath = normalizePath(invoiceData.filePath);
 
-        if (!transactionData?.date) {
+        if (invoiceFilePath.length === 0) {
+          toast({
+            variant: "error",
+            duration: 2500,
+            title: "Invoice PDF not found",
+          });
+          return;
+        }
+
+        // Resolve transaction date: use the form's date when creating a new transaction
+        // instead of querying transactions.getById with a temporary non-UUID ID.
+        let resolvedDate = transactionDate;
+        if (persistToTransaction) {
+          const transactionData = await queryClient.fetchQuery(
+            trpc.transactions.getById.queryOptions({ id }),
+          );
+          resolvedDate = transactionData?.date ?? resolvedDate;
+        }
+
+        if (!resolvedDate) {
           toast({
             variant: "error",
             duration: 2500,
@@ -271,33 +305,23 @@ export function TransactionAttachments({
         }
 
         // Convert transaction date (ISO date string) to ISO datetime for paidAt
-        const transactionDate = parseISO(transactionData.date).toISOString();
+        const paidAtDate = parseISO(resolvedDate).toISOString();
 
         // Update invoice status to paid
         await updateInvoiceMutation.mutateAsync({
-          id: file.data.id,
+          id: invoiceData.id,
           status: "paid",
-          paidAt: transactionDate,
+          paidAt: paidAtDate,
         });
 
-        // Create transaction attachment using invoice filePath
-        if (!file.data.filePath || file.data.filePath.length === 0) {
-          toast({
-            variant: "error",
-            duration: 2500,
-            title: "Invoice PDF not found",
-          });
-          return;
-        }
-
         const invoiceFilename =
-          file.data.invoiceNumber || `invoice-${file.data.id}.pdf`;
+          invoiceData.invoiceNumber || `invoice-${invoiceData.id}.pdf`;
 
         const attachmentItem = {
           name: stripSpecialCharacters(invoiceFilename),
-          size: file.data.size ?? 0,
+          size: invoiceData.size ?? 0,
           type: "application/pdf",
-          path: file.data.filePath,
+          path: invoiceFilePath,
           transactionId: id,
         };
 
@@ -326,7 +350,8 @@ export function TransactionAttachments({
       }
     } else {
       // Handle inbox item selection
-      const filePath = normalizePath(file.data.filePath);
+      const inboxData = (file.data ?? {}) as InboxSearchData;
+      const filePath = normalizePath(inboxData.filePath);
       if (!filePath.length) {
         toast({
           variant: "error",
@@ -340,8 +365,8 @@ export function TransactionAttachments({
 
       const item = {
         name: filename,
-        size: file.data.size,
-        type: file.data.contentType,
+        size: inboxData.size ?? 0,
+        type: inboxData.contentType ?? "application/octet-stream",
         path: filePath,
         transactionId: id,
       };
@@ -422,7 +447,7 @@ export function TransactionAttachments({
       <SelectAttachment
         placeholder="Search attachment"
         onSelect={handleOnSelectFile}
-        transactionId={id}
+        transactionId={persistToTransaction ? id : undefined}
       />
       <div
         className={cn(

@@ -68,6 +68,7 @@ export function DateRangeFilter({
         autoFocus
         numberOfMonths={2}
         endMonth={new Date()}
+        disabled={{ after: new Date() }}
         defaultMonth={new Date()}
         today={new Date()}
         weekStartsOn={weekStartsOn}

@@ -10,7 +10,6 @@ import {
 import { Icons } from "@midday/ui/icons";
 import { useToast } from "@midday/ui/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { addDays, addYears } from "date-fns";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCopyToClipboard } from "usehooks-ts";
 import { useFileUrl } from "@/hooks/use-file-url";
@@ -19,32 +18,14 @@ import { useSuccessSound } from "@/hooks/use-success-sound";
 import { downloadFile } from "@/lib/download";
 import { useExportStore } from "@/store/export";
 import { useTRPC } from "@/trpc/client";
-
-const options = [
-  {
-    label: "Expire in 1 week",
-    expireIn: Math.floor(addDays(new Date(), 7).getTime() / 1000),
-  },
-  {
-    label: "Expire in 1 month",
-    expireIn: Math.floor(addDays(new Date(), 30).getTime() / 1000),
-  },
-  {
-    label: "Expire in 1 year",
-    expireIn: Math.floor(addYears(new Date(), 1).getTime() / 1000),
-  },
-] as const;
+import {
+  EXPORT_SHARE_OPTIONS,
+  extractExportResult,
+} from "./export-status.utils";
 
 type ShareOptions = {
   expireIn: number;
   filePath: string;
-};
-
-type ExportResult = {
-  filePath: string;
-  fullPath: string;
-  fileName: string;
-  totalItems: number;
 };
 
 function DownloadButton({
@@ -94,11 +75,8 @@ export function ExportStatus() {
 
   const [, copy] = useCopyToClipboard();
 
-  // Type guard for export result
-  const exportResult: ExportResult | undefined =
-    result && typeof result === "object" && "totalItems" in result
-      ? (result as ExportResult)
-      : undefined;
+  // Extract downloadable export result when fullPath is available (supports both transactions.export and team.exportAllData)
+  const exportResult = extractExportResult(result);
 
   const shareFileMutation = useMutation(
     trpc.shortLinks.createForDocument.mutationOptions({
@@ -237,8 +215,12 @@ export function ExportStatus() {
             title: "Export completed",
             description:
               exportData?.exportType === "team-data"
-                ? `Your export is ready with ${exportResult.totalItems} items across transactions, invoices, customers, documents, tracker entries and inbox. It's stored in your Vault.`
-                : `Your export is ready based on ${exportResult.totalItems} transactions. It's stored in your Vault.`,
+                ? exportResult.totalItems !== undefined
+                  ? `Your export is ready with ${exportResult.totalItems} items across transactions, invoices, customers, documents, tracker entries and inbox. It's stored in your Vault.`
+                  : "Your workspace data export is ready. It's stored in your Vault."
+                : exportResult.totalItems !== undefined
+                  ? `Your export is ready based on ${exportResult.totalItems} transaction${exportResult.totalItems === 1 ? "" : "s"}. It's stored in your Vault.`
+                  : "Your export is ready. It's stored in your Vault.",
             variant: "success",
             footer: (
               <div className="mt-4 flex space-x-4">
@@ -254,7 +236,7 @@ export function ExportStatus() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="z-[100]">
-                    {options.map((option, idx) => (
+                    {EXPORT_SHARE_OPTIONS.map((option, idx) => (
                       <DropdownMenuItem
                         key={idx.toString()}
                         onClick={() =>

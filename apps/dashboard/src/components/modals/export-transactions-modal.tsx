@@ -29,6 +29,7 @@ import { RadioGroup, RadioGroupItem } from "@midday/ui/radio-group";
 import { Separator } from "@midday/ui/separator";
 import { Spinner } from "@midday/ui/spinner";
 import { Switch } from "@midday/ui/switch";
+import { useToast } from "@midday/ui/use-toast";
 import NumberFlow from "@number-flow/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -79,6 +80,22 @@ const exportSettingsDefaults = {
   accountantEmail: "",
 };
 
+function normalizeSavedExportSettings(
+  raw?: unknown,
+): z.infer<typeof exportSettingsSchema> {
+  if (!raw || typeof raw !== "object") {
+    return exportSettingsDefaults;
+  }
+  const merged = {
+    ...exportSettingsDefaults,
+    ...(raw as Partial<z.infer<typeof exportSettingsSchema>>),
+  };
+  return {
+    ...merged,
+    csvDelimiter: merged.csvDelimiter === "\\t" ? "\t" : merged.csvDelimiter,
+  };
+}
+
 interface ExportTransactionsModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -98,6 +115,7 @@ export function ExportTransactionsModal({
   const teamMutation = useTeamMutation();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   // Get transaction IDs - only manually selected transactions
   const transactionIds = useMemo(() => {
     return Object.keys(rowSelection);
@@ -142,12 +160,7 @@ export function ExportTransactionsModal({
     trpc.transactions.getReviewCount,
   ]);
 
-  const savedSettings = team?.exportSettings
-    ? {
-        ...exportSettingsDefaults,
-        ...(team.exportSettings as z.infer<typeof exportSettingsSchema>),
-      }
-    : exportSettingsDefaults;
+  const savedSettings = normalizeSavedExportSettings(team?.exportSettings);
 
   const form = useZodForm(exportSettingsSchema, {
     defaultValues: savedSettings,
@@ -156,10 +169,7 @@ export function ExportTransactionsModal({
 
   useEffect(() => {
     if (team?.exportSettings) {
-      form.reset({
-        ...exportSettingsDefaults,
-        ...(team.exportSettings as z.infer<typeof exportSettingsSchema>),
-      });
+      form.reset(normalizeSavedExportSettings(team.exportSettings));
     }
   }, [team?.exportSettings, form]);
 
@@ -189,8 +199,14 @@ export function ExportTransactionsModal({
           onOpenChange(false);
         }
       },
-      onError: () => {
+      onError: (error) => {
         setIsExporting(false);
+        toast({
+          duration: 4000,
+          variant: "error",
+          title:
+            error.message || "Failed to export transactions. Please try again.",
+        });
       },
     }),
   );
@@ -201,16 +217,28 @@ export function ExportTransactionsModal({
     track(LogEvents.ExportTransactions.name, { count: transactionIds.length });
     setIsExporting(true);
 
-    await teamMutation.mutateAsync({
-      exportSettings: values,
-    });
+    try {
+      await teamMutation.mutateAsync({
+        exportSettings: values,
+      });
 
-    exportMutation.mutate({
-      transactionIds,
-      dateFormat: user?.dateFormat ?? undefined,
-      locale: user?.locale ?? undefined,
-      exportSettings: values,
-    });
+      exportMutation.mutate({
+        transactionIds,
+        dateFormat: user?.dateFormat ?? undefined,
+        locale: user?.locale ?? undefined,
+        exportSettings: values,
+      });
+    } catch (error) {
+      setIsExporting(false);
+      toast({
+        duration: 4000,
+        variant: "error",
+        title:
+          error instanceof Error && error.message
+            ? error.message
+            : "Failed to save export settings. Please try again.",
+      });
+    }
   };
 
   const isExporting =
@@ -317,7 +345,7 @@ export function ExportTransactionsModal({
                                       </Label>
                                     </div>
                                     <div className="flex items-center space-x-2">
-                                      <RadioGroupItem value="\t" id="tab" />
+                                      <RadioGroupItem value={"\t"} id="tab" />
                                       <Label
                                         htmlFor="tab"
                                         className="text-sm font-normal"

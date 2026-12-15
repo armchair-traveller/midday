@@ -215,6 +215,33 @@ describe("tRPC: transactionCategories.create", () => {
 
     expect(result?.name).toBe("Minimal");
   });
+
+  test("forwards excluded flag to createTransactionCategory", async () => {
+    const caller = createCaller(createTestContext());
+    await caller.create({ name: "Internal Transfers", excluded: true });
+
+    expect(createTransactionCategory).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        teamId: "test-team-id",
+        name: "Internal Transfers",
+        excluded: true,
+      }),
+    );
+  });
+
+  test("maps duplicate slug unique violation (23505) to CONFLICT error", async () => {
+    asMock(createTransactionCategory).mockImplementationOnce(() =>
+      Promise.reject(
+        Object.assign(new Error("duplicate key"), { code: "23505" }),
+      ),
+    );
+
+    const caller = createCaller(createTestContext());
+    await expect(caller.create({ name: "Office" })).rejects.toThrow(
+      "A category with this name already exists.",
+    );
+  });
 });
 
 describe("tRPC: transactionCategories.update", () => {

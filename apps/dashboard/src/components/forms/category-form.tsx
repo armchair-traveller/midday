@@ -12,6 +12,7 @@ import {
 import { Input } from "@midday/ui/input";
 import { SubmitButton } from "@midday/ui/submit-button";
 import { Switch } from "@midday/ui/switch";
+import { useToast } from "@midday/ui/use-toast";
 import { getTaxTypeForCountry, taxTypes } from "@midday/utils/tax";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -47,6 +48,7 @@ export function CategoryForm({ data }: Props) {
   const queryClient = useQueryClient();
   const { setParams } = useCategoryParams();
   const { data: user } = useUserQuery();
+  const { toast } = useToast();
 
   const categoriesMutation = useMutation(
     trpc.transactionCategories.create.mutationOptions({
@@ -55,6 +57,16 @@ export function CategoryForm({ data }: Props) {
           queryKey: trpc.transactionCategories.get.queryKey(),
         });
         setParams(null);
+      },
+      onError: (error) => {
+        toast({
+          duration: 3500,
+          variant: "error",
+          title: "Failed to create category",
+          description:
+            error.message ||
+            "A category with this name may already exist. Please try a different name.",
+        });
       },
     }),
   );

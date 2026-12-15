@@ -37,30 +37,40 @@ export function SelectFile() {
 
       readLines(fileToProcess, 4)
         .then((lines) => {
-          const { data, meta } = Papa.parse(lines, {
-            worker: false,
-            skipEmptyLines: true,
-            header: true,
-          });
+          const normalizedLines = lines.replace(/^\uFEFF/, "");
+          const { data, meta } = Papa.parse<Record<string, string>>(
+            normalizedLines,
+            {
+              worker: false,
+              skipEmptyLines: true,
+              header: true,
+              transformHeader: (header) => header.trim(),
+            },
+          );
 
           if (!data || data.length < 2) {
             setError("CSV file must have at least 2 rows.");
             setFileColumns(null);
             setFirstRows(null);
             setIsLoading(false);
+            processingRef.current = null;
             return;
           }
 
-          if (!meta?.fields || meta.fields.length <= 1) {
+          const trimmedFields = (meta?.fields ?? [])
+            .map((field) => field.trim())
+            .filter((field) => field.length > 0);
+
+          if (trimmedFields.length <= 1) {
             setError("Failed to retrieve CSV column data.");
             setFileColumns(null);
             setFirstRows(null);
             setIsLoading(false);
+            processingRef.current = null;
             return;
           }
 
-          setFileColumns(meta.fields);
-          // @ts-expect-error
+          setFileColumns(trimmedFields);
           setFirstRows(data);
           setIsLoading(false);
           processingRef.current = null;
