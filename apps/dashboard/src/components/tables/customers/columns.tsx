@@ -10,13 +10,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@midday/ui/dropdown-menu";
-import { Spinner } from "@midday/ui/spinner";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@midday/ui/tooltip";
 import { DotsHorizontalIcon } from "@radix-ui/react-icons";
 import type { ColumnDef } from "@tanstack/react-table";
 import { formatDistanceToNowStrict } from "date-fns";
@@ -82,16 +75,10 @@ TagsCell.displayName = "TagsCell";
 const ActionsCell = memo(
   ({
     customerId,
-    hasWebsite,
-    enrichmentStatus,
     onDelete,
-    onEnrich,
   }: {
     customerId: string;
-    hasWebsite: boolean;
-    enrichmentStatus: string | null;
     onDelete?: (id: string) => void;
-    onEnrich?: (id: string) => void;
   }) => {
     const { setParams } = useCustomerParams();
 
@@ -102,13 +89,6 @@ const ActionsCell = memo(
     const handleDelete = useCallback(() => {
       onDelete?.(customerId);
     }, [customerId, onDelete]);
-
-    const handleEnrich = useCallback(() => {
-      onEnrich?.(customerId);
-    }, [customerId, onEnrich]);
-
-    const isEnriching =
-      enrichmentStatus === "pending" || enrichmentStatus === "processing";
 
     return (
       <div className="flex items-center justify-center w-full">
@@ -124,12 +104,6 @@ const ActionsCell = memo(
               Edit customer
             </DropdownMenuItem>
 
-            {hasWebsite && !isEnriching && (
-              <DropdownMenuItem onClick={handleEnrich}>
-                Enrich company
-              </DropdownMenuItem>
-            )}
-
             <DropdownMenuItem onClick={handleDelete} className="text-[#FF3638]">
               Delete
             </DropdownMenuItem>
@@ -141,32 +115,6 @@ const ActionsCell = memo(
 );
 
 ActionsCell.displayName = "ActionsCell";
-
-/**
- * Reusable enriching cell - shows spinner + "Enriching" with tooltip
- * Used consistently across all enrichment-powered columns
- */
-const EnrichingCell = memo(() => (
-  <TooltipProvider>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div className="flex items-center space-x-2 cursor-help">
-          <Spinner size={14} className="stroke-primary" />
-          <span className="text-muted-foreground text-sm">Enriching</span>
-        </div>
-      </TooltipTrigger>
-      <TooltipContent
-        className="px-3 py-1.5 text-xs max-w-[280px]"
-        side="top"
-        sideOffset={5}
-      >
-        Analyzing company details to enrich customer data.
-      </TooltipContent>
-    </Tooltip>
-  </TooltipProvider>
-));
-
-EnrichingCell.displayName = "EnrichingCell";
 
 // Website link cell
 const WebsiteCell = memo(({ website }: { website: string | null }) => {
@@ -304,12 +252,6 @@ export const columns: ColumnDef<DataTableFeatures, Customer, unknown>[] = [
       className: "w-[150px] min-w-[120px]",
     },
     cell: ({ row }) => {
-      if (
-        row.original.enrichmentStatus === "processing" ||
-        row.original.enrichmentStatus === "pending"
-      ) {
-        return <EnrichingCell />;
-      }
       if (!row.original.industry) return "-";
       return (
         <Badge variant="tag" className="whitespace-nowrap">
@@ -352,12 +294,6 @@ export const columns: ColumnDef<DataTableFeatures, Customer, unknown>[] = [
       className: "w-[220px] min-w-[180px]",
     },
     cell: ({ row }) => {
-      if (
-        row.original.enrichmentStatus === "processing" ||
-        row.original.enrichmentStatus === "pending"
-      ) {
-        return <EnrichingCell />;
-      }
       const email = row.original.financeContactEmail;
       if (!email) return "-";
       return (
@@ -385,12 +321,6 @@ export const columns: ColumnDef<DataTableFeatures, Customer, unknown>[] = [
       className: "w-[120px] min-w-[100px]",
     },
     cell: ({ row }) => {
-      if (
-        row.original.enrichmentStatus === "processing" ||
-        row.original.enrichmentStatus === "pending"
-      ) {
-        return <EnrichingCell />;
-      }
       const lang = row.original.primaryLanguage;
       if (!lang) return "-";
       return <span>{lang}</span>;
@@ -506,10 +436,7 @@ export const columns: ColumnDef<DataTableFeatures, Customer, unknown>[] = [
     cell: ({ row, table }) => (
       <ActionsCell
         customerId={row.original.id}
-        hasWebsite={Boolean(row.original.website)}
-        enrichmentStatus={row.original.enrichmentStatus}
         onDelete={table.options.meta?.deleteCustomer}
-        onEnrich={table.options.meta?.enrichCustomer}
       />
     ),
   },

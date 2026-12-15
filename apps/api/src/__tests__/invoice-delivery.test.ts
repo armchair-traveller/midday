@@ -227,6 +227,47 @@ describe("generateAndDeliverInvoice", () => {
       sentAt: expect.any(String),
     });
   });
+
+  test("marks uploaded invoice PDF document as completed in vault with title, summary, and metadata", async () => {
+    const updateDocumentByFileNameFn = mock(async () => ({
+      id: "doc-1",
+    }));
+    const updateInvoiceFn = mock(
+      async () => ({ id: INVOICE_ID }) as unknown as UpdateInvoiceResult,
+    );
+    const pdfBuffer = Buffer.from("%PDF-1.4 sample invoice");
+
+    await generateAndDeliverInvoice(
+      fakeDb,
+      { invoiceId: INVOICE_ID, deliveryType: "create" },
+      {
+        getInvoiceByIdFn: mock(async () =>
+          createInvoiceRecord({
+            issueDate: "2026-06-15T00:00:00.000Z",
+          }),
+        ),
+        renderPdf: mock(async () => pdfBuffer),
+        uploadPdf: mock(async () => {}),
+        updateInvoiceFn: updateInvoiceFn as unknown as typeof updateInvoice,
+        updateDocumentByFileNameFn,
+      },
+    );
+
+    expect(updateDocumentByFileNameFn).toHaveBeenCalledTimes(1);
+    expect(updateDocumentByFileNameFn).toHaveBeenCalledWith(fakeDb, {
+      fileName: `${TEAM_ID}/invoices/INV-0042.pdf`,
+      teamId: TEAM_ID,
+      title: "INV-0042.pdf",
+      summary: "Invoice INV-0042 for Acme Corp",
+      date: "2026-06-15",
+      tag: "invoice",
+      processingStatus: "completed",
+      metadata: {
+        size: pdfBuffer.length,
+        mimetype: "application/pdf",
+      },
+    });
+  });
 });
 
 describe("sendInvoiceReminder", () => {

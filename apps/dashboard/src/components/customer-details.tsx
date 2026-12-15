@@ -18,7 +18,6 @@ import {
 } from "@midday/ui/dropdown-menu";
 import { Icons } from "@midday/ui/icons";
 import { SheetFooter, SheetHeader } from "@midday/ui/sheet";
-import { Skeleton } from "@midday/ui/skeleton";
 import { Switch } from "@midday/ui/switch";
 import {
   Table,
@@ -39,12 +38,11 @@ import {
 import { format } from "date-fns";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { CopyInput } from "@/components/copy-input";
 import { OpenURL } from "@/components/open-url";
 import { useCustomerParams } from "@/hooks/use-customer-params";
 import { useInvoiceParams } from "@/hooks/use-invoice-params";
-import { useRealtime } from "@/hooks/use-realtime";
 import { useUserQuery } from "@/hooks/use-user";
 import { downloadFile } from "@/lib/download";
 import { useTRPC } from "@/trpc/client";
@@ -102,10 +100,6 @@ export function CustomerDetails() {
   const { toast } = useToast();
   const dropdownContainerRef = useRef<HTMLDivElement>(null!);
 
-  // Track enrichment animation - use a key that changes when enrichment completes
-  const [enrichmentAnimationKey, setEnrichmentAnimationKey] = useState(0);
-  const prevEnrichmentStatusRef = useRef<string | null>(null);
-
   const isOpen = customerId !== null;
 
   // Toggle portal mutation
@@ -127,130 +121,11 @@ export function CustomerDetails() {
     }),
   );
 
-  const {
-    data: customer,
-    isLoading: isLoadingCustomer,
-    refetch,
-  } = useQuery({
+  const { data: customer, isLoading: isLoadingCustomer } = useQuery({
     ...trpc.customers.getById.queryOptions({ id: customerId! }),
     enabled: isOpen,
     placeholderData: keepPreviousData,
     staleTime: 30 * 1000, // 30 seconds - prevents excessive refetches when reopening
-  });
-
-  // Mutation for re-enriching customer
-  const enrichMutation = useMutation(
-    trpc.customers.enrich.mutationOptions({
-      onMutate: async () => {
-        // Cancel outgoing refetches
-        await queryClient.cancelQueries({
-          queryKey: trpc.customers.getById.queryKey({ id: customerId! }),
-        });
-
-        // Optimistically update to pending status
-        queryClient.setQueryData(
-          trpc.customers.getById.queryKey({ id: customerId! }),
-          (old: typeof customer) =>
-            old ? { ...old, enrichmentStatus: "pending" as const } : old,
-        );
-      },
-      onError: (error) => {
-        toast({
-          duration: 3000,
-          variant: "destructive",
-          title: "Enrichment failed",
-          description: error.message,
-        });
-      },
-      onSettled: () => {
-        // Refetch after mutation settles
-        refetch();
-      },
-    }),
-  );
-
-  // Mutation for cancelling enrichment
-  const cancelEnrichmentMutation = useMutation({
-    ...trpc.customers.cancelEnrichment.mutationOptions(),
-    onSuccess: () => {
-      refetch();
-    },
-  });
-
-  // Mutation for clearing enrichment data
-  const clearEnrichmentMutation = useMutation({
-    ...trpc.customers.clearEnrichment.mutationOptions(),
-    onSuccess: () => {
-      refetch();
-    },
-    onError: (error) => {
-      toast({
-        duration: 3000,
-        variant: "destructive",
-        title: "Failed to clear data",
-        description: error.message,
-      });
-    },
-  });
-
-  const handleStartEnrich = () => {
-    if (customerId) {
-      enrichMutation.mutate({ id: customerId });
-    }
-  };
-
-  const handleCancelEnrich = () => {
-    if (customerId) {
-      cancelEnrichmentMutation.mutate({ id: customerId });
-    }
-  };
-
-  const handleClearEnrichment = () => {
-    if (customerId) {
-      clearEnrichmentMutation.mutate({ id: customerId });
-    }
-  };
-
-  const isEnriching =
-    customer?.enrichmentStatus === "pending" ||
-    customer?.enrichmentStatus === "processing" ||
-    enrichMutation.isPending;
-
-  // Track enrichment status changes to trigger animation only when transitioning from loading to complete
-  useEffect(() => {
-    const prevStatus = prevEnrichmentStatusRef.current;
-    const currentStatus = customer?.enrichmentStatus;
-
-    // Increment key to trigger animation when transitioning from pending/processing to completed
-    if (
-      (prevStatus === "pending" || prevStatus === "processing") &&
-      currentStatus === "completed"
-    ) {
-      setEnrichmentAnimationKey((k) => k + 1);
-    }
-
-    prevEnrichmentStatusRef.current = currentStatus ?? null;
-  }, [customer?.enrichmentStatus]);
-
-  // Reset animation state when sheet closes
-  useEffect(() => {
-    if (!isOpen) {
-      prevEnrichmentStatusRef.current = null;
-    }
-  }, [isOpen]);
-
-  // Subscribe to realtime updates for this customer
-  useRealtime({
-    channelName: "realtime_customers",
-    events: ["UPDATE"],
-    table: "customers",
-    filter: customerId ? `id=eq.${customerId}` : undefined,
-    onEvent: (payload) => {
-      // Refetch customer data when enrichment status changes
-      if (payload.new && "enrichment_status" in payload.new) {
-        refetch();
-      }
-    },
   });
 
   const infiniteQueryOptions = trpc.invoice.get.infiniteQueryOptions(
@@ -329,9 +204,7 @@ export function CustomerDetails() {
         <SheetHeader className="flex justify-between items-center flex-row px-6 mb-4">
           <div className="min-w-0 flex-1 flex items-center gap-3">
             {/* Logo from logo.dev */}
-            {isEnriching ? (
-              <Skeleton className="size-9 rounded-full shrink-0" />
-            ) : customer.website ? (
+            {customer.website ? (
               <img
                 src={getWebsiteLogo(customer.website)}
                 alt={`${customer.name} logo`}
@@ -354,39 +227,6 @@ export function CustomerDetails() {
             </div>
             <h2 className="text-lg font-serif truncate">{customer.name}</h2>
           </div>
-
-          {/* Actions menu */}
-          {customer.website && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-8">
-                  <Icons.MoreVertical className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {isEnriching ? (
-                  <DropdownMenuItem onClick={handleCancelEnrich}>
-                    <Icons.Close className="size-4 mr-2" />
-                    Cancel enrichment
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem onClick={handleStartEnrich}>
-                    <Icons.RefreshOutline className="size-4 mr-2" />
-                    {hasEnrichmentData ? "Refresh data" : "Enrich company"}
-                  </DropdownMenuItem>
-                )}
-                {hasEnrichmentData && !isEnriching && (
-                  <DropdownMenuItem
-                    onClick={handleClearEnrichment}
-                    className="text-destructive"
-                  >
-                    <Icons.Delete className="size-4 mr-2" />
-                    Clear enrichment
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
         </SheetHeader>
 
         {/* Company info section */}
@@ -394,32 +234,20 @@ export function CustomerDetails() {
           customer.industry ||
           customer.companyType ||
           customer.employeeCount ||
-          customer.fundingStage ||
-          isEnriching) && (
+          customer.fundingStage) && (
           <div className="px-6 pb-4 border-b border-border">
             {/* Description */}
-            {isEnriching ? (
-              <div className="space-y-1.5">
-                <Skeleton className="h-[13px] w-full" />
-                <Skeleton className="h-[13px] w-4/5" />
-              </div>
-            ) : customer.description ? (
+            {customer.description ? (
               <p className="text-[13px] text-[#606060] line-clamp-2">
                 {customer.description}
               </p>
             ) : null}
 
             {/* Badges */}
-            {isEnriching ? (
-              <div className="flex items-center gap-2 mt-3">
-                <Skeleton className="h-5 w-16" />
-                <Skeleton className="h-5 w-20" />
-                <Skeleton className="h-5 w-24" />
-              </div>
-            ) : customer.industry ||
-              customer.companyType ||
-              customer.employeeCount ||
-              customer.fundingStage ? (
+            {customer.industry ||
+            customer.companyType ||
+            customer.employeeCount ||
+            customer.fundingStage ? (
               <div className="flex items-center gap-2 mt-2 flex-wrap">
                 {customer.industry && (
                   <Badge variant="tag">{customer.industry}</Badge>
@@ -497,397 +325,357 @@ export function CustomerDetails() {
               </AccordionContent>
             </AccordionItem>
 
-            {/* Company Profile Section - Only show if we have enrichment data, it's processing, or failed */}
-            {(hasEnrichmentData ||
-              isEnriching ||
-              customer.enrichmentStatus === "completed" ||
-              customer.enrichmentStatus === "failed") && (
+            {/* Company Profile Section - Only show if we have enrichment data */}
+            {hasEnrichmentData && (
               <AccordionItem value="profile" className="border-b border-border">
                 <AccordionTrigger className="text-[16px] font-medium py-4">
                   Company Profile
                 </AccordionTrigger>
                 <AccordionContent>
-                  {isEnriching ? (
-                    <div className="grid grid-cols-2 gap-4 pt-0">
-                      {[...Array(6)].map((_, i) => (
-                        <div
-                          key={`skeleton-${i.toString()}`}
-                          className="space-y-2"
-                        >
-                          <Skeleton className="h-3 w-20" />
-                          <Skeleton className="h-5 w-28" />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <motion.div
-                      key={enrichmentAnimationKey}
-                      className="grid grid-cols-2 gap-4 pt-0"
-                      initial={enrichmentAnimationKey > 0 ? "hidden" : false}
-                      animate="visible"
-                      variants={{
-                        hidden: { opacity: 0 },
-                        visible: {
-                          opacity: 1,
-                          transition: {
-                            staggerChildren:
-                              enrichmentAnimationKey > 0 ? 0.02 : 0,
-                            delayChildren: 0,
-                          },
+                  <motion.div
+                    className="grid grid-cols-2 gap-4 pt-0"
+                    initial={false}
+                    animate="visible"
+                    variants={{
+                      hidden: { opacity: 0 },
+                      visible: {
+                        opacity: 1,
+                        transition: {
+                          staggerChildren: 0,
+                          delayChildren: 0,
                         },
-                      }}
-                    >
-                      {customer.industry && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Industry
-                          </div>
-                          <div className="text-[14px]">{customer.industry}</div>
-                        </motion.div>
-                      )}
-                      {customer.companyType && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Company Type
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.companyType}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.employeeCount && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Employees
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.employeeCount}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.foundedYear && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Founded
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.foundedYear}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.estimatedRevenue && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Est. Revenue
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.estimatedRevenue}
-                          </div>
-                        </motion.div>
-                      )}
-                      {(customer.fundingStage || customer.totalFunding) && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Funding
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.fundingStage}
-                            {customer.totalFunding &&
-                              ` (${customer.totalFunding})`}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.headquartersLocation && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Headquarters
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.headquartersLocation}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.ceoName && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            CEO / Founder
-                          </div>
-                          <div className="text-[14px]">{customer.ceoName}</div>
-                        </motion.div>
-                      )}
-                      {(customer.financeContact ||
-                        customer.financeContactEmail) && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Finance Contact
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.financeContact && (
-                              <div>{customer.financeContact}</div>
-                            )}
-                            {customer.financeContactEmail && (
-                              <a
-                                href={`mailto:${customer.financeContactEmail}`}
-                                className="hover:text-[#606060] transition-colors"
-                              >
-                                {customer.financeContactEmail}
-                              </a>
-                            )}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.primaryLanguage && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Language
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.primaryLanguage}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.fiscalYearEnd && (
-                        <motion.div
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Fiscal Year End
-                          </div>
-                          <div className="text-[14px]">
-                            {customer.fiscalYearEnd}
-                          </div>
-                        </motion.div>
-                      )}
-                      {customer.timezone &&
-                        (() => {
-                          const tz = formatTimezoneWithLocalTime(
-                            customer.timezone,
-                          );
-                          return (
-                            <motion.div
-                              variants={{
-                                hidden: { opacity: 0, y: 10, scale: 0.95 },
-                                visible: {
-                                  opacity: 1,
-                                  y: 0,
-                                  scale: 1,
-                                  transition: {
-                                    duration: 0.3,
-                                    ease: "easeOut",
-                                  },
-                                },
-                              }}
-                            >
-                              <div className="text-[12px] mb-2 text-[#606060]">
-                                Local Time
-                              </div>
-                              <div className="text-[14px] flex items-center gap-1.5">
-                                <span>{tz.localTime}</span>
-                                <span className="text-[#878787]">
-                                  ({tz.relative})
-                                </span>
-                              </div>
-                            </motion.div>
-                          );
-                        })()}
-                      {/* Social Links */}
-                      {(customer.linkedinUrl ||
-                        customer.twitterUrl ||
-                        customer.instagramUrl ||
-                        customer.facebookUrl ||
-                        customer.website) && (
-                        <motion.div
-                          className="col-span-2"
-                          variants={{
-                            hidden: { opacity: 0, y: 8 },
-                            visible: {
-                              opacity: 1,
-                              y: 0,
-                              transition: { duration: 0.15, ease: "easeOut" },
-                            },
-                          }}
-                        >
-                          <div className="text-[12px] mb-2 text-[#606060]">
-                            Links
-                          </div>
-                          <div className="flex items-center gap-3">
-                            {customer.linkedinUrl && (
-                              <a
-                                href={customer.linkedinUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="hover:opacity-70 transition-opacity"
-                              >
-                                <Icons.LinkedIn className="size-4" />
-                              </a>
-                            )}
-                            {customer.twitterUrl && (
-                              <a
-                                href={customer.twitterUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-foreground hover:opacity-70 transition-opacity"
-                              >
-                                <Icons.X className="size-4" />
-                              </a>
-                            )}
-                            {customer.instagramUrl && (
-                              <a
-                                href={customer.instagramUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="hover:opacity-70 transition-opacity"
-                              >
-                                <Icons.Instagram className="size-4" />
-                              </a>
-                            )}
-                            {customer.facebookUrl && (
-                              <a
-                                href={customer.facebookUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="hover:opacity-70 transition-opacity"
-                              >
-                                <Icons.Facebook className="size-4" />
-                              </a>
-                            )}
-                            {customer.website && (
-                              <a
-                                href={
-                                  customer.website.startsWith("http")
-                                    ? customer.website
-                                    : `https://${customer.website}`
-                                }
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-muted-foreground hover:text-foreground transition-colors"
-                              >
-                                <Icons.Globle className="size-5" />
-                              </a>
-                            )}
-                          </div>
-                        </motion.div>
-                      )}
-
-                      {customer.enrichmentStatus === "failed" && (
-                        <motion.div
-                          className="col-span-2 text-[14px] text-[#606060]"
-                          variants={{
-                            hidden: { opacity: 0 },
-                            visible: { opacity: 1 },
-                          }}
-                        >
-                          Failed to fetch company information.
-                          {customer.website && (
-                            <Button
-                              variant="link"
-                              className="p-0 h-auto text-[14px] ml-1"
-                              onClick={handleStartEnrich}
-                            >
-                              Try again
-                            </Button>
+                      },
+                    }}
+                  >
+                    {customer.industry && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Industry
+                        </div>
+                        <div className="text-[14px]">{customer.industry}</div>
+                      </motion.div>
+                    )}
+                    {customer.companyType && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Company Type
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.companyType}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.employeeCount && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Employees
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.employeeCount}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.foundedYear && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Founded
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.foundedYear}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.estimatedRevenue && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Est. Revenue
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.estimatedRevenue}
+                        </div>
+                      </motion.div>
+                    )}
+                    {(customer.fundingStage || customer.totalFunding) && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Funding
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.fundingStage}
+                          {customer.totalFunding &&
+                            ` (${customer.totalFunding})`}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.headquartersLocation && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Headquarters
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.headquartersLocation}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.ceoName && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          CEO / Founder
+                        </div>
+                        <div className="text-[14px]">{customer.ceoName}</div>
+                      </motion.div>
+                    )}
+                    {(customer.financeContact ||
+                      customer.financeContactEmail) && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Finance Contact
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.financeContact && (
+                            <div>{customer.financeContact}</div>
                           )}
-                        </motion.div>
-                      )}
-                    </motion.div>
-                  )}
+                          {customer.financeContactEmail && (
+                            <a
+                              href={`mailto:${customer.financeContactEmail}`}
+                              className="hover:text-[#606060] transition-colors"
+                            >
+                              {customer.financeContactEmail}
+                            </a>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.primaryLanguage && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Language
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.primaryLanguage}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.fiscalYearEnd && (
+                      <motion.div
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Fiscal Year End
+                        </div>
+                        <div className="text-[14px]">
+                          {customer.fiscalYearEnd}
+                        </div>
+                      </motion.div>
+                    )}
+                    {customer.timezone &&
+                      (() => {
+                        const tz = formatTimezoneWithLocalTime(
+                          customer.timezone,
+                        );
+                        return (
+                          <motion.div
+                            variants={{
+                              hidden: { opacity: 0, y: 10, scale: 0.95 },
+                              visible: {
+                                opacity: 1,
+                                y: 0,
+                                scale: 1,
+                                transition: {
+                                  duration: 0.3,
+                                  ease: "easeOut",
+                                },
+                              },
+                            }}
+                          >
+                            <div className="text-[12px] mb-2 text-[#606060]">
+                              Local Time
+                            </div>
+                            <div className="text-[14px] flex items-center gap-1.5">
+                              <span>{tz.localTime}</span>
+                              <span className="text-[#878787]">
+                                ({tz.relative})
+                              </span>
+                            </div>
+                          </motion.div>
+                        );
+                      })()}
+                    {/* Social Links */}
+                    {(customer.linkedinUrl ||
+                      customer.twitterUrl ||
+                      customer.instagramUrl ||
+                      customer.facebookUrl ||
+                      customer.website) && (
+                      <motion.div
+                        className="col-span-2"
+                        variants={{
+                          hidden: { opacity: 0, y: 8 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.15, ease: "easeOut" },
+                          },
+                        }}
+                      >
+                        <div className="text-[12px] mb-2 text-[#606060]">
+                          Links
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {customer.linkedinUrl && (
+                            <a
+                              href={customer.linkedinUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="hover:opacity-70 transition-opacity"
+                            >
+                              <Icons.LinkedIn className="size-4" />
+                            </a>
+                          )}
+                          {customer.twitterUrl && (
+                            <a
+                              href={customer.twitterUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-foreground hover:opacity-70 transition-opacity"
+                            >
+                              <Icons.X className="size-4" />
+                            </a>
+                          )}
+                          {customer.instagramUrl && (
+                            <a
+                              href={customer.instagramUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="hover:opacity-70 transition-opacity"
+                            >
+                              <Icons.Instagram className="size-4" />
+                            </a>
+                          )}
+                          {customer.facebookUrl && (
+                            <a
+                              href={customer.facebookUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="hover:opacity-70 transition-opacity"
+                            >
+                              <Icons.Facebook className="size-4" />
+                            </a>
+                          )}
+                          {customer.website && (
+                            <a
+                              href={
+                                customer.website.startsWith("http")
+                                  ? customer.website
+                                  : `https://${customer.website}`
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              <Icons.Globle className="size-5" />
+                            </a>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </motion.div>
                 </AccordionContent>
               </AccordionItem>
             )}

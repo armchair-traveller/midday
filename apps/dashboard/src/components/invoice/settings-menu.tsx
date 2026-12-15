@@ -640,51 +640,53 @@ export function SettingsMenu() {
             </DropdownMenuSubContent>
           </DropdownMenuSub>
 
-          {/* Payments → sub-menu */}
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <Icons.CurrencyOutline className="mr-2 size-4" />
-              <span className="text-xs">Payments</span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-44">
-              {stripeStatus?.connected ? (
-                <>
-                  <DropdownMenuCheckboxItem
-                    className="text-xs"
-                    checked={paymentEnabled === true}
-                    onCheckedChange={(checked) => {
-                      setValue("template.paymentEnabled", checked, {
-                        shouldValidate: true,
-                        shouldDirty: true,
-                      });
-                      updateTemplateMutation.mutate({
-                        id: templateId,
-                        paymentEnabled: checked,
-                      });
-                    }}
-                    onSelect={(event) => event.preventDefault()}
-                  >
-                    Accept payments
-                  </DropdownMenuCheckboxItem>
-                  <DropdownMenuSeparator />
+          {/* Payments → sub-menu (only shown when Stripe Connect is configured) */}
+          {stripeStatus?.configured && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Icons.CurrencyOutline className="mr-2 size-4" />
+                <span className="text-xs">Payments</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-44">
+                {stripeStatus?.connected ? (
+                  <>
+                    <DropdownMenuCheckboxItem
+                      className="text-xs"
+                      checked={paymentEnabled === true}
+                      onCheckedChange={(checked) => {
+                        setValue("template.paymentEnabled", checked, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        });
+                        updateTemplateMutation.mutate({
+                          id: templateId,
+                          paymentEnabled: checked,
+                        });
+                      }}
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      Accept payments
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setDisconnectDialogOpen(true)}
+                      className="text-xs cursor-pointer text-destructive focus:text-destructive"
+                    >
+                      Disconnect Stripe
+                    </DropdownMenuItem>
+                  </>
+                ) : (
                   <DropdownMenuItem
-                    onClick={() => setDisconnectDialogOpen(true)}
-                    className="text-xs cursor-pointer text-destructive focus:text-destructive"
+                    onClick={() => stripeOAuth.connect()}
+                    className="text-xs cursor-pointer"
+                    disabled={stripeOAuth.isLoading}
                   >
-                    Disconnect Stripe
+                    {stripeOAuth.isLoading ? "Connecting..." : "Connect Stripe"}
                   </DropdownMenuItem>
-                </>
-              ) : (
-                <DropdownMenuItem
-                  onClick={() => stripeOAuth.connect()}
-                  className="text-xs cursor-pointer"
-                  disabled={stripeOAuth.isLoading}
-                >
-                  {stripeOAuth.isLoading ? "Connecting..." : "Connect Stripe"}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+                )}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
 
           {templateId && (
             <>

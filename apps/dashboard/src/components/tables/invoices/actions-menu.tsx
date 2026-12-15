@@ -346,6 +346,7 @@ export function ActionsMenu({ row }: Props) {
                     mode="single"
                     weekStartsOn={user?.weekStartsOnMonday ? 1 : 0}
                     endMonth={new Date()}
+                    disabled={{ after: new Date() }}
                     selected={new Date()}
                     onSelect={(date) => {
                       if (date) {

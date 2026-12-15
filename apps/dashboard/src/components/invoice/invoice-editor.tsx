@@ -300,7 +300,7 @@ export function InvoiceEditor({
       editorIsEmpty !== newIsEmpty ||
       JSON.stringify(editor.getJSON()) !== JSON.stringify(initialContent)
     ) {
-      editor.commands.setContent(initialContent ?? "");
+      editor.commands.setContent(initialContent ?? "", { emitUpdate: false });
       contentRef.current = initialContent ?? null;
       setIsEmpty(newIsEmpty);
     }

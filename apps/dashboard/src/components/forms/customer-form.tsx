@@ -38,6 +38,11 @@ import type { AddressDetails } from "../search-address-input";
 import { SelectTags } from "../select-tags";
 import { VatNumberInput } from "../vat-number-input";
 
+// Direct literal read so Next.js inlines NEXT_PUBLIC_* into the client bundle
+const HAS_GOOGLE_MAPS_API_KEY = Boolean(
+  process.env.NEXT_PUBLIC_GOOGLE_API_KEY?.trim(),
+);
+
 // Dynamically import Google Maps component (saves ~200KB from initial bundle)
 const SearchAddressInput = dynamic(
   () => import("../search-address-input").then((mod) => mod.SearchAddressInput),
@@ -389,10 +394,12 @@ export function CustomerForm({ data }: Props) {
 
                 <AccordionContent>
                   <div className="space-y-4">
-                    <SearchAddressInput
-                      onSelect={onSelectAddress}
-                      placeholder="Search for an address"
-                    />
+                    {HAS_GOOGLE_MAPS_API_KEY && (
+                      <SearchAddressInput
+                        onSelect={onSelectAddress}
+                        placeholder="Search for an address"
+                      />
+                    )}
 
                     <FormField
                       control={form.control}

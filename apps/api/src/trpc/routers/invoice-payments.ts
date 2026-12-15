@@ -11,6 +11,13 @@ import { TRPCError } from "@trpc/server";
 import Stripe from "stripe";
 import { z } from "zod";
 
+function isStripeConnectConfigured(): boolean {
+  return Boolean(
+    process.env.STRIPE_SECRET_KEY?.trim() &&
+      process.env.STRIPE_CONNECT_CLIENT_ID?.trim(),
+  );
+}
+
 function getStripeClient(): Stripe {
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
   if (!secretKey) {
@@ -35,6 +42,7 @@ export const invoicePaymentsRouter = createTRPCRouter({
     const team = await getTeamById(db, teamId);
 
     return {
+      configured: isStripeConnectConfigured(),
       connected: !!team?.stripeAccountId,
       status: team?.stripeConnectStatus || null,
       stripeAccountId: team?.stripeAccountId || null,
@@ -50,8 +58,7 @@ export const invoicePaymentsRouter = createTRPCRouter({
       });
     }
 
-    const clientId = process.env.STRIPE_CONNECT_CLIENT_ID;
-    if (!clientId) {
+    if (!isStripeConnectConfigured()) {
       throw new TRPCError({
         code: "INTERNAL_SERVER_ERROR",
         message: "Stripe Connect is not configured",

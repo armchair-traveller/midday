@@ -95,27 +95,11 @@ export function DataTable({ initialSettings }: Props) {
     }),
   );
 
-  const enrichCustomerMutation = useMutation(
-    trpc.customers.enrich.mutationOptions({
-      onSuccess: () => {
-        track(LogEvents.CustomerEnriched.name);
-        refetch();
-      },
-    }),
-  );
-
   const handleDeleteCustomer = useCallback(
     (id: string) => {
       deleteCustomerMutation.mutate({ id });
     },
     [deleteCustomerMutation],
-  );
-
-  const handleEnrichCustomer = useCallback(
-    (id: string) => {
-      enrichCustomerMutation.mutate({ id });
-    },
-    [enrichCustomerMutation],
   );
 
   const tableData = useMemo(() => {
@@ -136,9 +120,8 @@ export function DataTable({ initialSettings }: Props) {
   const tableMeta = useMemo(
     () => ({
       deleteCustomer: handleDeleteCustomer,
-      enrichCustomer: handleEnrichCustomer,
     }),
-    [handleDeleteCustomer, handleEnrichCustomer],
+    [handleDeleteCustomer],
   );
 
   const table = useTable({

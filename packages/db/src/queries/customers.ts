@@ -1,6 +1,6 @@
 import { buildSearchQuery } from "@midday/db/utils/search-query";
 import { generateToken } from "@midday/invoice/token";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm/sql/sql";
 import { nanoid } from "nanoid";
 import type { Database } from "../client";
@@ -20,11 +20,122 @@ type GetCustomerByIdParams = {
   teamId: string;
 };
 
-export const getCustomerById = async (
+function buildCustomerInvoiceStatsSubquery(
+  db: Database,
+  params: { teamId: string; customerId?: string },
+) {
+  const conditions: SQL[] = [
+    eq(invoices.teamId, params.teamId),
+    isNotNull(invoices.customerId),
+  ];
+  if (params.customerId) {
+    conditions.push(eq(invoices.customerId, params.customerId));
+  }
+
+  return db
+    .select({
+      customerId: invoices.customerId,
+      invoiceCount: sql<number>`cast(count(${invoices.id}) as int)`.as(
+        "invoice_count",
+      ),
+      totalRevenue:
+        sql<number>`cast(coalesce(sum(case when ${invoices.status} = 'paid' then ${invoices.amount} else 0 end), 0) as float)`.as(
+          "total_revenue",
+        ),
+      outstandingAmount:
+        sql<number>`cast(coalesce(sum(case when ${invoices.status} in ('unpaid', 'overdue') then ${invoices.amount} else 0 end), 0) as float)`.as(
+          "outstanding_amount",
+        ),
+      lastInvoiceDate: sql<string | null>`max(${invoices.issueDate})`.as(
+        "last_invoice_date",
+      ),
+      invoiceCurrency: sql<
+        string | null
+      >`(array_agg(${invoices.currency}) filter (where ${invoices.currency} is not null))[1]`.as(
+        "invoice_currency",
+      ),
+    })
+    .from(invoices)
+    .where(and(...conditions))
+    .groupBy(invoices.customerId)
+    .as("invoice_stats");
+}
+
+function buildCustomerProjectStatsSubquery(
+  db: Database,
+  params: { teamId: string; customerId?: string },
+) {
+  const conditions: SQL[] = [
+    eq(trackerProjects.teamId, params.teamId),
+    isNotNull(trackerProjects.customerId),
+  ];
+  if (params.customerId) {
+    conditions.push(eq(trackerProjects.customerId, params.customerId));
+  }
+
+  return db
+    .select({
+      customerId: trackerProjects.customerId,
+      projectCount: sql<number>`cast(count(${trackerProjects.id}) as int)`.as(
+        "project_count",
+      ),
+    })
+    .from(trackerProjects)
+    .where(and(...conditions))
+    .groupBy(trackerProjects.customerId)
+    .as("project_stats");
+}
+
+function buildCustomerTagStatsSubquery(
+  db: Database,
+  params: { teamId: string; customerId?: string },
+) {
+  const conditions: SQL[] = [eq(customerTags.teamId, params.teamId)];
+  if (params.customerId) {
+    conditions.push(eq(customerTags.customerId, params.customerId));
+  }
+
+  return db
+    .select({
+      customerId: customerTags.customerId,
+      tagsJson: sql<CustomerTag[]>`
+        coalesce(
+          json_agg(
+            distinct jsonb_build_object(
+              'id', ${tags.id},
+              'name', ${tags.name}
+            )
+          ) filter (where ${tags.id} is not null),
+          '[]'::json
+        )
+      `.as("tags_json"),
+      firstTagName: sql<string | null>`min(${tags.name})`.as("first_tag_name"),
+    })
+    .from(customerTags)
+    .innerJoin(tags, eq(tags.id, customerTags.tagId))
+    .where(and(...conditions))
+    .groupBy(customerTags.customerId)
+    .as("tag_stats");
+}
+
+export function buildGetCustomerByIdQuery(
   db: Database,
   params: GetCustomerByIdParams,
-) => {
-  const [result] = await db
+) {
+  const invoiceStats = buildCustomerInvoiceStatsSubquery(db, {
+    teamId: params.teamId,
+    customerId: params.id,
+  });
+  const projectStats = buildCustomerProjectStatsSubquery(db, {
+    teamId: params.teamId,
+    customerId: params.id,
+  });
+  const tagStats = buildCustomerTagStatsSubquery(db, {
+    teamId: params.teamId,
+    customerId: params.id,
+  });
+
+  return db
     .select({
       id: customers.id,
       name: customers.name,
@@ -78,29 +189,26 @@ export const getCustomerById = async (
       // Portal fields
       portalEnabled: customers.portalEnabled,
       portalId: customers.portalId,
-      invoiceCount: sql<number>`cast(count(${invoices.id}) as int)`,
-      projectCount: sql<number>`cast(count(${trackerProjects.id}) as int)`,
-      tags: sql<CustomerTag[]>`
-        coalesce(
-          json_agg(
-            distinct jsonb_build_object(
-              'id', ${tags.id},
-              'name', ${tags.name}
-            )
-          ) filter (where ${tags.id} is not null),
-          '[]'
-        )
-      `.as("tags"),
+      invoiceCount: sql<number>`cast(coalesce(${invoiceStats.invoiceCount}, 0) as int)`,
+      projectCount: sql<number>`cast(coalesce(${projectStats.projectCount}, 0) as int)`,
+      tags: sql<CustomerTag[]>`coalesce(${tagStats.tagsJson}, '[]'::json)`.as(
+        "tags",
+      ),
     })
     .from(customers)
+    .leftJoin(invoiceStats, eq(invoiceStats.customerId, customers.id))
+    .leftJoin(projectStats, eq(projectStats.customerId, customers.id))
+    .leftJoin(tagStats, eq(tagStats.customerId, customers.id))
     .where(
       and(eq(customers.id, params.id), eq(customers.teamId, params.teamId)),
-    )
-    .leftJoin(invoices, eq(invoices.customerId, customers.id))
-    .leftJoin(trackerProjects, eq(trackerProjects.customerId, customers.id))
-    .leftJoin(customerTags, eq(customerTags.customerId, customers.id))
-    .leftJoin(tags, eq(tags.id, customerTags.tagId))
-    .groupBy(customers.id);
+    );
+}
+
+export const getCustomerById = async (
+  db: Database,
+  params: GetCustomerByIdParams,
+) => {
+  const [result] = await buildGetCustomerByIdQuery(db, params);
 
   return result;
 };
@@ -119,10 +227,10 @@ export type CustomerTag = {
   name: string;
 };
 
-export const getCustomers = async (
+export function buildGetCustomersQuery(
   db: Database,
   params: GetCustomersParams,
-) => {
+) {
   const { teamId, sort, cursor, pageSize = 25, q } = params;
 
   const whereConditions: SQL[] = [eq(customers.teamId, teamId)];
@@ -141,6 +249,10 @@ export const getCustomers = async (
       );
     }
   }
+
+  const invoiceStats = buildCustomerInvoiceStatsSubquery(db, { teamId });
+  const projectStats = buildCustomerProjectStatsSubquery(db, { teamId });
+  const tagStats = buildCustomerTagStatsSubquery(db, { teamId });
 
   // Start building the query
   const query = db
@@ -193,34 +305,22 @@ export const getCustomers = async (
       // Portal fields
       portalEnabled: customers.portalEnabled,
       portalId: customers.portalId,
-      invoiceCount: sql<number>`cast(count(${invoices.id}) as int)`,
-      projectCount: sql<number>`cast(count(${trackerProjects.id}) as int)`,
+      invoiceCount: sql<number>`cast(coalesce(${invoiceStats.invoiceCount}, 0) as int)`,
+      projectCount: sql<number>`cast(coalesce(${projectStats.projectCount}, 0) as int)`,
       // Financial metrics (cast to float so the PG driver returns a JS number, not a string)
-      totalRevenue: sql<number>`cast(coalesce(sum(case when ${invoices.status} = 'paid' then ${invoices.amount} else 0 end), 0) as float)`,
-      outstandingAmount: sql<number>`cast(coalesce(sum(case when ${invoices.status} in ('unpaid', 'overdue') then ${invoices.amount} else 0 end), 0) as float)`,
-      lastInvoiceDate: sql<string | null>`max(${invoices.issueDate})`,
-      invoiceCurrency: sql<
-        string | null
-      >`(array_agg(${invoices.currency}) filter (where ${invoices.currency} is not null))[1]`,
-      tags: sql<CustomerTag[]>`
-        coalesce(
-          json_agg(
-            distinct jsonb_build_object(
-              'id', ${tags.id},
-              'name', ${tags.name}
-            )
-          ) filter (where ${tags.id} is not null),
-          '[]'
-        )
-      `.as("tags"),
+      totalRevenue: sql<number>`cast(coalesce(${invoiceStats.totalRevenue}, 0) as float)`,
+      outstandingAmount: sql<number>`cast(coalesce(${invoiceStats.outstandingAmount}, 0) as float)`,
+      lastInvoiceDate: invoiceStats.lastInvoiceDate,
+      invoiceCurrency: invoiceStats.invoiceCurrency,
+      tags: sql<CustomerTag[]>`coalesce(${tagStats.tagsJson}, '[]'::json)`.as(
+        "tags",
+      ),
     })
     .from(customers)
-    .leftJoin(invoices, eq(invoices.customerId, customers.id))
-    .leftJoin(trackerProjects, eq(trackerProjects.customerId, customers.id))
-    .leftJoin(customerTags, eq(customerTags.customerId, customers.id))
-    .leftJoin(tags, eq(tags.id, customerTags.tagId))
-    .where(and(...whereConditions))
-    .groupBy(customers.id);
+    .leftJoin(invoiceStats, eq(invoiceStats.customerId, customers.id))
+    .leftJoin(projectStats, eq(projectStats.customerId, customers.id))
+    .leftJoin(tagStats, eq(tagStats.customerId, customers.id))
+    .where(and(...whereConditions));
 
   // Apply sorting
   if (sort && sort.length === 2) {
@@ -246,18 +346,18 @@ export const getCustomers = async (
     } else if (column === "invoices") {
       // Sort by invoice count
       isAscending
-        ? query.orderBy(asc(sql`count(${invoices.id})`))
-        : query.orderBy(desc(sql`count(${invoices.id})`));
+        ? query.orderBy(asc(sql`coalesce(${invoiceStats.invoiceCount}, 0)`))
+        : query.orderBy(desc(sql`coalesce(${invoiceStats.invoiceCount}, 0)`));
     } else if (column === "projects") {
       // Sort by project count
       isAscending
-        ? query.orderBy(asc(sql`count(${trackerProjects.id})`))
-        : query.orderBy(desc(sql`count(${trackerProjects.id})`));
+        ? query.orderBy(asc(sql`coalesce(${projectStats.projectCount}, 0)`))
+        : query.orderBy(desc(sql`coalesce(${projectStats.projectCount}, 0)`));
     } else if (column === "tags") {
       // Sort by first tag name (alphabetically)
       isAscending
-        ? query.orderBy(asc(sql`min(${tags.name})`))
-        : query.orderBy(desc(sql`min(${tags.name})`));
+        ? query.orderBy(asc(tagStats.firstTagName))
+        : query.orderBy(desc(tagStats.firstTagName));
     } else if (column === "industry") {
       isAscending
         ? query.orderBy(asc(customers.industry))
@@ -268,32 +368,20 @@ export const getCustomers = async (
         : query.orderBy(desc(customers.country));
     } else if (column === "total_revenue") {
       isAscending
-        ? query.orderBy(
-            asc(
-              sql`coalesce(sum(case when ${invoices.status} = 'paid' then ${invoices.amount} else 0 end), 0)`,
-            ),
-          )
-        : query.orderBy(
-            desc(
-              sql`coalesce(sum(case when ${invoices.status} = 'paid' then ${invoices.amount} else 0 end), 0)`,
-            ),
-          );
+        ? query.orderBy(asc(sql`coalesce(${invoiceStats.totalRevenue}, 0)`))
+        : query.orderBy(desc(sql`coalesce(${invoiceStats.totalRevenue}, 0)`));
     } else if (column === "outstanding") {
       isAscending
         ? query.orderBy(
-            asc(
-              sql`coalesce(sum(case when ${invoices.status} in ('unpaid', 'overdue') then ${invoices.amount} else 0 end), 0)`,
-            ),
+            asc(sql`coalesce(${invoiceStats.outstandingAmount}, 0)`),
           )
         : query.orderBy(
-            desc(
-              sql`coalesce(sum(case when ${invoices.status} in ('unpaid', 'overdue') then ${invoices.amount} else 0 end), 0)`,
-            ),
+            desc(sql`coalesce(${invoiceStats.outstandingAmount}, 0)`),
           );
     } else if (column === "last_invoice") {
       isAscending
-        ? query.orderBy(asc(sql`max(${invoices.issueDate})`))
-        : query.orderBy(desc(sql`max(${invoices.issueDate})`));
+        ? query.orderBy(asc(invoiceStats.lastInvoiceDate))
+        : query.orderBy(desc(invoiceStats.lastInvoiceDate));
     }
   } else {
     // Default sort by created_at descending
@@ -303,6 +391,15 @@ export const getCustomers = async (
   // Apply pagination
   const offset = cursor ? Number.parseInt(cursor, 10) : 0;
   query.limit(pageSize).offset(offset);
+
+  return { query, offset, pageSize };
+}
+
+export const getCustomers = async (
+  db: Database,
+  params: GetCustomersParams,
+) => {
+  const { query, offset, pageSize } = buildGetCustomersQuery(db, params);
 
   // Execute query
   const data = await query;
@@ -460,7 +557,20 @@ export const upsertCustomer = async (
       );
   }
 
-  // Return the customer with updated tags
+  // Return the customer with updated tags (using independent subqueries to avoid Cartesian joins)
+  const invoiceStats = buildCustomerInvoiceStatsSubquery(db, {
+    teamId,
+    customerId,
+  });
+  const projectStats = buildCustomerProjectStatsSubquery(db, {
+    teamId,
+    customerId,
+  });
+  const tagStats = buildCustomerTagStatsSubquery(db, {
+    teamId,
+    customerId,
+  });
+
   const [result] = await db
     .select({
       id: customers.id,
@@ -508,27 +618,17 @@ export const upsertCustomer = async (
       // Portal fields
       portalEnabled: customers.portalEnabled,
       portalId: customers.portalId,
-      invoiceCount: sql<number>`cast(count(${invoices.id}) as int)`,
-      projectCount: sql<number>`cast(count(${trackerProjects.id}) as int)`,
-      tags: sql<CustomerTag[]>`
-          coalesce(
-            json_agg(
-              distinct jsonb_build_object(
-                'id', ${tags.id},
-                'name', ${tags.name}
-              )
-            ) filter (where ${tags.id} is not null),
-            '[]'
-          )
-        `.as("tags"),
+      invoiceCount: sql<number>`cast(coalesce(${invoiceStats.invoiceCount}, 0) as int)`,
+      projectCount: sql<number>`cast(coalesce(${projectStats.projectCount}, 0) as int)`,
+      tags: sql<CustomerTag[]>`coalesce(${tagStats.tagsJson}, '[]'::json)`.as(
+        "tags",
+      ),
     })
     .from(customers)
-    .where(and(eq(customers.id, customerId), eq(customers.teamId, teamId)))
-    .leftJoin(invoices, eq(invoices.customerId, customers.id))
-    .leftJoin(trackerProjects, eq(trackerProjects.customerId, customers.id))
-    .leftJoin(customerTags, eq(customerTags.customerId, customers.id))
-    .leftJoin(tags, eq(tags.id, customerTags.tagId))
-    .groupBy(customers.id);
+    .leftJoin(invoiceStats, eq(invoiceStats.customerId, customers.id))
+    .leftJoin(projectStats, eq(projectStats.customerId, customers.id))
+    .leftJoin(tagStats, eq(tagStats.customerId, customers.id))
+    .where(and(eq(customers.id, customerId), eq(customers.teamId, teamId)));
 
   return result;
 };

@@ -224,7 +224,6 @@ export const invoiceRouter = createTRPCRouter({
       // Create draft invoice with tracker data
       const templateData = {
         ...defaultTemplate,
-        currency: currency.toUpperCase(),
         ...(template
           ? Object.fromEntries(
               Object.entries(template).map(([key, value]) => [
@@ -233,6 +232,7 @@ export const invoiceRouter = createTRPCRouter({
               ]),
             )
           : {}),
+        currency: currency.toUpperCase(),
         size: (template?.size === "a4" || template?.size === "letter"
           ? template.size
           : defaultTemplate.size) as "a4" | "letter",
@@ -268,10 +268,10 @@ export const invoiceRouter = createTRPCRouter({
           template?.paymentTermsDays ?? 30,
         ).toISOString(),
         template: templateData,
-        fromDetails: (template?.fromDetails || null) as string | null,
-        paymentDetails: (template?.paymentDetails || null) as string | null,
+        fromDetails: template?.fromDetails ?? null,
+        paymentDetails: template?.paymentDetails ?? null,
         customerDetails: fullCustomer
-          ? JSON.stringify(transformCustomerToContent(fullCustomer))
+          ? transformCustomerToContent(fullCustomer)
           : null,
         noteDetails: null,
         topBlock: null,
@@ -429,10 +429,41 @@ export const invoiceRouter = createTRPCRouter({
   delete: protectedProcedure
     .input(deleteInvoiceSchema)
     .mutation(async ({ input, ctx: { db, teamId } }) => {
-      return deleteInvoice(db, {
-        id: input.id,
-        teamId: teamId!,
-      });
+      try {
+        const result = await deleteInvoice(db, {
+          id: input.id,
+          teamId: teamId!,
+        });
+
+        if (!result) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Invoice cannot be deleted. Only draft or canceled invoices can be deleted.",
+          });
+        }
+
+        return result;
+      } catch (error) {
+        if (error instanceof TRPCError) {
+          throw error;
+        }
+        if (
+          error instanceof Error &&
+          error.name === "InvoiceDeleteError" &&
+          "code" in error
+        ) {
+          throw new TRPCError({
+            code:
+              (error as { code?: unknown }).code === "NOT_FOUND"
+                ? "NOT_FOUND"
+                : "BAD_REQUEST",
+            message: error.message,
+            cause: error,
+          });
+        }
+        throw error;
+      }
     }),
 
   draft: protectedProcedure
@@ -451,12 +482,50 @@ export const invoiceRouter = createTRPCRouter({
         fromDetails: parseInputValue(input.fromDetails),
         customerDetails: parseInputValue(input.customerDetails),
         noteDetails: parseInputValue(input.noteDetails),
+        topBlock: parseInputValue(input.topBlock),
+        bottomBlock: parseInputValue(input.bottomBlock),
       });
     }),
 
   create: protectedProcedure
     .input(createInvoiceSchema)
     .mutation(async ({ input, ctx: { db, teamId, session } }) => {
+      const existingInvoice = await getInvoiceById(db, {
+        id: input.id,
+        teamId: teamId!,
+      });
+
+      if (!existingInvoice) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Invoice not found",
+        });
+      }
+
+      if (
+        input.deliveryType === "create_and_send" ||
+        input.deliveryType === "scheduled"
+      ) {
+        const customerEmail = resolveInvoiceCustomerEmail(
+          existingInvoice.customer,
+        );
+
+        if (!customerEmail) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Customer email is required to send this invoice",
+          });
+        }
+
+        if (!existingInvoice.invoiceNumber || !existingInvoice.customer?.name) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Invoice is missing required customer or invoice number details",
+          });
+        }
+      }
+
       // Handle scheduled delivery via DB-driven scheduling (swept by /api/cron/invoices)
       if (input.deliveryType === "scheduled") {
         if (!input.scheduledAt) {
@@ -513,39 +582,6 @@ export const invoiceRouter = createTRPCRouter({
         }
 
         return data;
-      }
-
-      const existingInvoice = await getInvoiceById(db, {
-        id: input.id,
-        teamId: teamId!,
-      });
-
-      if (!existingInvoice) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Invoice not found",
-        });
-      }
-
-      if (input.deliveryType === "create_and_send") {
-        const customerEmail = resolveInvoiceCustomerEmail(
-          existingInvoice.customer,
-        );
-
-        if (!customerEmail) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Customer email is required to send this invoice",
-          });
-        }
-
-        if (!existingInvoice.invoiceNumber || !existingInvoice.customer?.name) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message:
-              "Invoice is missing required customer or invoice number details",
-          });
-        }
       }
 
       try {

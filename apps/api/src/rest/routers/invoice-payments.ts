@@ -15,6 +15,13 @@ import { getApiUrl, getAppUrl } from "@midday/utils/envs";
 import { HTTPException } from "hono/http-exception";
 import Stripe from "stripe";
 
+function isStripeConnectConfigured(): boolean {
+  return Boolean(
+    process.env.STRIPE_SECRET_KEY?.trim() &&
+      process.env.STRIPE_CONNECT_CLIENT_ID?.trim(),
+  );
+}
+
 function getStripeClient(): Stripe {
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
   if (!secretKey) {
@@ -96,8 +103,8 @@ app.openapi(
       throw new HTTPException(401, { message: "Team not found" });
     }
 
-    const clientId = process.env.STRIPE_CONNECT_CLIENT_ID;
-    if (!clientId) {
+    const clientId = process.env.STRIPE_CONNECT_CLIENT_ID?.trim();
+    if (!clientId || !isStripeConnectConfigured()) {
       throw new HTTPException(500, {
         message: "Stripe Connect is not configured",
       });
@@ -589,6 +596,7 @@ app.openapi(
 // ============================================================================
 
 const stripeStatusResponseSchema = z.object({
+  configured: z.boolean(),
   connected: z.boolean(),
   status: z.string().nullable(),
   stripeAccountId: z.string().nullable(),
@@ -629,6 +637,7 @@ app.openapi(
     const team = await getTeamById(db, session.teamId);
 
     return c.json({
+      configured: isStripeConnectConfigured(),
       connected: !!team?.stripeAccountId,
       status: team?.stripeConnectStatus || null,
       stripeAccountId: team?.stripeAccountId || null,

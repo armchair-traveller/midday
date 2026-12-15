@@ -80,13 +80,24 @@ const getAddressDetailsByAddressId = async (
   };
 };
 
-export function SearchAddressInput({
+export function SearchAddressInput(props: Props) {
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_API_KEY?.trim();
+
+  if (!apiKey) {
+    return null;
+  }
+
+  return <SearchAddressInputInner {...props} apiKey={apiKey} />;
+}
+
+function SearchAddressInputInner({
+  apiKey,
   onSelect,
   placeholder,
   defaultValue,
   disabled = false,
   emptyMessage = "No results found.",
-}: Props) {
+}: Props & { apiKey: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [isOpen, setOpen] = useState(false);
@@ -94,7 +105,7 @@ export function SearchAddressInput({
   const [inputValue, setInputValue] = useState<string>(defaultValue || "");
 
   const { isLoaded } = useJsApiLoader({
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_API_KEY as string,
+    googleMapsApiKey: apiKey,
     libraries,
   });
 

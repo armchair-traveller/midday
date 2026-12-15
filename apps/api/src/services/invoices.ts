@@ -3,6 +3,7 @@ import { TZDate } from "@date-fns/tz";
 import type { Database } from "@midday/db/client";
 import {
   checkInvoiceExists,
+  deleteInvoice,
   draftInvoice,
   getCustomerById,
   getDueInvoiceRecurring,
@@ -12,8 +13,11 @@ import {
   markInvoiceGenerated,
   markUpcomingNotificationSent,
   recordInvoiceGenerationFailure,
+  rollbackScheduledInvoiceClaim,
+  updateDocumentByFileName,
   updateInvoice,
 } from "@midday/db/queries";
+import { documents } from "@midday/db/schema";
 import {
   DEFAULT_TEMPLATE_LABELS,
   DEFAULT_TEMPLATE_SETTINGS,
@@ -72,6 +76,15 @@ export interface InvoiceSweepDeps {
   ) => Promise<GenerateAndDeliverInvoiceResult>;
   createNotifications?: (db: Database) => Pick<Notifications, "create">;
   updateInvoiceFn?: typeof updateInvoice;
+  rollbackScheduledInvoiceFn?: typeof rollbackScheduledInvoiceClaim;
+  getDueInvoiceRecurringFn?: typeof getDueInvoiceRecurring;
+  checkInvoiceExistsFn?: typeof checkInvoiceExists;
+  getCustomerByIdFn?: typeof getCustomerById;
+  getNextInvoiceNumberFn?: typeof getNextInvoiceNumber;
+  draftInvoiceFn?: typeof draftInvoice;
+  deleteInvoiceFn?: typeof deleteInvoice;
+  markInvoiceGeneratedFn?: typeof markInvoiceGenerated;
+  recordInvoiceGenerationFailureFn?: typeof recordInvoiceGenerationFailure;
   now?: () => Date;
 }
 
@@ -89,13 +102,6 @@ type InvoiceLineItem = {
 type RecurringInvoiceRecord = Awaited<
   ReturnType<typeof getDueInvoiceRecurring>
 >["data"][number];
-
-function stringifyJsonField(field: unknown): string | null {
-  if (field === null || field === undefined) {
-    return null;
-  }
-  return JSON.stringify(field);
-}
 
 function parseLineItems(lineItems: unknown): InvoiceLineItem[] | undefined {
   if (!lineItems || !Array.isArray(lineItems)) {
@@ -266,6 +272,7 @@ export function resolveInvoiceCustomerEmail(
 export interface GenerateAndDeliverInvoiceDeps {
   getInvoiceByIdFn?: typeof getInvoiceById;
   updateInvoiceFn?: typeof updateInvoice;
+  updateDocumentByFileNameFn?: typeof updateDocumentByFileName;
   createNotifications?: (db: Database) => Pick<Notifications, "create">;
   renderPdf?: (invoice: unknown) => Promise<Buffer>;
   uploadPdf?: (fullPath: string, buffer: Buffer) => Promise<void>;
@@ -340,6 +347,56 @@ export async function generateAndDeliverInvoice(
         error: uploadError.message,
       });
       throw new Error(`Failed to upload PDF: ${uploadError.message}`);
+    }
+  }
+
+  const updateDocumentFn =
+    deps.updateDocumentByFileNameFn ?? updateDocumentByFileName;
+
+  if (deps.updateDocumentByFileNameFn || typeof db.update === "function") {
+    try {
+      const summary = invoiceData.customer?.name
+        ? `Invoice ${invoiceData.invoiceNumber} for ${invoiceData.customer.name}`
+        : `Invoice ${invoiceData.invoiceNumber}`;
+      const documentDate = invoiceData.issueDate
+        ? invoiceData.issueDate.slice(0, 10)
+        : undefined;
+      const documentMetadata = {
+        size: buffer.length,
+        mimetype: "application/pdf",
+      };
+
+      const updatedDocument = await updateDocumentFn(db, {
+        fileName: fullPath,
+        teamId: invoiceData.teamId,
+        title: filename,
+        summary,
+        date: documentDate,
+        tag: "invoice",
+        processingStatus: "completed",
+        metadata: documentMetadata,
+      });
+
+      if (!updatedDocument && typeof db.insert === "function") {
+        await db.insert(documents).values({
+          name: fullPath,
+          pathTokens: [invoiceData.teamId, "invoices", filename],
+          teamId: invoiceData.teamId,
+          parentId: "invoices",
+          title: filename,
+          summary,
+          date: documentDate,
+          tag: "invoice",
+          processingStatus: "completed",
+          metadata: documentMetadata,
+        });
+      }
+    } catch (docError) {
+      logger.warn("Failed to mark invoice PDF document completed in vault", {
+        invoiceId,
+        fullPath,
+        error: docError instanceof Error ? docError.message : String(docError),
+      });
     }
   }
 
@@ -557,14 +614,16 @@ export async function runScheduledInvoicesSweep(
   deps: InvoiceSweepDeps = {},
 ): Promise<{ counts: InvoiceSweepCounts; errors: InvoiceCronError[] }> {
   const deliverInvoice = deps.deliverInvoice ?? generateAndDeliverInvoice;
+  const rollbackScheduledInvoiceFn =
+    deps.rollbackScheduledInvoiceFn ?? rollbackScheduledInvoiceClaim;
   const errors: InvoiceCronError[] = [];
   let processed = 0;
   let failed = 0;
 
   const claimed = await db.execute(
-    "UPDATE invoices SET status = 'unpaid', scheduled_job_id = NULL WHERE status = 'scheduled' AND invoice_recurring_id IS NULL AND scheduled_at <= NOW() RETURNING id",
+    "UPDATE invoices SET status = 'unpaid', scheduled_job_id = NULL WHERE status = 'scheduled' AND invoice_recurring_id IS NULL AND scheduled_at <= NOW() RETURNING id, team_id",
   );
-  const rows = extractRows<{ id: string }>(claimed);
+  const rows = extractRows<{ id: string; team_id?: string }>(claimed);
 
   for (const row of rows) {
     try {
@@ -580,6 +639,22 @@ export async function runScheduledInvoicesSweep(
         invoiceId: row.id,
         error: message,
       });
+
+      try {
+        await rollbackScheduledInvoiceFn(db, {
+          id: row.id,
+          teamId: row.team_id,
+        });
+      } catch (rollbackError) {
+        logger.error("Failed to roll back scheduled invoice status", {
+          invoiceId: row.id,
+          error:
+            rollbackError instanceof Error
+              ? rollbackError.message
+              : String(rollbackError),
+        });
+      }
+
       errors.push({
         sweep: "scheduled",
         id: row.id,
@@ -612,8 +687,21 @@ export async function runRecurringInvoicesSweep(
   const notifications = deps.createNotifications
     ? deps.createNotifications(db)
     : new Notifications(db);
+  const getDueRecurringFn =
+    deps.getDueInvoiceRecurringFn ?? getDueInvoiceRecurring;
+  const checkInvoiceExistsFn = deps.checkInvoiceExistsFn ?? checkInvoiceExists;
+  const getCustomerByIdFn = deps.getCustomerByIdFn ?? getCustomerById;
+  const getNextInvoiceNumberFn =
+    deps.getNextInvoiceNumberFn ?? getNextInvoiceNumber;
+  const draftInvoiceFn = deps.draftInvoiceFn ?? draftInvoice;
+  const updateInvoiceFn = deps.updateInvoiceFn ?? updateInvoice;
+  const deleteInvoiceFn = deps.deleteInvoiceFn ?? deleteInvoice;
+  const markInvoiceGeneratedFn =
+    deps.markInvoiceGeneratedFn ?? markInvoiceGenerated;
+  const recordInvoiceGenerationFailureFn =
+    deps.recordInvoiceGenerationFailureFn ?? recordInvoiceGenerationFailure;
 
-  const { data: dueRecurring } = await getDueInvoiceRecurring(db);
+  const { data: dueRecurring } = await getDueRecurringFn(db);
   const errors: InvoiceCronError[] = [];
   let processed = 0;
   let skipped = 0;
@@ -623,7 +711,7 @@ export async function runRecurringInvoicesSweep(
     try {
       const nextSequence = recurring.invoicesGenerated + 1;
 
-      const existingInvoice = await checkInvoiceExists(db, {
+      const existingInvoice = await checkInvoiceExistsFn(db, {
         invoiceRecurringId: recurring.id,
         recurringSequence: nextSequence,
       });
@@ -633,37 +721,64 @@ export async function runRecurringInvoicesSweep(
           existingInvoice.status === "draft" ||
           existingInvoice.status === "scheduled"
         ) {
-          await markInvoiceGenerated(db, {
-            id: recurring.id,
-            teamId: recurring.teamId,
-          });
-
           await deliverInvoice(db, {
             invoiceId: existingInvoice.id,
             deliveryType: "create_and_send",
           });
 
+          const updatedRecurring = await markInvoiceGeneratedFn(db, {
+            id: recurring.id,
+            teamId: recurring.teamId,
+          });
+
+          processed++;
+
           const invoiceNumber =
             existingInvoice.invoiceNumber ?? `REC-${nextSequence}`;
 
-          await notifications.create(
-            "invoice_created",
-            recurring.teamId,
-            {
-              invoiceId: existingInvoice.id,
-              invoiceNumber,
-              customerName: recurring.customerName ?? undefined,
-              amount: recurring.amount ?? undefined,
-              currency: recurring.currency ?? undefined,
-            },
-            { sendEmail: false },
-          );
+          try {
+            await notifications.create(
+              "invoice_created",
+              recurring.teamId,
+              {
+                invoiceId: existingInvoice.id,
+                invoiceNumber,
+                customerName: recurring.customerName ?? undefined,
+                amount: recurring.amount ?? undefined,
+                currency: recurring.currency ?? undefined,
+              },
+              { sendEmail: false },
+            );
 
-          processed++;
+            if (updatedRecurring?.status === "completed") {
+              await notifications.create(
+                "recurring_series_completed",
+                recurring.teamId,
+                {
+                  invoiceId: existingInvoice.id,
+                  invoiceNumber,
+                  customerName: recurring.customerName ?? undefined,
+                  recurringId: recurring.id,
+                  totalGenerated: nextSequence,
+                },
+                { sendEmail: false },
+              );
+            }
+          } catch (notifyError) {
+            logger.warn("Failed to create recurring invoice notifications", {
+              invoiceId: existingInvoice.id,
+              recurringId: recurring.id,
+              error:
+                notifyError instanceof Error
+                  ? notifyError.message
+                  : String(notifyError),
+            });
+          }
+
           continue;
         }
 
-        await markInvoiceGenerated(db, {
+        await markInvoiceGeneratedFn(db, {
           id: recurring.id,
           teamId: recurring.teamId,
         });
@@ -684,7 +799,7 @@ export async function runRecurringInvoicesSweep(
         );
       }
 
-      const customer = await getCustomerById(db, {
+      const customer = await getCustomerByIdFn(db, {
         id: recurring.customerId,
         teamId: recurring.teamId,
       });
@@ -695,20 +810,17 @@ export async function runRecurringInvoicesSweep(
         );
       }
 
-      const customerEmail = customer.billingEmail || customer.email;
+      const customerEmail = resolveInvoiceCustomerEmail(customer);
       if (!customerEmail) {
         throw new Error(
           `Customer ${customer.name ?? recurring.customerName ?? "unknown"} has no email address`,
         );
       }
 
-      const customerContent = transformCustomerToContent(customer);
-      const customerDetails = customerContent
-        ? JSON.stringify(customerContent)
-        : null;
+      const customerDetails = transformCustomerToContent(customer);
 
       const invoiceId = uuidv4();
-      const invoiceNumber = await getNextInvoiceNumber(db, recurring.teamId);
+      const invoiceNumber = await getNextInvoiceNumberFn(db, recurring.teamId);
       const token = await generateToken(invoiceId);
 
       const scheduledDate = recurring.nextScheduledAt
@@ -725,18 +837,18 @@ export async function runRecurringInvoicesSweep(
 
       const template = buildInvoiceTemplateFromRecurring(recurring);
 
-      const { updatedRecurring } = await db.transaction(async (tx) => {
-        await draftInvoice(tx, {
+      await db.transaction(async (tx) => {
+        await draftInvoiceFn(tx, {
           id: invoiceId,
           teamId: recurring.teamId,
           userId: recurring.userId,
           token,
           template,
           templateId: recurring.templateId ?? undefined,
-          paymentDetails: stringifyJsonField(recurring.paymentDetails),
-          fromDetails: stringifyJsonField(recurring.fromDetails),
+          paymentDetails: recurring.paymentDetails ?? null,
+          fromDetails: recurring.fromDetails ?? null,
           customerDetails,
-          noteDetails: stringifyJsonField(recurring.noteDetails),
+          noteDetails: recurring.noteDetails ?? null,
           dueDate,
           issueDate,
           invoiceNumber,
@@ -744,38 +856,57 @@ export async function runRecurringInvoicesSweep(
           tax: recurring.tax ?? undefined,
           discount: recurring.discount ?? undefined,
           subtotal: recurring.subtotal ?? undefined,
-          topBlock: stringifyJsonField(recurring.topBlock),
-          bottomBlock: stringifyJsonField(recurring.bottomBlock),
+          topBlock: recurring.topBlock ?? null,
+          bottomBlock: recurring.bottomBlock ?? null,
           amount: recurring.amount ?? undefined,
           lineItems: parseLineItems(recurring.lineItems),
           customerId: recurring.customerId ?? undefined,
           customerName: recurring.customerName ?? undefined,
         });
 
-        await updateInvoice(tx, {
+        await updateInvoiceFn(tx, {
           id: invoiceId,
           teamId: recurring.teamId,
-          sentTo: customerEmail,
           invoiceRecurringId: recurring.id,
           recurringSequence: nextSequence,
         });
-
-        const updated = await markInvoiceGenerated(tx, {
-          id: recurring.id,
-          teamId: recurring.teamId,
-        });
-
-        return { updatedRecurring: updated };
       });
-
-      processed++;
 
       try {
         await deliverInvoice(db, {
           invoiceId,
           deliveryType: "create_and_send",
         });
+      } catch (deliveryError) {
+        try {
+          await deleteInvoiceFn(db, {
+            id: invoiceId,
+            teamId: recurring.teamId,
+          });
+        } catch (cleanupError) {
+          logger.warn(
+            "Failed to clean up undelivered recurring invoice draft",
+            {
+              invoiceId,
+              recurringId: recurring.id,
+              error:
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError),
+            },
+          );
+        }
+        throw deliveryError;
+      }
 
+      const updatedRecurring = await markInvoiceGeneratedFn(db, {
+        id: recurring.id,
+        teamId: recurring.teamId,
+      });
+
+      processed++;
+
+      try {
         await notifications.create(
           "invoice_created",
           recurring.teamId,
@@ -803,20 +934,14 @@ export async function runRecurringInvoicesSweep(
             { sendEmail: false },
           );
         }
-      } catch (deliveryError) {
-        const message =
-          deliveryError instanceof Error
-            ? deliveryError.message
-            : String(deliveryError);
-        logger.error("Recurring invoice created but delivery failed", {
+      } catch (notifyError) {
+        logger.warn("Failed to create recurring invoice notifications", {
           invoiceId,
           recurringId: recurring.id,
-          error: message,
-        });
-        errors.push({
-          sweep: "recurring",
-          id: invoiceId,
-          error: message,
+          error:
+            notifyError instanceof Error
+              ? notifyError.message
+              : String(notifyError),
         });
       }
     } catch (error) {
@@ -827,7 +952,7 @@ export async function runRecurringInvoicesSweep(
         error: message,
       });
 
-      const { autoPaused } = await recordInvoiceGenerationFailure(db, {
+      const { autoPaused } = await recordInvoiceGenerationFailureFn(db, {
         id: recurring.id,
         teamId: recurring.teamId,
       });

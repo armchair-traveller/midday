@@ -443,12 +443,30 @@ app.openapi(
     }
 
     if (
-      input.deliveryType === "create_and_send" &&
+      (input.deliveryType === "create_and_send" ||
+        input.deliveryType === "scheduled") &&
       !resolveInvoiceCustomerEmail(customer)
     ) {
       throw new HTTPException(400, {
         message: "Customer email is required to send this invoice",
       });
+    }
+
+    if (input.deliveryType === "scheduled") {
+      if (!input.scheduledAt) {
+        throw new HTTPException(400, {
+          message: "scheduledAt is required for scheduled delivery",
+        });
+      }
+
+      const scheduledDate = new Date(input.scheduledAt);
+      const now = new Date();
+
+      if (scheduledDate <= now) {
+        throw new HTTPException(400, {
+          message: "scheduledAt must be in the future",
+        });
+      }
     }
 
     const customerDetails = transformCustomerToContent(customer);
@@ -463,7 +481,7 @@ app.openapi(
       template: input.template,
       paymentDetails: input.paymentDetails,
       fromDetails: input.fromDetails,
-      customerDetails: customerDetails ? JSON.stringify(customerDetails) : null,
+      customerDetails: customerDetails ?? null,
       noteDetails: input.noteDetails,
       customerId: input.customerId,
       customerName: customer.name,
@@ -712,12 +730,36 @@ app.openapi(
     const teamId = c.get("teamId");
     const { id } = c.req.valid("param");
 
-    const result = await deleteInvoice(db, {
-      id,
-      teamId,
-    });
+    try {
+      const result = await deleteInvoice(db, {
+        id,
+        teamId,
+      });
 
-    return c.json(validateResponse(result, deleteInvoiceResponseSchema));
+      if (!result) {
+        throw new HTTPException(400, {
+          message:
+            "Invoice cannot be deleted. Only draft or canceled invoices can be deleted.",
+        });
+      }
+
+      return c.json(validateResponse(result, deleteInvoiceResponseSchema));
+    } catch (error) {
+      if (error instanceof HTTPException) {
+        throw error;
+      }
+      if (
+        error instanceof Error &&
+        error.name === "InvoiceDeleteError" &&
+        "code" in error
+      ) {
+        throw new HTTPException(
+          (error as { code?: unknown }).code === "NOT_FOUND" ? 404 : 400,
+          { message: error.message },
+        );
+      }
+      throw error;
+    }
   },
 );
 

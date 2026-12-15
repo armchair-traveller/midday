@@ -206,6 +206,39 @@ describe("tRPC: invoice.delete", () => {
       }),
     );
   });
+
+  test("throws BAD_REQUEST when deleting a non-draft/non-canceled invoice", async () => {
+    const err = Object.assign(
+      new Error(
+        'Cannot delete invoice with status "paid". Only draft or canceled invoices can be deleted.',
+      ),
+      { name: "InvoiceDeleteError", code: "INVALID_STATUS" },
+    );
+    mocks.deleteInvoice.mockImplementation(() => Promise.reject(err));
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.delete({ id: "d4e5f6a7-8b9c-4d0e-1f2a-3b4c5d6e7f8a" }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("paid"),
+    });
+  });
+
+  test("throws NOT_FOUND when invoice to delete does not exist", async () => {
+    const err = Object.assign(new Error("Invoice not found"), {
+      name: "InvoiceDeleteError",
+      code: "NOT_FOUND",
+    });
+    mocks.deleteInvoice.mockImplementation(() => Promise.reject(err));
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.delete({ id: "d4e5f6a7-8b9c-4d0e-1f2a-3b4c5d6e7f8a" }),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
 });
 
 describe("tRPC: invoice.invoiceSummary", () => {
@@ -469,6 +502,115 @@ describe("tRPC: invoice.create", () => {
         sentAt: expect.any(String),
       }),
     );
+  });
+
+  test("rejects scheduled delivery with BAD_REQUEST when customer email is missing", async () => {
+    mocks.getInvoiceById.mockImplementation(() => ({
+      id: INVOICE_ID,
+      teamId: "test-team-id",
+      invoiceNumber: "INV-100",
+      token: "test-token",
+      status: "draft",
+      template: { includePdf: false },
+      customer: { name: "Acme Corp", email: "", billingEmail: null },
+      team: { email: "owner@example.test" },
+      user: { email: "owner@example.test" },
+    }));
+
+    const caller = createCaller(createTestContext());
+    await expect(
+      caller.create({
+        id: INVOICE_ID,
+        deliveryType: "scheduled",
+        scheduledAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Customer email is required to send this invoice",
+    });
+
+    expect(mocks.updateInvoice).not.toHaveBeenCalled();
+  });
+});
+
+describe("tRPC: invoice.createFromTracker", () => {
+  const PROJECT_ID = "c1c2c3c4-d5d6-4789-a012-345678901234";
+  const CUSTOMER_ID = "d1d2d3d4-e5e6-4789-a012-345678901234";
+
+  beforeEach(() => {
+    mocks.getTrackerProjectById.mockReset();
+    mocks.getTrackerRecordsByRange.mockReset();
+    mocks.getNextInvoiceNumber.mockReset();
+    mocks.getInvoiceTemplate.mockReset();
+    mocks.getTeamById.mockReset();
+    mocks.getCustomerById.mockReset();
+    mocks.getUserById.mockReset();
+    mocks.draftInvoice.mockReset();
+  });
+
+  test("preserves tracker project currency over default template currency and passes raw TipTap customerDetails object", async () => {
+    mocks.getTrackerProjectById.mockImplementation(() => ({
+      id: PROJECT_ID,
+      name: "Design Sprint",
+      billable: true,
+      rate: 150,
+      currency: "EUR",
+      customerId: CUSTOMER_ID,
+    }));
+    mocks.getTrackerRecordsByRange.mockImplementation(() => ({
+      result: {
+        "2026-06-01": [{ duration: 7200 }],
+      },
+    }));
+    mocks.getNextInvoiceNumber.mockImplementation(() => "INV-TRK-1");
+    mocks.getInvoiceTemplate.mockImplementation(() => ({
+      currency: "USD",
+      dateFormat: "yyyy-MM-dd",
+      paymentTermsDays: 14,
+      fromDetails: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Studio" }] },
+        ],
+      },
+      paymentDetails: null,
+    }));
+    mocks.getTeamById.mockImplementation(() => ({
+      id: "test-team-id",
+      baseCurrency: "USD",
+    }));
+    mocks.getCustomerById.mockImplementation(() => ({
+      id: CUSTOMER_ID,
+      name: "Euro Client",
+      email: "eu@client.test",
+    }));
+    mocks.getUserById.mockImplementation(() => ({
+      dateFormat: "yyyy-MM-dd",
+    }));
+    mocks.draftInvoice.mockImplementation((_, args: Record<string, unknown>) =>
+      Promise.resolve(args),
+    );
+
+    const caller = createCaller(createTestContext());
+    await caller.createFromTracker({
+      projectId: PROJECT_ID,
+      dateFrom: "2026-06-01",
+      dateTo: "2026-06-07",
+    });
+
+    expect(mocks.draftInvoice).toHaveBeenCalledTimes(1);
+    const draftArgs = mocks.draftInvoice.mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(draftArgs.currency).toBe("EUR");
+    expect((draftArgs.template as Record<string, unknown>).currency).toBe(
+      "EUR",
+    );
+    // Must be a raw TipTap JSONContent object, never a JSON string
+    expect(typeof draftArgs.customerDetails).toBe("object");
+    expect(draftArgs.customerDetails).toMatchObject({ type: "doc" });
+    expect(typeof draftArgs.fromDetails).toBe("object");
   });
 });
 

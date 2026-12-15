@@ -103,6 +103,7 @@ export function InvoiceActions({
   const deleteInvoiceMutation = useMutation(
     trpc.invoice.delete.mutationOptions({
       onSuccess: () => {
+        track(LogEvents.InvoiceDeleted.name);
         queryClient.invalidateQueries({
           queryKey: trpc.invoice.get.infiniteQueryKey(),
         });
@@ -126,6 +127,16 @@ export function InvoiceActions({
 
         queryClient.invalidateQueries({
           queryKey: trpc.invoice.defaultSettings.queryKey(),
+        });
+
+        setParams(null);
+      },
+      onError: (error) => {
+        toast({
+          duration: 3500,
+          variant: "error",
+          title: "Failed to delete invoice",
+          description: error.message,
         });
       },
     }),
@@ -229,9 +240,7 @@ export function InvoiceActions({
   );
 
   const handleDeleteInvoice = () => {
-    track(LogEvents.InvoiceDeleted.name);
     deleteInvoiceMutation.mutate({ id });
-    setParams(null);
   };
 
   const cancelSeriesDialog = (
@@ -330,12 +339,14 @@ export function InvoiceActions({
                     Refund payment
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem
-                  className="text-destructive"
-                  onClick={handleDeleteInvoice}
-                >
-                  Delete
-                </DropdownMenuItem>
+                {status === "canceled" && (
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onClick={handleDeleteInvoice}
+                  >
+                    Delete
+                  </DropdownMenuItem>
+                )}
                 {(canEditSeries ||
                   canPauseSeries ||
                   canResumeSeries ||
@@ -464,6 +475,7 @@ export function InvoiceActions({
                       mode="single"
                       weekStartsOn={user?.weekStartsOnMonday ? 1 : 0}
                       endMonth={new Date()}
+                      disabled={{ after: new Date() }}
                       selected={new Date()}
                       onSelect={(date) => {
                         if (date) {
@@ -485,12 +497,6 @@ export function InvoiceActions({
                     />
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
-                <DropdownMenuItem
-                  className="text-destructive"
-                  onClick={handleDeleteInvoice}
-                >
-                  Delete
-                </DropdownMenuItem>
                 <DropdownMenuItem
                   className="text-destructive"
                   onClick={() =>

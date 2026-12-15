@@ -748,8 +748,8 @@ type DraftInvoiceTemplateParams = {
   noteLabel?: string;
   logoUrl?: string | null;
   currency?: string;
-  paymentDetails?: string | null;
-  fromDetails?: string | null;
+  paymentDetails?: unknown;
+  fromDetails?: unknown;
   dateFormat?: string;
   includeVat?: boolean;
   includeTax?: boolean;
@@ -768,12 +768,12 @@ type DraftInvoiceParams = {
   id: string;
   template: DraftInvoiceTemplateParams;
   templateId?: string | null;
-  fromDetails?: string | null;
-  customerDetails?: string | null;
+  fromDetails?: unknown;
+  customerDetails?: unknown;
   customerId?: string | null;
   customerName?: string | null;
-  paymentDetails?: string | null;
-  noteDetails?: string | null;
+  paymentDetails?: unknown;
+  noteDetails?: unknown;
   dueDate: string;
   issueDate: string;
   invoiceNumber: string;
@@ -782,14 +782,47 @@ type DraftInvoiceParams = {
   tax?: number | null;
   discount?: number | null;
   subtotal?: number | null;
-  topBlock?: string | null;
-  bottomBlock?: string | null;
+  topBlock?: unknown;
+  bottomBlock?: unknown;
   amount?: number | null;
   lineItems?: DraftInvoiceLineItemParams[];
   token?: string;
   teamId: string;
   userId: string;
 };
+
+/**
+ * Defensively normalizes TipTap JSONB fields before writing to Postgres `jsonb`
+ * columns. Parses JSON strings (including accidentally double-encoded JSON
+ * strings) into plain JS objects so callers cannot corrupt `jsonb` columns
+ * with string scalars.
+ */
+export function normalizeInvoiceJsonbField(value: unknown): unknown {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") return value;
+
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  try {
+    let parsed: unknown = JSON.parse(trimmed);
+    let depth = 0;
+    while (typeof parsed === "string" && depth < 3) {
+      const inner = parsed.trim();
+      if (!inner) return null;
+      try {
+        parsed = JSON.parse(inner);
+        depth++;
+      } catch {
+        break;
+      }
+    }
+    return parsed;
+  } catch {
+    return value;
+  }
+}
 
 export async function draftInvoice(
   db: DatabaseOrTransaction,
@@ -806,12 +839,21 @@ export async function draftInvoice(
     fromDetails,
     customerDetails,
     noteDetails,
+    topBlock,
+    bottomBlock,
     ...restInput
   } = params;
 
   const useToken = token ?? (await generateToken(id));
 
   const { paymentDetails: _, fromDetails: __, ...restTemplate } = template;
+
+  const normalizedPaymentDetails = normalizeInvoiceJsonbField(paymentDetails);
+  const normalizedFromDetails = normalizeInvoiceJsonbField(fromDetails);
+  const normalizedCustomerDetails = normalizeInvoiceJsonbField(customerDetails);
+  const normalizedNoteDetails = normalizeInvoiceJsonbField(noteDetails);
+  const normalizedTopBlock = normalizeInvoiceJsonbField(topBlock);
+  const normalizedBottomBlock = normalizeInvoiceJsonbField(bottomBlock);
 
   const [result] = await db
     .insert(invoices)
@@ -824,10 +866,12 @@ export async function draftInvoice(
       ...restInput,
       currency: template.currency?.toUpperCase(),
       template: restTemplate,
-      paymentDetails: paymentDetails,
-      fromDetails: fromDetails,
-      customerDetails: customerDetails,
-      noteDetails: noteDetails,
+      paymentDetails: normalizedPaymentDetails,
+      fromDetails: normalizedFromDetails,
+      customerDetails: normalizedCustomerDetails,
+      noteDetails: normalizedNoteDetails,
+      topBlock: normalizedTopBlock,
+      bottomBlock: normalizedBottomBlock,
     })
     .onConflictDoUpdate({
       target: invoices.id,
@@ -845,10 +889,12 @@ export async function draftInvoice(
         END`,
         currency: template.currency?.toUpperCase(),
         template: camelcaseKeys(restTemplate, { deep: true }),
-        paymentDetails: paymentDetails,
-        fromDetails: fromDetails,
-        customerDetails: customerDetails,
-        noteDetails: noteDetails,
+        paymentDetails: normalizedPaymentDetails,
+        fromDetails: normalizedFromDetails,
+        customerDetails: normalizedCustomerDetails,
+        noteDetails: normalizedNoteDetails,
+        topBlock: normalizedTopBlock,
+        bottomBlock: normalizedBottomBlock,
       },
     })
     .returning();
@@ -979,6 +1025,16 @@ export type DeleteInvoiceParams = {
   teamId: string;
 };
 
+export class InvoiceDeleteError extends Error {
+  readonly code: "NOT_FOUND" | "INVALID_STATUS";
+
+  constructor(code: "NOT_FOUND" | "INVALID_STATUS", message: string) {
+    super(message);
+    this.name = "InvoiceDeleteError";
+    this.code = code;
+  }
+}
+
 export async function deleteInvoice(db: Database, params: DeleteInvoiceParams) {
   const { id, teamId } = params;
 
@@ -994,6 +1050,46 @@ export async function deleteInvoice(db: Database, params: DeleteInvoiceParams) {
     .returning({
       id: invoices.id,
     });
+
+  if (!result) {
+    const [existing] = await db
+      .select({ id: invoices.id, status: invoices.status })
+      .from(invoices)
+      .where(and(eq(invoices.id, id), eq(invoices.teamId, teamId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new InvoiceDeleteError("NOT_FOUND", "Invoice not found");
+    }
+
+    throw new InvoiceDeleteError(
+      "INVALID_STATUS",
+      `Cannot delete invoice with status "${existing.status}". Only draft or canceled invoices can be deleted.`,
+    );
+  }
+
+  return result;
+}
+
+export async function rollbackScheduledInvoiceClaim(
+  db: Database,
+  params: { id: string; teamId?: string },
+) {
+  const conditions = [
+    eq(invoices.id, params.id),
+    eq(invoices.status, "unpaid"),
+    isNull(invoices.sentAt),
+  ];
+
+  if (params.teamId) {
+    conditions.push(eq(invoices.teamId, params.teamId));
+  }
+
+  const [result] = await db
+    .update(invoices)
+    .set({ status: "scheduled" })
+    .where(and(...conditions))
+    .returning({ id: invoices.id });
 
   return result;
 }
@@ -1058,20 +1154,15 @@ export async function duplicateInvoice(
     subtotal: invoice.subtotal,
     amount: invoice.amount,
 
-    // @ts-expect-error - JSONB
     paymentDetails: invoice.paymentDetails,
-    // @ts-expect-error - JSONB
     noteDetails: invoice.noteDetails,
-    // @ts-expect-error - JSONB
     topBlock: invoice.topBlock,
-    // @ts-expect-error - JSONB
     bottomBlock: invoice.bottomBlock,
-    // @ts-expect-error - JSONB
     fromDetails: invoice.fromDetails,
-    // @ts-expect-error - JSONB
     customerDetails: invoice.customerDetails,
-    // @ts-expect-error - JSONB
-    lineItems: invoice.lineItems,
+    lineItems: Array.isArray(invoice.lineItems)
+      ? (invoice.lineItems as DraftInvoiceLineItemParams[])
+      : undefined,
   });
 
   logActivity({

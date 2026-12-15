@@ -167,4 +167,117 @@ describe("REST: DELETE /invoices/:id", () => {
       }),
     );
   });
+
+  test("returns 400 when attempting to delete a paid invoice", async () => {
+    const err = Object.assign(
+      new Error(
+        'Cannot delete invoice with status "paid". Only draft or canceled invoices can be deleted.',
+      ),
+      { name: "InvoiceDeleteError", code: "INVALID_STATUS" },
+    );
+    mocks.deleteInvoice.mockImplementation(() => Promise.reject(err));
+
+    const res = await app.request(
+      "/invoices/a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      { method: "DELETE" },
+    );
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("REST: POST /invoices", () => {
+  const app = createApp();
+  const CUSTOMER_ID = "b2c3d4e5-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+
+  beforeEach(() => {
+    mocks.getInvoiceTemplate.mockReset();
+    mocks.getCustomerById.mockReset();
+    mocks.getNextInvoiceNumber.mockReset();
+    mocks.draftInvoice.mockReset();
+    mocks.getInvoiceById.mockReset();
+    mocks.updateInvoice.mockReset();
+  });
+
+  test("passes raw TipTap object for customerDetails (not double-stringified JSON) to draftInvoice", async () => {
+    mocks.getInvoiceTemplate.mockImplementation(() => ({
+      paymentTermsDays: 30,
+    }));
+    mocks.getNextInvoiceNumber.mockImplementation(() => "INV-REST-1");
+    mocks.getCustomerById.mockImplementation(() => ({
+      id: CUSTOMER_ID,
+      name: "Acme Corp",
+      email: "billing@acme.test",
+    }));
+    const validInvoice = {
+      ...createValidInvoiceForRest(),
+      id: "a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      status: "scheduled",
+      template: { currency: "USD" },
+      customerDetails: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Acme Corp" }] },
+        ],
+      },
+      paymentDetails: null,
+      fromDetails: null,
+      noteDetails: null,
+      topBlock: null,
+      bottomBlock: null,
+      filePath: null,
+      fileSize: null,
+      internalNote: null,
+      scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    mocks.draftInvoice.mockImplementation(() => Promise.resolve(validInvoice));
+    mocks.updateInvoice.mockImplementation(() => Promise.resolve(validInvoice));
+
+    const res = await app.request("/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customerId: CUSTOMER_ID,
+        template: { currency: "USD" },
+        deliveryType: "scheduled",
+        scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
+      }),
+    });
+
+    expect(res.status).toBe(201);
+    expect(mocks.draftInvoice).toHaveBeenCalledTimes(1);
+    const draftArgs = mocks.draftInvoice.mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(typeof draftArgs.customerDetails).toBe("object");
+    expect(draftArgs.customerDetails).toMatchObject({ type: "doc" });
+  });
+
+  test("rejects scheduled invoice creation with 400 when customer has no email", async () => {
+    mocks.getInvoiceTemplate.mockImplementation(() => ({
+      paymentTermsDays: 30,
+    }));
+    mocks.getNextInvoiceNumber.mockImplementation(() => "INV-REST-2");
+    mocks.getCustomerById.mockImplementation(() => ({
+      id: CUSTOMER_ID,
+      name: "No Email Corp",
+      email: "",
+      billingEmail: null,
+    }));
+
+    const res = await app.request("/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        customerId: CUSTOMER_ID,
+        template: { currency: "USD" },
+        deliveryType: "scheduled",
+        scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
+      }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(mocks.draftInvoice).not.toHaveBeenCalled();
+  });
 });
